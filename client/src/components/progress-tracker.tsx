@@ -14,7 +14,7 @@ interface QueueInfo {
 }
 
 interface ProgressTrackerProps {
-  report: AnalysisReport & { queue?: QueueInfo };
+  report: Pick<AnalysisReport, 'status' | 'currentStage' | 'finalScores'> & { queue?: QueueInfo };
   /** Signed-in users can leave the page: the report shows on the dashboard. */
   signedIn?: boolean;
 }
@@ -71,8 +71,8 @@ export function ProgressTracker({ report, signedIn = false }: ProgressTrackerPro
   const prevStatusRef = useRef<string | null>(null);
 
   const status = report.status ?? 'fetching';
-  const currentStage = (report as any).currentStage as string | null | undefined;
-  const fromCache = !!((report as any).finalScores as Record<string, any> | null)?._fromCache;
+  const currentStage = report.currentStage;
+  const fromCache = !!(report.finalScores as { _fromCache?: boolean } | null)?._fromCache;
   const queue = status === 'queued' ? report.queue : undefined;
 
   // Reset elapsed timer whenever the status step changes
@@ -120,7 +120,7 @@ export function ProgressTracker({ report, signedIn = false }: ProgressTrackerPro
               >
                 <Loader2 className="w-8 h-8 text-white animate-spin" />
               </m.div>
-              <h2 className="text-xl font-semibold text-slate-900 mb-1">Analyzing Your Website</h2>
+              <h1 className="text-xl font-semibold text-slate-900 mb-1">Scanning your page</h1>
               <p className="text-slate-500 text-sm">{percentage}% complete</p>
             </div>
           )}
@@ -187,13 +187,13 @@ export function ProgressTracker({ report, signedIn = false }: ProgressTrackerPro
                       className="flex-1 pt-2 pb-4"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <h3
+                        <h2
                           className={`font-semibold transition-colors duration-300 ${
                             isComplete || isActive ? 'text-slate-900' : 'text-slate-400'
                           }`}
                         >
                           {step.title}
-                        </h3>
+                        </h2>
                         <span
                           className={`text-xs font-medium px-2.5 py-1 rounded-full transition-all duration-300 ${
                             isComplete

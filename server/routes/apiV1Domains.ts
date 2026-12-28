@@ -57,6 +57,7 @@ import {
   resolveBinding,
 } from '../middleware/domainBinding';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
 import { liveCheck, safeSitePath, NOT_LIVE } from '../services/liveCheck';
 import { db } from '../db';
@@ -393,12 +394,12 @@ router.post(
  * leaves room for other modes without changing the shape of the request.
  */
 const startSiteAnalysisSchema = z.object({
-  seedUrls: z.array(z.string().url()).max(200).optional(),
+  seedUrls: limitedList(z.array(z.string().url()), 200).optional(),
   curation: z
     .object({
       mode: z.literal('auto'),
-      include: z.array(z.string().min(1).max(2048)).max(50).optional(),
-      exclude: z.array(z.string().min(1).max(2048)).max(50).optional(),
+      include: limitedList(z.array(z.string().min(1).max(2048)), 50).optional(),
+      exclude: limitedList(z.array(z.string().min(1).max(2048)), 50).optional(),
       maxPages: z.number().int().min(1).max(MAX_SITE_ANALYSIS_PAGES).optional(),
     })
     .optional(),

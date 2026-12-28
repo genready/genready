@@ -3,7 +3,7 @@ import { FIXTURE_DOMAIN, openFixtureDomain } from './fixtures';
 
 /**
  * Search Console UI: the connections panel on the domains page and the
- * "Google Search" section on the domain dashboard.
+ * "Google Search" part of a site.
  *
  * Google is called by the server, where page.route cannot see it, so the spec
  * mocks GenReady's own Search Console routes instead. Run it against a local
@@ -159,7 +159,7 @@ test.describe('Search Console UI', () => {
     await expect(
       page.getByText('Connected. 1 site linked, 1 verified.', { exact: true }),
     ).toBeVisible();
-    await expect(page).toHaveURL(/\/domains$/);
+    await expect(page).toHaveURL(/\/dashboard\/domains$/);
 
     const panel = page.getByRole('region', { name: 'Google Search Console', exact: true });
     await expect(panel.getByText('owner@example.com')).toBeVisible();
@@ -179,8 +179,8 @@ test.describe('Search Console UI', () => {
     await expect.poll(() => deleted).toBe(true);
   });
 
-  test('domain dashboard shows Google Search with the chart and a fix', async ({ page }) => {
-    await openFixtureDomain(page);
+  test('the Google Search part shows the chart and a fix', async ({ page }) => {
+    await openFixtureDomain(page, 'search');
     const section = page.getByRole('region', { name: 'Google Search', exact: true });
     await expect(section).toContainText(
       'Google AI answers, last 28 days: 3,412 impressions, 128 clicks',
@@ -195,15 +195,10 @@ test.describe('Search Console UI', () => {
     );
     await expect(section.locator('.recharts-reference-line')).toHaveCount(1);
     await expect(section.getByTestId('gsc-pages')).toContainText('/blog/robots-in-retail');
-
-    // The issues section comes after Google Search.
-    const order = await page.evaluate(() => {
-      const google = document.getElementById('google-search-heading');
-      const issues = document.getElementById('issues-heading');
-      if (!google || !issues) return null;
-      return google.compareDocumentPosition(issues) & Node.DOCUMENT_POSITION_FOLLOWING;
-    });
-    expect(order).toBeTruthy();
+    // A page without a report leads to the issues of the site.
+    await expect(
+      section.getByRole('link', { name: '/blog/robots-in-retail', exact: true }),
+    ).toHaveAttribute('href', /\/dashboard\/domains\/[0-9a-f-]{36}\/issues$/);
     await section.scrollIntoViewIfNeeded();
     await shoot(page, 'dashboard');
 

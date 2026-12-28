@@ -1,8 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import TurndownService from 'turndown';
 import { expectLinearGrowth, many } from '../tests/helpers/growth';
 import { convertHtmlToMarkdown } from '../workers/analysis/htmlProcessing';
+import { toMarkdown } from '../workers/analysis/pageSteps';
 import { readWideElementsInGroups, WIDE_CHILDREN } from './wideTurndown';
+
+// Some tests here compare run times and repeat each run. A slow machine needs more than the usual 10 s.
+vi.setConfig({ testTimeout: 60_000 });
 
 const service = () => new TurndownService({ headingStyle: 'atx', bulletListMarker: '-' });
 const PARTS = (
@@ -56,10 +60,11 @@ describe('convertHtmlToMarkdown', () => {
   });
 });
 
+// The step itself: convertHtmlToMarkdown starts a second process for a large page, and that start is no growth.
 describe('wide pages stay fast', () => {
   it.each<[string, (n: number) => string]>([
     ['many paragraphs', (n) => many(n, (i) => `<p>word ${i}</p>`)],
     ['a long numbered list', (n) => `<ol>${many(n, (i) => `<li>word ${i}</li>`)}</ol>`],
     ['many attributes', (n) => `<p ${many(n, (i) => ` a${i}=1`)}>x</p>`],
-  ])('%s', (_name, page) => expectLinearGrowth(page, convertHtmlToMarkdown));
+  ])('%s', (_name, page) => expectLinearGrowth(page, toMarkdown));
 });

@@ -6,9 +6,11 @@ import { SkipLink } from '@/components/skip-link';
 import { PageViews } from '@/components/page-views';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { RedirectKeepQuery } from '@/components/redirect-keep-query';
 import NotFound from '@/pages/not-found';
 import { splitRoute, preloadMatchingRoute, type SplitRouteEntry } from '@/lib/split-route';
 import { ReportRoute } from '@/lib/report-route';
+import { sitePath, SITES_PATH, usesAppLayout } from '@/lib/app-paths';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { LazyMotion, domAnimation } from 'framer-motion';
 import { useAuth } from '@/hooks/use-auth';
@@ -93,21 +95,13 @@ const Settings = lazy(() => import('@/pages/settings'));
 const Auth = lazy(() => import('@/pages/auth'));
 const ForgotPassword = lazy(() => import('@/pages/forgot-password'));
 const ResetPassword = lazy(() => import('@/pages/reset-password'));
-const Profile = lazy(() => import('@/pages/profile'));
-const DomainsPage = lazy(() => import('@/pages/domains'));
-const DomainDashboardPage = lazy(() => import('@/pages/domain-dashboard'));
-const SiteAnalysisProgressPage = lazy(() => import('@/pages/site-analysis-progress'));
+const SharedSiteReportPage = lazy(() => import('@/pages/site/shared-site-report'));
 const SingleReportDocument = lazy(() => import('@/print/SingleReportDocument'));
 const SiteReportDocument = lazy(() => import('@/print/SiteReportDocument'));
 const ClientReportDocument = lazy(() => import('@/ee/print/ClientReportDocument'));
 const Admin = lazy(() => import('@/pages/admin'));
-const ApiKeys = lazy(() => import('@/pages/api-keys'));
-const ConnectedApps = lazy(() => import('@/pages/connected-apps'));
-const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
 const DashboardLayout = lazy(() => import('@/layouts/dashboard-layout'));
-const Team = lazy(() => import('@/ee/pages/team'));
 const Invite = lazy(() => import('@/ee/pages/invite'));
-const Clients = lazy(() => import('@/ee/pages/clients'));
 const ClientHome = lazy(() => import('@/ee/pages/client-home'));
 const ClientSite = lazy(() => import('@/ee/pages/client-site'));
 
@@ -126,15 +120,11 @@ const SettingsRoute = suspended(Settings);
 const AuthRoute = suspended(Auth);
 const ForgotPasswordRoute = suspended(ForgotPassword);
 const ResetPasswordRoute = suspended(ResetPassword);
-const ProfileRoute = suspended(Profile);
-const TeamRoute = suspended(Team);
 const InviteRoute = suspended(Invite);
-const ClientsRoute = suspended(Clients);
 const ClientHomeRoute = suspended(ClientHome);
 const ClientSiteRoute = suspended(ClientSite);
-const DomainsRoute = suspended(DomainsPage);
-const DomainDashboardRoute = suspended(DomainDashboardPage);
-const SiteAnalysisProgressRoute = suspended(SiteAnalysisProgressPage);
+const SharedSiteReportRoute = suspended(SharedSiteReportPage);
+const DashboardLayoutRoute = suspended(DashboardLayout);
 const SingleReportDocumentRoute = suspended(SingleReportDocument);
 const SiteReportDocumentRoute = suspended(SiteReportDocument);
 const ClientReportDocumentRoute = suspended(ClientReportDocument);
@@ -171,6 +161,8 @@ function AdminRoute() {
 function Routes() {
   const [location] = useLocation();
   if (isHiddenPage(location)) return <NotFound />;
+  // One element for all app pages, so the layout stays mounted from page to page.
+  if (usesAppLayout(location)) return <DashboardLayoutRoute />;
   return (
     <Switch>
       <Route path="/" component={HomePage} />
@@ -184,14 +176,10 @@ function Routes() {
       <Route path="/print/site-analysis/:analysisId" component={SiteReportDocumentRoute} />
       <Route path="/print/client-report/:clientId" component={ClientReportDocumentRoute} />
       <Route path="/settings" component={SettingsRoute} />
-      <Route path="/settings/team" component={TeamRoute} />
-      <Route path="/clients" component={ClientsRoute} />
       <Route path="/client" component={ClientHomeRoute} />
       <Route path="/client/sites/:domainId" component={ClientSiteRoute} />
       <Route path="/invite/:token" component={InviteRoute} />
       <Route path="/admin" component={AdminRoute} />
-      <Route path="/profile" component={ProfileRoute} />
-      <Route path="/profile/:section" component={ProfileRoute} />
       <Route path="/blog" component={BlogList} />
       <Route path="/blog/:slug" component={ArticlePage} />
       <Route path="/help" component={HelpList} />
@@ -205,41 +193,16 @@ function Routes() {
       <Route path="/for-agencies" component={ForAgencies} />
       <Route path="/wordpress" component={WordPressPlugin} />
       <Route path="/docs/api" component={ApiDocs} />
-      <Route path="/api-keys">
-        {() => (
-          <Suspense fallback={<div />}>
-            <ApiKeys />
-          </Suspense>
-        )}
-      </Route>
-      <Route path="/connected-apps">
-        {() => (
-          <Suspense fallback={<div />}>
-            <ConnectedApps />
-          </Suspense>
-        )}
-      </Route>
-      <Route path="/scheduled-scans">
-        {() => (
-          <Suspense fallback={<div />}>
-            <ScheduledScans />
-          </Suspense>
-        )}
-      </Route>
       <Route path="/docs/mcp" component={McpDocs} />
       <Route path="/refund" component={Refund} />
       <Route path="/bot" component={Bot} />
       <Route path="/how-the-score-works" component={HowTheScoreWorks} />
-      <Route path="/domains" component={DomainsRoute} />
-      <Route path="/domains/:id/analyze" component={SiteAnalysisProgressRoute} />
-      <Route path="/domains/:id" component={DomainDashboardRoute} />
-      <Route path="/dashboard" nest>
-        {() => (
-          <Suspense fallback={<div />}>
-            <DashboardLayout />
-          </Suspense>
-        )}
+      <Route path="/domains">{() => <RedirectKeepQuery to={SITES_PATH} />}</Route>
+      <Route path="/domains/:id/analyze">
+        {({ id }) => <RedirectKeepQuery to={`${sitePath(id)}/analyze`} />}
       </Route>
+      {/* The public address of a shared site report. The page sends the owner to the app. */}
+      <Route path="/domains/:id" component={SharedSiteReportRoute} />
       <Route component={NotFound} />
     </Switch>
   );

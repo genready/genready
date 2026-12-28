@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { Link } from 'wouter';
 import { trackEvent } from '@/lib/analytics';
 import { CloudOnly } from '@/components/cloud-only';
+import { Button } from '@/components/ui/button';
 
 /** A quiet sketch of the paid chart: two lines and one fix marker. */
 function ChartSketch() {
@@ -66,12 +67,9 @@ export function SearchConsoleUpgradeCard({ domainId }: { domainId: string }) {
             months, and the 28 days before and after each fix.
           </p>
         </div>
-        <Link
-          href="~/pricing"
-          className="inline-flex shrink-0 items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-        >
-          See plans
-        </Link>
+        <Button asChild className="shrink-0">
+          <Link href="/pricing">See plans</Link>
+        </Button>
       </div>
     </CloudOnly>
   );

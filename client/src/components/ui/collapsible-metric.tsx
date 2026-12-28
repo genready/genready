@@ -147,7 +147,11 @@ export function CollapsibleMetric({
       <div
         ref={regionRef}
         id={regionId}
-        className="overflow-hidden transition-[max-height] duration-300 ease-in-out"
+        // In a hidden tab the row measures no height, and print would cut it.
+        className={cn(
+          'overflow-hidden transition-[max-height] duration-300 ease-in-out',
+          isOpen && 'print:!max-h-none',
+        )}
         style={{ maxHeight: printMode ? 'none' : isOpen ? `${contentHeight + 16}px` : '0px' }}
       >
         <div ref={contentRef} className="pl-[48px] pr-5 sm:pr-6 pb-4">

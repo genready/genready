@@ -1,21 +1,21 @@
 /**
- * "AI visibility" on the domain dashboard, above "Google Search". Paid: the
+ * "AI visibility" of a site (pages/site). Paid: the
  * setup, then the weekly numbers of the tracking. Free: the one-time snapshot.
  * A free account never calls the paid routes, and a paid account never calls
  * the snapshot route. Owner-only, like the Search Console section.
  */
 import { useState } from 'react';
-import { hasFeature } from '@shared/plans';
 import type { AiVisibilityOverview } from '@shared/aiVisibilityTypes';
 import { useAuth } from '@/hooks/use-auth';
 import {
+  hasAiTracking,
   isPlanRequired,
   isUnavailable,
   useAiProfile,
   useAiVisibility,
   useTrackingProgress,
 } from '@/hooks/use-ai-visibility';
-import { COPY, nextCheckLine, progressLine } from '@/lib/ai-visibility';
+import { COPY, progressLine, statusLine } from '@/lib/ai-visibility';
 import { GapList } from './gap-list';
 import { PromptResultsTable } from './prompt-results-table';
 import { PromptReviewDialog } from './prompt-review-dialog';
@@ -42,18 +42,6 @@ interface AiVisibilitySectionProps {
   domainId: string;
   hostname: string;
   verified: boolean;
-}
-
-/** When the next answers come, or why none come. */
-function statusLine(overview: AiVisibilityOverview, verified: boolean): string | null {
-  if (!verified) return COPY.verifyFirst;
-  if (overview.state === 'draft') {
-    const { startLimit } = overview;
-    if (startLimit) return COPY.startLimit(startLimit.limit, startLimit.nextStart);
-    return overview.capacity === 'waiting' ? COPY.waitingForCapacity : COPY.startsSoon;
-  }
-  if (overview.capacity === 'delayed') return COPY.nextCheckDelayed;
-  return overview.nextCheck ? nextCheckLine(overview.nextCheck) : null;
 }
 
 function NotSetUp({ verified, onSetUp }: { verified: boolean; onSetUp: () => void }) {
@@ -207,9 +195,8 @@ export function AiVisibilitySection(props: AiVisibilitySectionProps) {
   const { user, isAdmin, isLoading } = useAuth();
   // Until the plan is known, neither the paid nor the free routes may be called.
   if (isLoading || !user) return null;
-  const paid = isAdmin || hasFeature(user.plan ?? null, 'tracking.citations');
   // The key drops an open dialog and its form when the page changes to another domain.
-  return paid ? (
+  return hasAiTracking(user, isAdmin) ? (
     <PaidSection key={props.domainId} {...props} />
   ) : (
     <SnapshotCard key={props.domainId} domainId={props.domainId} />

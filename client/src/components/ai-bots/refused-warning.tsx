@@ -41,7 +41,7 @@ export function WarningText({
 }
 
 const quietButton =
-  'rounded-lg px-1 py-1.5 text-sm font-medium text-amber-900 underline decoration-amber-400 underline-offset-4 transition-colors hover:decoration-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 dark:text-amber-100 dark:decoration-amber-600 dark:hover:decoration-amber-100';
+  'rounded-lg px-1 py-1.5 max-md:min-h-11 text-sm font-medium text-amber-900 underline decoration-amber-400 underline-offset-4 transition-colors hover:decoration-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 dark:text-amber-100 dark:decoration-amber-600 dark:hover:decoration-amber-100';
 
 export function RefusedWarning({ warning, oldEnd, busy, onBlockOnPurpose }: RefusedWarningProps) {
   const { title } = warningText(warning, oldEnd);

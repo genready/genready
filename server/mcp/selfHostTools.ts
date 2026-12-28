@@ -18,7 +18,7 @@ const PAGES = PLANS.selfhost.siteAnalysisPageCap.toLocaleString('en-US');
 /** Whole texts, for the tools whose text in the cloud is about its limits. */
 const COPY_TOOLS: Record<string, ToolConfig> = {
   start_site_analysis: {
-    description: `Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. There is no limit on the number of analyses. One analysis scans up to ${PAGES} pages. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.`,
+    description: `Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. There is no limit on the number of analyses. One analysis scans up to ${PAGES} pages. Returns immediately. Over an API key it requires the Start site scans (site:analyze) scope.`,
   },
   get_usage: {
     title: 'Check usage',

@@ -61,8 +61,12 @@ function formatMarkdownToHtml(markdown: string): string {
     .replace(/^([-*] .+)\n\n(?=[-*] )/gm, '$1\n')
     .replace(/^(\d+\. .+)\n\n(?=\d+\. )/gm, '$1\n');
 
+  // Not an <h1>: our page has one already, and this is the title of the scanned page.
   html = html
-    .replace(/^# (.+)$/gm, '<h1 class="text-2xl font-bold mb-4">$1</h1>')
+    .replace(
+      /^# (.+)$/gm,
+      '<div role="heading" aria-level="2" class="mb-5 mt-2 text-2xl font-bold text-slate-900">$1</div>',
+    )
     .replace(/^## (.+)$/gm, '<h2 class="text-xl font-semibold mb-3">$1</h2>')
     .replace(/^### (.+)$/gm, '<h3 class="text-lg font-medium mb-2">$1</h3>')
     .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
@@ -221,7 +225,7 @@ function MarkdownPane({
         role="region"
         aria-label="Page content as AI sees it"
       >
-        <div className="prose prose-base max-w-none prose-headings:text-slate-900 prose-h1:text-2xl prose-h1:font-bold prose-h1:mb-5 prose-h1:mt-2 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-4 prose-h2:mt-6 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-3 prose-h3:mt-5 prose-p:text-slate-800 prose-p:leading-relaxed prose-p:mb-4 prose-ul:text-slate-800 prose-ul:my-3 prose-ul:pl-8 prose-ol:text-slate-800 prose-ol:my-3 prose-ol:pl-8 prose-li:mb-0.5 prose-li:leading-relaxed prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-700 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-300 prose-blockquote:pl-4 prose-blockquote:text-slate-700 prose-blockquote:italic prose-blockquote:my-4">
+        <div className="prose prose-base max-w-none prose-headings:text-slate-900 prose-h2:text-xl prose-h2:font-semibold prose-h2:mb-4 prose-h2:mt-6 prose-h3:text-lg prose-h3:font-medium prose-h3:mb-3 prose-h3:mt-5 prose-p:text-slate-800 prose-p:leading-relaxed prose-p:mb-4 prose-ul:text-slate-800 prose-ul:my-3 prose-ul:pl-8 prose-ol:text-slate-800 prose-ol:my-3 prose-ol:pl-8 prose-li:mb-0.5 prose-li:leading-relaxed prose-strong:text-slate-900 prose-em:text-slate-800 prose-a:text-blue-700 prose-a:no-underline hover:prose-a:underline prose-blockquote:border-l-4 prose-blockquote:border-blue-300 prose-blockquote:pl-4 prose-blockquote:text-slate-700 prose-blockquote:italic prose-blockquote:my-4">
           <div
             dangerouslySetInnerHTML={{
               __html: DOMPurify.sanitize(formatMarkdownToHtml(markdown)),

@@ -3,7 +3,7 @@ import { RESCANS_PER_SITE_PER_DAY } from '@shared/plans';
 import { ApiError } from './queryClient';
 
 /**
- * The message for a site analysis that did not start, from the Re-run button
+ * The message for a site scan that did not start, from the Re-run button
  * or an issue's Re-scan button. Both buttons used to drop the server's answer,
  * so a click inside the weekly limit did nothing at all.
  */
@@ -29,16 +29,16 @@ export function describeRunRefusal(
       next && !Number.isNaN(next.getTime()) && next > now
         ? ` You can run the next one on ${dayName(next)}.`
         : '';
-    return `Your plan includes one analysis per site each week.${when}`;
+    return `Your plan includes one site scan per site each week.${when}`;
   }
   if (code === 'rescan_daily_cap_reached') {
-    return `You can re-scan a site ${RESCANS_PER_SITE_PER_DAY} times a day. Try again tomorrow, or run ${ownText('the weekly', 'a new')} site analysis.`;
+    return `You can re-scan a site ${RESCANS_PER_SITE_PER_DAY} times a day. Try again tomorrow, or run ${ownText('the weekly', 'a new')} site scan.`;
   }
   if (code === 'run_in_progress') {
-    return 'An analysis of this site is running. Re-scan when it finishes.';
+    return 'A scan of this site is running. Re-scan when it finishes.';
   }
   if (code === 'plan_does_not_include_site_analysis') {
-    return 'Full-site analysis is part of the paid plans.';
+    return 'Site scans are part of the paid plans.';
   }
-  return 'The analysis did not start. Try again in a moment.';
+  return 'The scan did not start. Try again in a moment.';
 }

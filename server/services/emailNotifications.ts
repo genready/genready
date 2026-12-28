@@ -156,7 +156,7 @@ export async function sendScheduledScanCompletedEmail(
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
       <h2 style="margin-bottom: 8px;">Scheduled scan complete</h2>
       <p style="margin: 0 0 16px 0; color: #4b5563;">
-        GenReady has finished your scheduled scan of <strong>${url}</strong>.
+        GenReady has finished your scheduled scan of <strong>${safe(url)}</strong>.
       </p>
 
       <table role="presentation" style="border-collapse: collapse; margin-bottom: 20px;">
@@ -290,4 +290,62 @@ export async function sendSetPasswordEmail(payload: SetPasswordPayload): Promise
     </div>
   `;
   await sendTransactionalEmail({ to, subject, html, text });
+}
+
+export interface ScheduledScanFailedPayload {
+  to: string;
+  url: string;
+  /** Why the scan failed, from the report. It can hold text of the scanned site. */
+  reason: string;
+  reportId: string;
+}
+
+/** Instead of the completion email, when the scan failed. */
+export async function sendScheduledScanFailedEmail(
+  payload: ScheduledScanFailedPayload,
+): Promise<void> {
+  const { to, url, reason } = payload;
+  const reportUrl = `${publicAppUrl()}/report/${payload.reportId}`;
+  const manageUrl = `${publicAppUrl()}/scheduled-scans`;
+
+  const displayUrl = url.length > 60 ? url.slice(0, 57) + '...' : url;
+  const subject = `Scheduled scan failed: ${displayUrl}`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
+      <h2 style="margin-bottom: 8px;">Scheduled scan failed</h2>
+      <p style="margin: 0 0 16px 0; color: #4b5563;">
+        Your scheduled scan of <strong>${safe(url)}</strong> gave no result.
+      </p>
+      <p style="margin: 0 0 16px 0; color: #4b5563;">${safe(reason)}</p>
+
+      <p style="margin: 0 0 8px 0;">
+        <a href="${reportUrl}"
+           style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
+          Open the report
+        </a>
+      </p>
+
+      <p style="margin: 16px 0 0 0; font-size: 13px; color: #6b7280;">
+        <a href="${manageUrl}" style="color: #6b7280;">Manage scheduled scans</a>
+      </p>
+    </div>
+  `;
+
+  const text = [
+    `Scheduled scan failed`,
+    ``,
+    `Your scheduled scan of ${url} gave no result.`,
+    ``,
+    reason,
+    ``,
+    `Open the report: ${reportUrl}`,
+    `Manage: ${manageUrl}`,
+  ].join('\n');
+
+  try {
+    await sendTransactionalEmail({ to, subject, html, text });
+  } catch (err) {
+    console.warn('[email] sendScheduledScanFailedEmail failed', (err as Error)?.message);
+  }
 }

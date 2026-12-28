@@ -8,6 +8,7 @@ import { calculateReadabilityMetrics } from '../services/analysisService';
 import { tokenizeWords } from '../services/textRepetitionService';
 import { computeContentSignals } from '../workers/analysis/contentSignals';
 import { convertHtmlToMarkdown, extractReadableContent } from '../workers/analysis/htmlProcessing';
+import { toMarkdown } from '../workers/analysis/pageSteps';
 import { extractQuotesFromHTML } from '../workers/analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from '../workers/analysis/statisticsExtractor';
 import { extractFallbackText } from '../workers/analysis/mainText';
@@ -122,8 +123,9 @@ describe('nested pages stay fast', () => {
   ])('Markdown: %s give the plain text', async (_name, open, block, line) => {
     const page = nested(open, 100, block + line.repeat(200_000));
     const work = vi.spyOn(TurndownService.prototype, 'turndown');
-    const markdown = await convertHtmlToMarkdown(page);
+    await expect(toMarkdown(page)).rejects.toThrow('too deep and too large');
     expect(work).not.toHaveBeenCalled();
+    const markdown = await convertHtmlToMarkdown(page);
     expect(markdown).toMatch(/^a (a|b) a/);
     work.mockRestore();
   });
@@ -134,7 +136,7 @@ describe('nested pages stay fast', () => {
       const work = vi.spyOn(TurndownService.prototype, 'turndown');
       const runLength = async (n: number) => {
         work.mockClear();
-        await convertHtmlToMarkdown(`<pre>a${space.repeat(n)}z</pre>`);
+        await toMarkdown(`<pre>a${space.repeat(n)}z</pre>`);
         const $ = loadHtml(String(work.mock.calls[0][0]));
         return $('pre').text().length - 2 + $('br').length * 3;
       };

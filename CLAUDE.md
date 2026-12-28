@@ -12,7 +12,14 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - `shared/` — types/schemas shared between server and client. `pageMeta.ts` is the single source of page titles and canonicals
 - `mcp-server/` — MCP server exposing the analyzer to agents
 - `scripts/` — ops and build tooling (prerender, watchdog, seeds)
-- `e2e/` — Playwright specs. `ssr` and `accessibility` run against production after each deploy (`.github/workflows/post-deploy-smoke.yml`). The others need a login or a report ID and run by hand. The domain specs read the site `hdrobots.com` in the e2e test database (`e2e/fixtures.ts`). Run them against a local server on that database, never against production. The `server/tests/*.db.test.ts` files need `WP_DB_TESTS=1` and the e2e test database. CI runs them after the unit tests when the `E2E_DATABASE_URL` secret is set
+- `e2e/` — Playwright specs. `ssr` and `accessibility` run against production after each deploy (`.github/workflows/post-deploy-smoke.yml`). The others need a login or a report ID and run by hand. The domain specs start at `/dashboard/domains` and open the site `hdrobots.com` of the e2e test database (`openFixtureDomain` in `e2e/fixtures.ts`). Run them against a local server on that database, never against production. The `server/tests/*.db.test.ts` files need `WP_DB_TESTS=1` and the e2e test database. CI runs them after the unit tests when the `E2E_DATABASE_URL` secret is set
+
+## App routes
+
+- The signed-in app has one layout, `client/src/layouts/dashboard-layout.tsx`, with flat routes: an absolute path for each page, no nested router. `client/src/lib/app-paths.ts` has the paths and the list of prefixes that go to this layout (`usesAppLayout`). A new page needs its route there, its path in `shared/appRoutes.ts`, and its prefix in `NOINDEX_PREFIXES` of `server/static.ts`.
+- Two pages of the app also have a public address with the public header, for people who do not own the item: `/report/:id` (app: `/dashboard/report/:id`) and `/domains/:id` (app: `/dashboard/domains/:id`). The public address sends the owner to the app and keeps the query.
+- Each part of a site has its own address, `/dashboard/domains/:id/:part` (`shared/siteParts.ts`). Each tab of a page report has `?tab=` (`client/src/lib/report-tabs.ts`).
+- The texts say "site". Addresses, API fields and table names say "domain".
 
 ## Commands
 
@@ -88,5 +95,6 @@ curl -s https://genready.ai/pricing | grep -o 'rel="canonical" href="[^"]*"'
 - No em dashes in client/shared copy (pre-commit auto-replaces with hyphens).
 - Validation with Zod at boundaries; Drizzle for all DB access (no raw SQL in routes).
 - A step of a scan that reads the page uses `readPage(html)` and must not change the tree: all steps share it. A step that removes or changes elements uses `copyPage(html, selector)` (`server/utils/pageTree.ts`). `server/tests/sharedPageTree.test.ts` checks both, and that long steps have `await giveTurn()` between them.
-- Scans of very large pages run one at a time (`server/workers/largePages.ts`). A normal scan never waits for one.
+- Scans of very large pages run one at a time (`server/workers/largePages.ts`). A normal scan never waits for one, but the long steps of a page just below that size can wait for the second process (next line).
+- The long steps of such a scan (`server/workers/analysis/pageSteps.ts`) run in a second process (`pageProcess.ts`, in the build `dist/pageProcess.js`), one at a time, with a limit for memory and time. At a limit the scan takes the simple text. Keep `pageSteps.ts` free of logger, database and state. It is a process and not a worker thread, because threads share the memory settings of the app.
 - Secrets via `.env` (gitignored; see `.env.example` for the variables, and `.env.cloud.example` for the ones that only the cloud uses). Never hardcode keys.

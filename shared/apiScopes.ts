@@ -21,8 +21,8 @@ export interface ApiScope {
 export const API_SCOPES: ApiScope[] = [
   {
     id: 'analyze',
-    label: 'Run analyses',
-    description: 'Submit URLs for analysis and cancel runs in progress.',
+    label: 'Run page scans',
+    description: 'Scan a page, and cancel a scan that runs.',
     default: true,
   },
   {
@@ -48,7 +48,7 @@ export const API_SCOPES: ApiScope[] = [
     id: 'domain:read',
     label: 'Read site data',
     description:
-      'List monitored domains and read their site-wide fix plans. Covers every page of a site, so it is off unless you ask for it.',
+      'List your sites and read their site-wide fix plans. Covers every page of a site, so it is off unless you ask for it.',
     default: false,
   },
   {
@@ -60,9 +60,9 @@ export const API_SCOPES: ApiScope[] = [
   },
   {
     id: 'site:analyze',
-    label: 'Start site analyses',
+    label: 'Start site scans',
     description:
-      "Let an agent scan a whole site on its own. It uses the site's weekly analysis, not credits. Off unless you ask for it.",
+      "Let an agent scan a whole site on its own. It uses the site's weekly scan, not credits. Off unless you ask for it.",
     copyDescription:
       'Let an agent scan a whole site on its own, as often as it wants. Off unless you ask for it.',
     default: false,

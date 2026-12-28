@@ -88,22 +88,14 @@ export default function ProfilePassword() {
 
   if (isGoogleUser) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Password</CardTitle>
-          <CardDescription>Password settings for your account</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-lg">
-            <GoogleIcon className="h-5 w-5 text-slate-600" />
-            <div>
-              <p className="font-medium text-slate-900">Signed in with Google</p>
-              <p className="text-sm text-slate-500">
-                You signed up using Google, so you don't have a password for this account.
-              </p>
-            </div>
-          </div>
-        </CardContent>
+      <Card className="flex items-center gap-3 p-6">
+        <GoogleIcon aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-600" />
+        <div>
+          <p className="font-medium text-slate-900">Signed in with Google</p>
+          <p className="text-sm text-slate-600">
+            You signed up using Google, so you don't have a password for this account.
+          </p>
+        </div>
       </Card>
     );
   }
@@ -113,7 +105,7 @@ export default function ProfilePassword() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Change Password</CardTitle>
+        <CardTitle className="text-lg">Change your password</CardTitle>
         <CardDescription>
           Update your password to keep your account secure. This signs out your other devices and
           revokes your API keys and MCP connections.
@@ -185,17 +177,18 @@ export default function ProfilePassword() {
 
             <Button
               type="submit"
+              variant="outline"
               disabled={changePasswordMutation.isPending}
               data-testid="button-change-password"
             >
               {changePasswordMutation.isPending ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Changing Password...
                 </>
               ) : (
                 <>
-                  <Check className="mr-2 h-4 w-4" />
+                  <Check className="h-4 w-4" />
                   Change Password
                 </>
               )}

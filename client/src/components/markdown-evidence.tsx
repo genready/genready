@@ -52,7 +52,9 @@ export function MarkdownEvidence({
       className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
       data-testid="markdown-evidence"
     >
-      <summary className="cursor-pointer font-medium text-slate-700">Show what we checked</summary>
+      <summary className="cursor-pointer max-md:py-3.5 font-medium text-slate-700">
+        Show what we checked
+      </summary>
       <div className="mt-3 space-y-3">
         {d.alternateUrl && (
           <p className="text-slate-600">

@@ -32,7 +32,7 @@ async function open(query: string, view: AiBotView) {
   const routes: Routes = { [VIEW]: ok(view) };
   const mock = stubFetch(routes);
   await render(
-    <AiBotsSection domainId={DOMAIN} hostname="example.com" hasIssues onVerify={() => undefined} />,
+    <AiBotsSection domainId={DOMAIN} hostname="example.com" onVerify={() => undefined} />,
   );
   return {
     answer: (next: AiBotView) => void (routes[VIEW] = ok(next)),

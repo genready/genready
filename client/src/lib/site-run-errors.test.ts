@@ -10,7 +10,7 @@ describe('describeSiteRunError', () => {
   it('names the day the weekly limit lifts', () => {
     const nextAvailable = '2026-10-13T17:59:26.236Z';
     const text = describeSiteRunError(err({ error: 'weekly_cap_reached', nextAvailable }), now);
-    expect(text).toMatch(/^Your plan includes one analysis per site each week\. You can run/);
+    expect(text).toMatch(/^Your plan includes one site scan per site each week\. You can run/);
     // The day in the viewer's time zone: 17:59Z is already 14 October east of
     // UTC+6, so a fixed "13" failed there.
     expect(text).toContain(String(new Date(nextAvailable).getDate()));
@@ -19,21 +19,21 @@ describe('describeSiteRunError', () => {
   it('leaves out a date it cannot use', () => {
     expect(
       describeSiteRunError(err({ error: 'weekly_cap_reached', nextAvailable: null }), now),
-    ).toBe('Your plan includes one analysis per site each week.');
+    ).toBe('Your plan includes one site scan per site each week.');
   });
 
   it('tells a Free user the feature needs a paid plan', () => {
     expect(describeSiteRunError(err({ error: 'plan_does_not_include_site_analysis' }), now)).toBe(
-      'Full-site analysis is part of the paid plans.',
+      'Site scans are part of the paid plans.',
     );
   });
 
   it('never shows a raw code or stack', () => {
     expect(describeSiteRunError(err({ error: 'invalid input' }, 400), now)).toBe(
-      'The analysis did not start. Try again in a moment.',
+      'The scan did not start. Try again in a moment.',
     );
     expect(describeSiteRunError(new TypeError('Failed to fetch'), now)).toBe(
-      'The analysis did not start. Try again in a moment.',
+      'The scan did not start. Try again in a moment.',
     );
   });
 
@@ -42,7 +42,7 @@ describe('describeSiteRunError', () => {
       /10 times a day/,
     );
     expect(describeSiteRunError(err({ error: 'run_in_progress' }, 409), now)).toBe(
-      'An analysis of this site is running. Re-scan when it finishes.',
+      'A scan of this site is running. Re-scan when it finishes.',
     );
   });
 });

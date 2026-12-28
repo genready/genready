@@ -58,14 +58,20 @@ const onVerify = vi.fn();
 const site = {
   domainId: DOMAIN,
   hostname: 'example.com',
-  hasIssues: true,
+  issuesHref: `/dashboard/domains/${DOMAIN}/issues`,
   onVerify,
 };
 
 async function show(view: AiBotView, extra: Routes = {}, props: Partial<typeof site> = {}) {
   const routes: Routes = { ...csrf, [VIEW]: ok(view), ...extra };
   const mock = stubFetch(routes);
-  await render(<AiBotsSection {...site} {...props} />);
+  // The title of the page names the section, and gets the focus from it.
+  await render(
+    <>
+      <h1 id="ai-bots-heading" tabIndex={-1} />
+      <AiBotsSection {...site} {...props} />
+    </>,
+  );
   return {
     mock,
     set: (next: Routes) => Object.assign(routes, next),
@@ -95,7 +101,7 @@ describe('AiBotsSection: who sees it', () => {
   it('shows a free account the upgrade card, and asks only if Cloudflare is on', async () => {
     auth.user = { plan: 'free' };
     const { mock } = await show(botView(), { [CONNECTIONS]: ok([]) });
-    expect(heading()?.textContent).toBe('AI bot visits');
+    expect(document.querySelector('section')?.getAttribute('aria-labelledby')).toBe(heading()?.id);
     expect(pageText()).toContain('Included in the Pro and Agency plans.');
     expect(document.querySelector('a[href="/pricing"]')?.textContent).toBe('See plans');
     expect(requestedPaths(mock)).toEqual([CONNECTIONS]);
@@ -103,12 +109,16 @@ describe('AiBotsSection: who sees it', () => {
   });
 
   it.each([
-    ['Cloudflare is off on the server', cloudflareDisabled],
-    ['the server does not tell', { status: 503, body: {} }],
-  ])('shows no upgrade card and sends no event when %s', async (_name, reply) => {
+    ['nothing, when Cloudflare is off on the server', cloudflareDisabled, ''],
+    [
+      'the way to try again, when the server does not tell',
+      { status: 503, body: {} },
+      'Could not load AI bot visits.Try again',
+    ],
+  ])('in place of the upgrade card it shows %s', async (_name, reply, text) => {
     auth.user = { plan: 'free' };
     await show(botView(), { [CONNECTIONS]: reply });
-    expect(document.body.textContent).toBe('');
+    expect(document.body.textContent).toBe(text);
     expect(seen()).toEqual([]);
   });
 
@@ -116,7 +126,7 @@ describe('AiBotsSection: who sees it', () => {
     auth.user = { plan: 'free' };
     vi.stubGlobal('fetch', () => new Promise(() => undefined));
     await render(<AiBotsSection {...site} />);
-    expect(document.body.textContent).toBe('');
+    expect(document.body.textContent).toBe('Loading AI bot visits...');
     expect(seen()).toEqual([]);
   });
 
@@ -147,10 +157,10 @@ describe('AiBotsSection: who sees it', () => {
 
 describe('AiBotsSection: states', () => {
   // The switch can be off on the server, and only the first answer tells it.
-  it('renders nothing before the first answer', async () => {
+  it('says that it loads before the first answer', async () => {
     vi.stubGlobal('fetch', () => new Promise(() => undefined));
     await render(<AiBotsSection {...site} />);
-    expect(document.body.textContent).toBe('');
+    expect(document.body.textContent).toBe('Loading AI bot visits...');
   });
 
   it('says when the data could not be loaded, and tries again', async () => {
@@ -596,13 +606,13 @@ describe('AiBotsSection: Fix these first', () => {
   it('opens the report of the page, or the issues of the site', async () => {
     await show(botView());
     const open = (path: string) => rowOf(path)?.querySelector('a');
-    expect(open('/submit-ai-tool')?.getAttribute('href')).toBe('/report/r1');
+    expect(open('/submit-ai-tool')?.getAttribute('href')).toBe('/dashboard/report/r1');
     expect(open('/submit-ai-tool')?.getAttribute('aria-label')).toBe('Open /submit-ai-tool');
-    expect(open('/pricing')?.getAttribute('href')).toBe('#issues-heading');
+    expect(open('/pricing')?.getAttribute('href')).toBe(site.issuesHref);
   });
 
-  it('has no button for open issues when the page shows no issues', async () => {
-    await show(botView(), {}, { hasIssues: false });
+  it('has no button for open issues when the site has no report', async () => {
+    await show(botView(), {}, { issuesHref: undefined });
     expect(rowOf('/pricing')?.querySelector('a, button')).toBeNull();
     expect(rowOf('/submit-ai-tool')?.querySelector('a')).not.toBeNull();
   });

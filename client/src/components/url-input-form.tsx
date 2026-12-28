@@ -17,6 +17,10 @@ interface UrlInputFormProps {
   onErrorClear?: () => void;
   autoFocus?: boolean;
   variant?: 'light' | 'dark';
+  /** The look and the words of the signed-in app. */
+  inApp?: boolean;
+  /** 'outline' beside another main button: a view has only one. */
+  buttonVariant?: 'default' | 'outline';
 }
 
 interface ValidationState {
@@ -34,6 +38,8 @@ export function UrlInputForm({
   onErrorClear,
   autoFocus = false,
   variant = 'light',
+  inApp = false,
+  buttonVariant = 'default',
 }: UrlInputFormProps) {
   // Home renders this form twice, so a fixed id would point both labels at the first input.
   const inputId = useId();
@@ -48,9 +54,9 @@ export function UrlInputForm({
     }
   }, [initialUrl]);
 
-  // Auto-select text on mount
+  // Auto-select text on mount. In Chrome, select() also takes the focus.
   useEffect(() => {
-    if (inputRef.current && url) {
+    if (autoFocus && inputRef.current && url) {
       inputRef.current.select();
     }
   }, []);
@@ -93,7 +99,7 @@ export function UrlInputForm({
       if (!hasValidDomain) {
         setValidation({
           isValid: false,
-          error: 'Please enter a valid domain name (e.g., example.com)',
+          error: 'Enter a full address, for example example.com',
         });
         return;
       }
@@ -106,7 +112,7 @@ export function UrlInputForm({
       ) {
         setValidation({
           isValid: false,
-          error: 'Domain name contains invalid characters',
+          error: 'This address has a character that is not valid',
         });
         return;
       }
@@ -175,19 +181,25 @@ export function UrlInputForm({
     }
   };
 
+  const hint = inApp ? 'text-sm' : 'text-sm pl-2';
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className={inApp ? 'space-y-2' : 'space-y-4'}>
       <div className="flex items-center gap-2">
         <Label
           htmlFor={inputId}
           className={`block text-sm font-medium ${variant === 'dark' ? 'text-white' : 'text-slate-700'}`}
         >
-          Website URL
+          {inApp ? 'Address of the page' : 'Website URL'}
         </Label>
-        <Shield className={`h-4 w-4 ${variant === 'dark' ? 'text-slate-300' : 'text-slate-400'}`} />
+        {!inApp && (
+          <Shield
+            className={`h-4 w-4 ${variant === 'dark' ? 'text-slate-300' : 'text-slate-400'}`}
+          />
+        )}
       </div>
 
-      <div className="relative">
+      <div className={inApp ? 'flex flex-col gap-2 sm:flex-row' : 'relative'}>
         <Input
           ref={inputRef}
           id={inputId}
@@ -206,59 +218,69 @@ export function UrlInputForm({
           onBlur={() => {
             if (!hasInteracted) setHasInteracted(true);
           }}
-          className={`pl-6 pr-36 text-lg h-16 bg-white rounded-full border-2 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md ${
+          className={`${
+            inApp
+              ? 'h-11 rounded-lg bg-white sm:flex-1 md:text-base'
+              : 'pl-6 pr-36 text-lg h-16 bg-white rounded-full border-2 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md'
+          } ${
             hasInteracted && validation.error
               ? 'border-red-400 focus:border-red-500'
               : hasInteracted && validation.warning
                 ? 'border-yellow-400 focus:border-yellow-500'
                 : hasInteracted && validation.info && validation.isValid
                   ? 'border-emerald-400 focus:border-emerald-500'
-                  : 'border-slate-200 focus:border-blue-500'
+                  : inApp
+                    ? 'border-slate-300'
+                    : 'border-slate-200 focus:border-blue-500'
           }`}
           disabled={isLoading}
           autoFocus={autoFocus}
           data-testid="input-url"
         />
-        <div className="absolute inset-y-0 right-0 flex items-center pr-2">
+        <div className={inApp ? 'contents' : 'absolute inset-y-0 right-0 flex items-center pr-2'}>
           <Button
             type="submit"
-            variant="primary"
+            variant={inApp ? buttonVariant : 'primary'}
+            size={inApp ? 'lg' : undefined}
             disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
             data-testid="button-analyze"
           >
             {isLoading ? (
               <>
                 <div className="animate-spin rounded-full h-4 w-4 border-2 border-white/30 border-t-white mr-2"></div>
-                <span>Analyzing...</span>
+                <span>{inApp ? 'Starting the scan...' : 'Analyzing...'}</span>
               </>
             ) : (
-              <span>Analyze</span>
+              <span>{inApp ? 'Scan page' : 'Analyze'}</span>
             )}
           </Button>
         </div>
       </div>
 
       {serverError ? (
-        <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-red-400' : 'text-red-600'}`}>
+        <p
+          role="alert"
+          className={`${hint} ${variant === 'dark' ? 'text-red-400' : 'text-red-600'}`}
+        >
           {serverError}
         </p>
       ) : hasInteracted && validation.error ? (
-        <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-red-400' : 'text-red-600'}`}>
+        <p className={`${hint} ${variant === 'dark' ? 'text-red-400' : 'text-red-600'}`}>
           {validation.error}
         </p>
       ) : hasInteracted && validation.warning ? (
-        <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-yellow-400' : 'text-yellow-600'}`}>
+        <p className={`${hint} ${variant === 'dark' ? 'text-yellow-400' : 'text-yellow-600'}`}>
           {validation.warning}
         </p>
       ) : !hasInteracted || !url.trim() ? (
-        <p className={`text-sm pl-2 ${variant === 'dark' ? 'text-slate-300' : 'text-slate-500'}`}>
-          Enter a public website URL to analyze.
+        <p className={`${hint} ${variant === 'dark' ? 'text-slate-300' : 'text-slate-500'}`}>
+          {inApp ? 'Enter the address of a public page.' : 'Enter a public website URL to analyze.'}
         </p>
       ) : (
         // Keep the line's height. The form has autofocus, and removing this
         // line on blur moved everything below it up between mouse-down and
         // mouse-up, so the first click on a button below the form was lost.
-        <p className="text-sm pl-2" aria-hidden="true">
+        <p className={hint} aria-hidden="true">
           &nbsp;
         </p>
       )}

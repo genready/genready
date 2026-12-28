@@ -23,7 +23,7 @@ export function UpgradeCard({ domainId }: { domainId: string }) {
             {COPY.upgradeText} Included in the {soldPlanNames()} plans.
           </p>
         </div>
-        <Link href="~/pricing" data-button className={`${primaryButton} hover:text-white`}>
+        <Link href="/pricing" data-button className={primaryButton}>
           {COPY.seePlans}
         </Link>
       </div>

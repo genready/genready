@@ -24,12 +24,23 @@ vi.mock('../storage', () => ({
 
 import { storage } from '../storage';
 import { matchRoute, enabledRoutes, SSR_ROUTES } from './routes';
+import { APP_ROUTE_PATTERNS } from '@shared/appRoutes';
 import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
+import { isNoIndexPath } from '../static';
 
 beforeEach(() => {
   vi.mocked(storage.getArticles).mockClear();
   vi.mocked(storage.getArticleBySlug).mockClear();
   vi.mocked(storage.getBlogSubcategories).mockClear();
+});
+
+// A page is public when the server renders it. Every other page must stay out of a search index.
+describe('X-Robots-Tag: noindex', () => {
+  it('is on each page that the server does not render, and only on these', () => {
+    const rendered = SSR_ROUTES.map((route) => route.pattern);
+    const notRendered = APP_ROUTE_PATTERNS.filter((path) => !rendered.includes(path));
+    expect(APP_ROUTE_PATTERNS.filter(isNoIndexPath)).toEqual(notRendered);
+  });
 });
 
 describe('matchRoute', () => {

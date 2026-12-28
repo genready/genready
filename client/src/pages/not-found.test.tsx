@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
+import { DashboardContext } from '@/contexts/dashboard-context';
 import NotFound from './not-found';
 
 describe('NotFound', () => {
@@ -18,5 +19,19 @@ describe('NotFound', () => {
   it('offers a way back', () => {
     expect(html).toContain('href="/"');
     expect(html).toContain('href="/help"');
+    expect(html).not.toContain('/dashboard');
+  });
+
+  it('leads back to the sites in the app', () => {
+    const inApp = renderToString(
+      <Router ssrPath="/dashboard/no-such-page">
+        <DashboardContext.Provider value={{ insideDashboard: true }}>
+          <NotFound />
+        </DashboardContext.Provider>
+      </Router>,
+    );
+    expect(inApp).toMatch(/href="\/dashboard\/domains"[^>]*>Go to your sites</);
+    expect(inApp).not.toContain('href="/"');
+    expect(inApp).toContain('href="/help"');
   });
 });

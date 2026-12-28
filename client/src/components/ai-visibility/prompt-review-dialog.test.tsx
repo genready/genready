@@ -174,7 +174,7 @@ describe('PromptReviewDialog, step 1: what GenReady reads', () => {
   it('names the pages of the site analysis, and lists them on request', async () => {
     await show({});
     expect(pageText()).toContain(
-      'GenReady reads the start of 2 main pages from your site analysis of 12 Dec',
+      'GenReady reads the start of 2 main pages from your site scan of 12 Dec',
     );
     const list = document.querySelector('details');
     expect(list?.querySelector('summary')?.textContent).toBe('Show the 2 pages');

@@ -5,6 +5,8 @@ vi.mock('../auth', () => ({ sendTransactionalEmail: send }));
 
 import { NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
 import {
+  sendScheduledScanCompletedEmail,
+  sendScheduledScanFailedEmail,
   sendSiteAnalysisCompletedEmail,
   sendSiteNotScannedEmail,
 } from '../services/emailNotifications';
@@ -49,6 +51,40 @@ describe('the email after a site analysis', () => {
       expect(body).toContain(NO_PAGE_SCANNED_MESSAGE);
       expect(body).toContain('/dashboard/domains/d1');
       expect(body).not.toMatch(/overall/i);
+    }
+  });
+});
+
+describe('the email after a scheduled scan', () => {
+  it('shows the address as text', async () => {
+    const url = 'https://example.com/?a=1&b=<b>"x"</b>';
+    await sendScheduledScanCompletedEmail({
+      to: payload.to,
+      url,
+      overall: 80,
+      reportId: 'r1',
+      scheduledScanId: 's1',
+    });
+    expect(mail().html).toContain(
+      '<strong>https://example.com/?a=1&amp;b=&lt;b&gt;&quot;x&quot;&lt;/b&gt;</strong>',
+    );
+    expect(mail().text).toContain(url);
+  });
+
+  it('says that the scan failed, why, and links to the report', async () => {
+    const url = 'https://example.com/?a=1&b=<b>"x"</b>';
+    const reason = 'The site <img src=x> refused "us" & did not answer.';
+    await sendScheduledScanFailedEmail({ to: payload.to, url, reason, reportId: 'r1' });
+    const { subject, html, text } = mail();
+    expect(subject).toBe(`Scheduled scan failed: ${url}`);
+    expect(html).toContain('https://example.com/?a=1&amp;b=&lt;b&gt;&quot;x&quot;&lt;/b&gt;');
+    expect(html).toContain('The site &lt;img src=x&gt; refused &quot;us&quot; &amp; did not');
+    expect(html).not.toMatch(/<img|<b>/);
+    expect(text).toContain(reason);
+    for (const body of [html, text]) {
+      expect(body).toContain('/report/r1');
+      expect(body).toContain('/scheduled-scans');
+      expect(body).not.toMatch(/complete|finished|overall|scored|\u2014/i);
     }
   });
 });

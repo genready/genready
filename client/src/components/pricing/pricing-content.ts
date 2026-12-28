@@ -59,9 +59,9 @@ export function monthlyEquivalent(annualPrice: number): number {
 export function proBullets(sites: number): string[] {
   return [
     'Everything in Free',
-    `${siteWord(sites)}, each checked every week`,
+    `${siteWord(sites)}, each with a weekly site scan`,
     'Ready-to-commit robots.txt, llms.txt and JSON-LD',
-    'Each weekly check shows which fixes worked and which still hold',
+    'Each weekly site scan shows which fixes worked and which still hold',
     'Search Console history and fix before/after',
     'AI bot visits from Cloudflare: who came, who was refused',
     'PDF reports with score history',
@@ -75,7 +75,7 @@ export function proBullets(sites: number): string[] {
 export function agencyBullets(sites: number, seats: number): string[] {
   return [
     'Everything in Pro',
-    `${sites} client sites, each checked every week`,
+    `${sites} client sites, each with a weekly site scan`,
     `${seats} seats: you and ${seats - 1} colleagues`,
     'Read-only client logins under your name and colors',
     'White-label PDF report with your brand',
@@ -169,25 +169,25 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
     },
     {
       // Free is hard-blocked from whole-site analysis (siteAnalysesPerMonth: 0).
-      category: 'Whole-Site Analysis',
+      category: 'Site scan',
       rows: [
         { label: 'Sites you can add', values: perPlan((p) => String(p.monitoredDomains)) },
         {
-          label: 'Pages per site check',
+          label: 'Pages per site scan',
           values: perPlan((p) =>
             p.siteAnalysesPerMonth ? fmt(p.siteAnalysisPageCap) : 'Not included',
           ),
         },
         {
-          // From the dashboard or from an agent: both use the same weekly check.
-          label: 'Site checks (dashboard or agent)',
+          // From the dashboard or from an agent: both use the same weekly scan.
+          label: 'Site scans (dashboard or agent)',
           values: perPlan((p) => (p.siteAnalysesPerMonth ? '1 per site a week' : 'Not included')),
         },
         {
           label: 'Pages you can scan on a schedule',
           values: perPlan((p) => (p.scheduledScans ? fmt(p.scheduledScans) : 'None')),
         },
-        { label: 'Score changes between checks', values: paidOnly(true) },
+        { label: 'Score changes between site scans', values: paidOnly(true) },
       ],
     },
     {
@@ -219,7 +219,7 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       category: 'Google Search Console',
       rows: [
         {
-          label: 'Google numbers on the domain dashboard',
+          label: 'Google numbers on the site page',
           values: PUBLIC_PLAN_NAMES.map((key) =>
             hasFeature(key, 'searchConsole.history')
               ? 'Search Console history and fix before/after'
@@ -301,7 +301,7 @@ export const faqs = [
   },
   {
     q: 'What are fix files?',
-    a: "Files you can commit as they are: a robots.txt that lets the AI search bots in and leaves your other rules alone, JSON-LD for the page you scanned, and an llms.txt built from your site analysis. We only fill in what we measured. Anything we couldn't check, like an author's name, is marked for you to fill in. Every scan shows what the files would change; downloading them is part of every paid plan.",
+    a: "Files you can commit as they are: a robots.txt that lets the AI search bots in and leaves your other rules alone, JSON-LD for the page you scanned, and an llms.txt built from your site scan. We only fill in what we measured. Anything we couldn't check, like an author's name, is marked for you to fill in. Every scan shows what the files would change; downloading them is part of every paid plan.",
   },
   {
     q: 'What is Agent Readiness and which plan includes it?',
@@ -313,11 +313,11 @@ export const faqs = [
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of 11 AI bots your robots.txt lets in and where structured data is missing by page template. It's part of every paid plan, not Free. You start a check from the site's dashboard or ask your AI agent to start it, once a week per site. The plan limits table above shows how many pages a check reads on each plan. Each check is compared with the previous one, so you can see what changed. After a fix, re-scan just the pages behind an issue: up to ${RESCANS_PER_SITE_PER_DAY} times a day per site, without using the weekly run.`,
+    a: `A scan of the whole site instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of 11 AI bots your robots.txt lets in and where structured data is missing by page template. It's part of every paid plan, not Free. You start a site scan on the site page or ask your AI agent to start it, once a week per site. The plan limits table above shows how many pages a site scan reads on each plan. Each scan is compared with the previous one, so you can see what changed. After a fix, re-scan just the pages behind an issue: up to ${RESCANS_PER_SITE_PER_DAY} times a day per site, without using the weekly run.`,
   },
   {
     q: 'How does my AI agent use GenReady, and what are the limits?',
-    a: `Connect your agent over MCP or the API. It can do what you do in the dashboard. A weekly site check costs the same from the agent as from the dashboard: nothing extra. Single-page scans by the agent have a monthly allowance, shown in the plan limits table. Reading reports and findings, and verifying fixes, is free. Free returns scores only; paid plans return the full report. Scanning in the app has no cap on paid plans, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. Monthly allowances do not roll over.`,
+    a: `Connect your agent over MCP or the API. It can do what you do in the dashboard. A weekly site scan costs the same from the agent as from the dashboard: nothing extra. Single-page scans by the agent have a monthly allowance, shown in the plan limits table. Reading reports and findings, and verifying fixes, is free. Free returns scores only; paid plans return the full report. Scanning in the app has no cap on paid plans, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. Monthly allowances do not roll over.`,
   },
   {
     q: 'Can I change plans or cancel anytime?',
@@ -341,7 +341,7 @@ export const faqs = [
   },
   {
     q: 'Why should I pay for AI readiness analysis?',
-    a: 'Scanning is free, so start there. Pay when you want your AI agent to do the work. Add GenReady to your agent and it runs the analysis and the fixes. The weekly check then shows whether each fix still holds.',
+    a: 'Scanning is free, so start there. Pay when you want your AI agent to do the work. Add GenReady to your agent and it runs the analysis and the fixes. The weekly site scan then shows whether each fix still holds.',
   },
 ];
 
@@ -356,7 +356,7 @@ export const OFFER_TIERS = PUBLIC_PLAN_NAMES.map((key) => {
     name: planDisplayName(key),
     price: String(p.monthlyPrice),
     description: p.monthlyPrice
-      ? `${siteWord(p.monitoredDomains)}, each checked every week. ${p.description}`
+      ? `${siteWord(p.monitoredDomains)}, each with a weekly site scan. ${p.description}`
       : `Single page scans with full scores, ${siteWord(p.monitoredDomains)}, fix checklist on every scan`,
   };
 });

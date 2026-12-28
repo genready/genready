@@ -148,7 +148,7 @@ describe('Privacy policy: Google Search Console data', () => {
     expect(section).toContain('paid plan');
     expect(section).toContain('90 days');
     expect(section).toContain('Disconnect');
-    expect(section).toContain('Domains page');
+    expect(section).toContain('Sites page');
     expect(section).toContain('encrypted');
   });
 

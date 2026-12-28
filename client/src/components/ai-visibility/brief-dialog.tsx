@@ -103,7 +103,7 @@ function Actions({ view, domainId, onChanged }: ActionsProps) {
               onChange={(e) => setUrl(e.target.value)}
               aria-invalid={message ? true : undefined}
               aria-describedby={message ? ERROR_ID : required ? HINT_ID : undefined}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-50"
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 max-md:min-h-11 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-50"
             />
             {required && !message && (
               <p id={HINT_ID} className={`mt-1 text-sm ${quietText}`}>

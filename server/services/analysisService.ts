@@ -18,6 +18,7 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 import { hostCache } from '../utils/hostCache';
+import { imageAltCoverage } from '../utils/imageAlt';
 import { crawlerPageHeaders } from '../utils/crawlerIdentity';
 
 export interface DeterministicAnalysisResult {
@@ -188,7 +189,7 @@ export async function performDeterministicAnalysis(
       },
       multimedia_analysis: {
         image_count: $('img').length,
-        alt_text_coverage: calculateAltTextCoverage($),
+        alt_text_coverage: imageAltCoverage($).percent,
         video_count: $('video, iframe[src*="youtube"], iframe[src*="vimeo"]').length,
       },
       semantic_elements: {
@@ -823,17 +824,6 @@ function countExternalLinks($: cheerio.CheerioAPI, siteHosts: string[]): number 
     const host = linkHost($(el).attr('href'), siteHosts[0]);
     return host !== null && !siteHosts.includes(host);
   }).length;
-}
-
-/** Percent of images with alt text. A page without images has nothing to fix: 100. */
-function calculateAltTextCoverage($: cheerio.CheerioAPI): number {
-  const images = $('img');
-  if (images.length === 0) return 100;
-  const imagesWithAlt = images.filter((_, img) => {
-    const alt = $(img).attr('alt');
-    return !!(alt && alt.trim().length > 0);
-  });
-  return (imagesWithAlt.length / images.length) * 100;
 }
 
 function countAuthorityLinks($: cheerio.CheerioAPI): number {

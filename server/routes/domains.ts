@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 import { authenticateToken, optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
 import {
   ensureDomainForUser,
@@ -34,7 +35,12 @@ import { cloudflareAfterDomainVerified } from '../jobs/cloudflareSync';
 import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
 import { buildRescanView, loadOwnedRescan } from '../services/rescanView';
 import { rescanIssueSchema } from '@shared/rescan';
-import { getSiteAnalysisPageCap, hasFeature, RESCAN_PAGE_CAP } from '@shared/plans';
+import {
+  getSiteAnalysisPageCap,
+  hasFeature,
+  MAX_SITE_ANALYSIS_PAGES,
+  RESCAN_PAGE_CAP,
+} from '@shared/plans';
 import { db } from '../db';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
@@ -290,7 +296,7 @@ function sitePaused(res: Response) {
 }
 
 const startSiteAnalysisSchema = z.object({
-  seedUrls: z.array(z.string().url()).max(200).optional(),
+  seedUrls: limitedList(z.array(z.string().url()), 200).optional(),
 });
 
 router.post(
@@ -335,7 +341,7 @@ router.post(
 );
 
 const targetedSchema = z.object({
-  urls: z.array(z.string().url()).min(1).max(RESCAN_PAGE_CAP),
+  urls: limitedList(z.array(z.string().url()).min(1), RESCAN_PAGE_CAP),
   /** The issue the user is re-checking, so the re-scan page can say "fixed". */
   issue: rescanIssueSchema.optional(),
 });
@@ -737,20 +743,23 @@ router.get(
 );
 
 const legacyCurateSchema = z.object({
-  selectedUrls: z.array(z.string().url()).min(1),
+  // The page sends every URL that the user ticked, also above the cap of the plan.
+  selectedUrls: limitedList(z.array(z.string().url()).min(1), MAX_SITE_ANALYSIS_PAGES),
 });
 
 const sectionCurateSchema = z.object({
-  sections: z
-    .array(
-      z.object({
-        signature: z.string().min(1).max(512),
-        sampleSize: z.number().int().min(0).max(1000),
-      }),
-    )
-    .min(1)
-    .max(200),
-  extraUrls: z.array(z.string().url()).max(500).optional(),
+  sections: limitedList(
+    z
+      .array(
+        z.object({
+          signature: z.string().min(1).max(512),
+          sampleSize: z.number().int().min(0).max(1000),
+        }),
+      )
+      .min(1),
+    200,
+  ),
+  extraUrls: limitedList(z.array(z.string().url()), 500).optional(),
 });
 
 router.post(

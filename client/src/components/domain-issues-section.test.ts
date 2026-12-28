@@ -26,7 +26,7 @@ function issue(overrides: Record<string, unknown>) {
   };
 }
 
-async function render(issues: unknown[]) {
+async function render(issues: unknown[] | undefined, props: Record<string, unknown> = {}) {
   const { DomainIssuesSection } = await import('./domain-issues-section');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   // wouter's default location hook reads window.location, which does not
@@ -43,8 +43,10 @@ async function render(issues: unknown[]) {
         { hook: staticHook as any },
         createElement(DomainIssuesSection as any, {
           issues,
-          isLoading: false,
+          failed: false,
+          onRetry: () => {},
           domainId: 'd1',
+          ...props,
         }),
       ),
     ),
@@ -52,6 +54,24 @@ async function render(issues: unknown[]) {
 }
 
 describe('DomainIssuesSection', () => {
+  it('says "No issues" only after an answer, also for a link viewer', async () => {
+    const NONE = 'No issues detected';
+    expect(await render([])).toContain(NONE);
+    for (const readOnly of [false, true]) {
+      const failed = await render(undefined, { failed: true, readOnly });
+      expect(failed).toContain('Could not load the issues.');
+      expect(failed).toContain('Try again');
+      expect(failed).not.toContain(NONE);
+      expect(await render(undefined, { readOnly })).not.toContain(NONE);
+    }
+  });
+
+  it('keeps the list when a later request fails', async () => {
+    const html = await render([issue({ metric: 'Firewall' })], { failed: true });
+    expect(html).toContain('Firewall');
+    expect(html).not.toContain('Could not load');
+  });
+
   it('puts Crawlability before Content', async () => {
     const html = await render([
       issue({ metric: 'Thin Content', category: 'content' }),

@@ -13,18 +13,20 @@ const buttonVariants = cva(
         primary:
           'rounded-full text-base font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/30 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]',
         destructive:
-          'rounded-lg bg-destructive text-destructive-foreground hover:bg-destructive/90',
+          'rounded-lg bg-destructive text-destructive-foreground hover:bg-destructive-hover',
         outline:
           'rounded-lg border border-input bg-background hover:bg-accent hover:text-accent-foreground',
-        secondary: 'rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80',
+        secondary: 'rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary-hover',
         ghost: 'rounded-lg hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
+      // On a phone every button is 44 px high, for a finger. A minimum, so that
+      // a height from the caller counts only on a larger screen.
       size: {
-        default: 'h-10 px-4 py-2',
-        sm: 'h-9 px-3',
+        default: 'h-10 px-4 py-2 max-md:min-h-11',
+        sm: 'h-9 px-3 max-md:min-h-11',
         lg: 'h-11 px-8',
-        icon: 'h-10 w-10',
+        icon: 'h-10 w-10 max-md:min-h-11 max-md:min-w-11',
       },
     },
     compoundVariants: [

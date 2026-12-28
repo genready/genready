@@ -19,14 +19,9 @@ import {
   LogOut,
   Shield,
   Menu,
-  PanelLeftOpen,
-  Clock,
   ArrowUp,
   LayoutDashboard,
   CreditCard,
-  KeyRound,
-  Users,
-  Briefcase,
   type LucideIcon,
 } from 'lucide-react';
 import { useUsage, type UsageData } from '@/hooks/use-usage';
@@ -37,7 +32,7 @@ import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
 import { getPlanLabel } from '@shared/plans';
 import type { AccountView } from '@shared/ee/agency';
-import { showBillingLink, showTeamLink } from '@/ee/lib/account-nav';
+import { showBillingLink } from '@/ee/lib/account-nav';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
 import { cn } from '@/lib/utils';
 import { CloudOnly } from '@/components/cloud-only';
@@ -50,16 +45,16 @@ interface AccountLink {
   testId?: string;
 }
 
-/** Account menu destinations, shared by the desktop avatar menu and the mobile menu. */
+/**
+ * The account menu of the public pages, on a computer and on a phone. The other
+ * pages of the app are in its sidebar.
+ */
 const ACCOUNT_LINKS: AccountLink[] = [
   { href: '/dashboard', label: 'Open app', icon: LayoutDashboard, testId: 'dropdown-dashboard' },
-  { href: '/profile/account', label: 'Account', icon: User, testId: 'dropdown-profile' },
+  { href: '/profile', label: 'Account', icon: User, testId: 'dropdown-profile' },
   { href: '/profile/billing', label: 'Billing', icon: CreditCard, testId: 'dropdown-billing' },
-  { href: '/scheduled-scans', label: 'Scheduled scans', icon: Clock },
-  { href: '/api-keys', label: 'API keys', icon: KeyRound },
 ];
 
-const TEAM_LINK: AccountLink = { href: '/settings/team', label: 'Team', icon: Users };
 /** A client user has the portal only: no app page, no plan, no billing. */
 const PORTAL_LINK: AccountLink = {
   href: '/client',
@@ -67,23 +62,13 @@ const PORTAL_LINK: AccountLink = {
   icon: LayoutDashboard,
   testId: 'dropdown-portal',
 };
-const CLIENTS_LINK: AccountLink = { href: '/clients', label: 'Clients', icon: Briefcase };
 
-/** The account menu for a role: no Billing for a member, Team on an Agency plan. */
+/** The account menu for a role: no Billing for a member. */
 function accountLinksFor(account: AccountView | null): AccountLink[] {
   if (account?.role === 'client') return [PORTAL_LINK];
-  const links = ACCOUNT_LINKS.filter(
+  return ACCOUNT_LINKS.filter(
     ({ href }) => !isHiddenPage(href) && (href !== '/profile/billing' || showBillingLink(account)),
   );
-  if (!showTeamLink(account)) return links;
-  const at = links.findIndex(({ href }) => href === '/scheduled-scans');
-  return [...links.slice(0, at), TEAM_LINK, CLIENTS_LINK, ...links.slice(at)];
-}
-
-interface HeaderProps {
-  hideLogo?: boolean;
-  showMobileMenuButton?: boolean;
-  onMobileMenuClick?: () => void;
 }
 
 interface ScanCounter extends ScanCounterState {
@@ -155,20 +140,10 @@ function AccountMenuItems({
   );
 }
 
-/** From which width the row of links shows. Beside the sidebar of a report it fits later. */
-const ROW = {
-  page: { shown: 'hidden lg:flex', menu: 'flex lg:hidden' },
-  besideSidebar: { shown: 'hidden xl:flex', menu: 'flex xl:hidden' },
-};
-
 /** A row of the phone menu: 44 px high, so a finger hits it. The row sets its own color. */
 const PHONE_ITEM = 'min-h-11 cursor-pointer text-base aria-[current=page]:font-semibold';
 
-export function Header({
-  hideLogo = false,
-  showMobileMenuButton = false,
-  onMobileMenuClick,
-}: HeaderProps) {
+export function Header() {
   const [location] = useLocation();
   const { user, isLoading, isAuthenticated, isAdmin, hasCmsAccess, account } = useAuth();
   const isClient = account?.role === 'client';
@@ -205,42 +180,28 @@ export function Header({
     isLoggingOut: logout.isPending,
   };
   const productLinks = shownLinks(PRODUCT_LINKS);
-  const row = hideLogo ? ROW.besideSidebar : ROW.page;
 
   return (
     <header>
       <div className="mx-auto max-w-page px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4">
           <div className="flex items-center gap-3 lg:gap-6">
-            {showMobileMenuButton && (
-              <Button
-                variant="ghost"
-                onClick={onMobileMenuClick}
-                className="-ml-2 h-11 w-11 shrink-0 p-0 md:hidden"
-                aria-label="Open the list of reports"
-                data-testid="mobile-menu-button"
-              >
-                <PanelLeftOpen className="!h-6 !w-6" aria-hidden="true" />
-              </Button>
-            )}
-            {!hideLogo && (
-              <Link
-                href="/"
-                data-button=""
-                className="flex items-center gap-3 transition-opacity hover:opacity-80"
-              >
-                <img
-                  src={logoImage}
-                  alt=""
-                  width={40}
-                  height={40}
-                  className="h-10 w-10 object-contain"
-                  data-testid="img-logo"
-                />
-                <span className="text-xl font-bold text-slate-900">GenReady</span>
-              </Link>
-            )}
-            <nav aria-label="Main" className={cn('items-center gap-6', row.shown)}>
+            <Link
+              href="/"
+              data-button=""
+              className="flex items-center gap-3 transition-opacity hover:opacity-80"
+            >
+              <img
+                src={logoImage}
+                alt=""
+                width={40}
+                height={40}
+                className="h-10 w-10 object-contain"
+                data-testid="img-logo"
+              />
+              <span className="text-xl font-bold text-slate-900">GenReady</span>
+            </Link>
+            <nav aria-label="Main" className="hidden items-center gap-6 lg:flex">
               <PublicNavLinks location={location} />
             </nav>
           </div>
@@ -278,7 +239,7 @@ export function Header({
             </CloudOnly>
 
             {/* A wide screen: Upgrade and the account */}
-            <div className={cn('items-center gap-3', row.shown)}>
+            <div className="hidden items-center gap-3 lg:flex">
               <CloudOnly>
                 {showUpgrade && (
                   <Button asChild size="sm" data-testid="header-upgrade-pill">
@@ -333,7 +294,7 @@ export function Header({
             </div>
 
             {/* A phone or a tablet: the same links behind one button */}
-            <div className={row.menu}>
+            <div className="flex lg:hidden">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button

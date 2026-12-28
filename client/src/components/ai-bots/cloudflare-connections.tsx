@@ -30,6 +30,7 @@ import { amberButton } from '../ai-visibility/styles';
 import { ConnectButton } from './connect-card';
 import { selfHost } from '@/lib/self-host';
 import { NotConfigured } from '@/components/not-configured';
+import { buttonVariants } from '@/components/ui/button';
 
 interface Site {
   id: string;
@@ -167,7 +168,10 @@ function Panel({ sites, hasFeature, isMember }: PanelProps) {
           )}
         </div>
         {hasFeature && !isMember && !error && (
-          <ConnectButton label={connections.length ? COPY.connectAnother : COPY.connect} />
+          <ConnectButton
+            secondary
+            label={connections.length ? COPY.connectAnother : COPY.connect}
+          />
         )}
       </div>
 
@@ -206,7 +210,10 @@ function Panel({ sites, hasFeature, isMember }: PanelProps) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={confirmDisconnect}>
+            <AlertDialogAction
+              className={buttonVariants({ variant: 'destructive' })}
+              onClick={confirmDisconnect}
+            >
               {COPY.disconnect}
             </AlertDialogAction>
           </AlertDialogFooter>

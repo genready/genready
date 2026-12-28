@@ -28,10 +28,15 @@ interface LearnMoreProps {
 }
 
 const PILL_CLASSES =
-  'inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-full px-3 py-1.5 mt-3 transition-colors';
+  'inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-full px-3 py-1.5 max-md:min-h-11 mt-3 transition-colors';
 
+// On a phone the area to press is 44 px wide and high, and the icon stays small.
 const ICON_CLASSES =
-  'inline-flex items-center justify-center h-7 w-7 rounded-full text-slate-400 hover:text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200 transition-colors align-middle';
+  'relative max-md:before:absolute max-md:before:-inset-[9px] max-md:before:content-[""] inline-flex items-center justify-center h-7 w-7 rounded-full text-slate-400 hover:text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200 transition-colors align-middle';
+
+// The same for the text button: its line stays as high as the text.
+const INLINE_CLASSES =
+  'relative max-md:before:absolute max-md:before:inset-x-0 max-md:before:-inset-y-3 max-md:before:content-[""] inline-flex items-center gap-1 transition-colors';
 
 const INLINE_TONES = {
   blue: 'text-blue-600 hover:text-blue-800',
@@ -56,7 +61,7 @@ export function LearnMore({
       ? cn(PILL_CLASSES, className)
       : variant === 'icon'
         ? cn(ICON_CLASSES, className)
-        : cn('inline-flex items-center gap-1 transition-colors', INLINE_TONES[tone], className);
+        : cn(INLINE_CLASSES, INLINE_TONES[tone], className);
 
   return (
     <button

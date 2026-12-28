@@ -45,7 +45,7 @@ export default function ProfileBranding() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>White-label Branding</CardTitle>
+          <CardTitle className="text-lg">White-label reports</CardTitle>
           <CardDescription>Put your own brand on exported PDF reports</CardDescription>
         </CardHeader>
         <CardContent>
@@ -89,7 +89,7 @@ export default function ProfileBranding() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>White-label Branding</CardTitle>
+        <CardTitle className="text-lg">White-label reports</CardTitle>
         <CardDescription>
           Your company name and logo appear on exported PDF reports instead of GenReady.
         </CardDescription>
@@ -124,7 +124,7 @@ export default function ProfileBranding() {
               type="color"
               value={pickerColor}
               onChange={(e) => setBrandColor(e.target.value)}
-              className="h-9 w-9 cursor-pointer rounded border border-slate-200 p-0"
+              className="h-9 w-9 max-md:h-11 max-md:w-11 cursor-pointer rounded border border-slate-200 p-0"
               data-testid="input-brand-color"
             />
             <Input
@@ -183,9 +183,9 @@ export default function ProfileBranding() {
                 data-testid="button-upload-logo"
               >
                 {uploadLogo.isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <ImagePlus className="mr-2 h-4 w-4" />
+                  <ImagePlus className="h-4 w-4" />
                 )}
                 {logoUrl ? 'Replace logo' : 'Upload logo'}
               </Button>
@@ -197,7 +197,7 @@ export default function ProfileBranding() {
                   disabled={removeLogo.isPending}
                   data-testid="button-remove-logo"
                 >
-                  <Trash2 className="mr-2 h-4 w-4" />
+                  <Trash2 className="h-4 w-4" />
                   Remove
                 </Button>
               )}

@@ -10,16 +10,21 @@ import { fetchReportStatus, getAnalysisReport } from './api';
  * both requests run alongside the chunk download and the page mounts onto a
  * warm cache.
  *
- * The query keys and fetchers are the ones pages/report.tsx uses, so its
+ * The query keys and fetchers are the ones pages/report uses, so its
  * useQuery calls join these requests instead of repeating them.
  */
 
 const REPORT_PATH = /^\/(?:dashboard\/)?report\/([^/?#]+)\/?$/i;
 const TERMINAL = new Set(['complete', 'failed']);
 
+/** The scan has ended, so the full report can be loaded. */
+export function isReportFinished(status: { status?: string } | null | undefined): boolean {
+  return TERMINAL.has(String(status?.status));
+}
+
 /** The status query's refetchInterval: every 3 s until the scan ends. */
 export function reportStatusPollInterval(status: { status?: string } | null | undefined) {
-  return TERMINAL.has(String(status?.status)) ? false : 3000;
+  return isReportFinished(status) ? false : 3000;
 }
 
 export function reportIdFromPath(pathname: string): string | null {
@@ -56,7 +61,7 @@ export async function prefetchReport(
   // cache it would be shown as the final one, so only a terminal status keeps
   // it. The page fetches the full report itself once the status turns
   // terminal.
-  if (!status || !TERMINAL.has(String(status.status))) {
+  if (!isReportFinished(status)) {
     queryClient.removeQueries({ queryKey: reportKey, exact: true });
   }
 }

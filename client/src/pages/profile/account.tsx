@@ -15,7 +15,6 @@ import { apiRequest } from '@/lib/queryClient';
 import { hasFeature } from '@shared/plans';
 import { Camera, Mail, User, Shield, Key, Loader2, LucideIcon } from 'lucide-react';
 import { SiGoogle as GoogleIcon } from 'react-icons/si';
-import { DeleteAccountSection } from '@/components/delete-account-section';
 import { CloudOnly } from '@/components/cloud-only';
 import { selfHost } from '@/lib/self-host';
 import { CLOUD_CONTACT } from '@shared/selfHost';
@@ -80,7 +79,7 @@ function MarketingConsentSwitch({ consent }: { consent: boolean }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Email preferences</CardTitle>
+        <CardTitle className="text-lg">Email preferences</CardTitle>
         <CardDescription>
           We send marketing email only if you agree. You can change this at any time.
         </CardDescription>
@@ -135,7 +134,7 @@ function RegressionEmailsSwitch({ enabled }: { enabled: boolean }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Regression alerts</CardTitle>
+        <CardTitle className="text-lg">Regression alerts</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="flex items-start justify-between gap-4">
@@ -145,7 +144,7 @@ function RegressionEmailsSwitch({ enabled }: { enabled: boolean }) {
             </Label>
             <p className="text-sm text-slate-500">
               GenReady emails you when a serious problem that was gone comes back on a scheduled
-              scan or a weekly site check.
+              scan or a weekly site scan.
             </p>
           </div>
           <Switch
@@ -181,8 +180,6 @@ export default function ProfileAccount() {
   const canEmail = useCanEmail();
 
   const isGoogleUser = !!user?.googleId && !user?.hasPassword;
-  // Only the owner can delete an account (the server answers 403 OWNER_ONLY).
-  const inTeamOfOwner = !!user?.account && user.account.role !== 'owner';
   const accountType = user?.googleId ? 'Google Account' : 'Email & Password';
 
   const handleAvatarClick = () => {
@@ -200,7 +197,7 @@ export default function ProfileAccount() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Profile Information</CardTitle>
+          <CardTitle className="text-lg">Your details</CardTitle>
           <CardDescription>Your account details and profile picture</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -290,21 +287,6 @@ export default function ProfileAccount() {
         <RegressionEmailsSwitch enabled={user.regressionEmails !== false} />
       )}
       {selfHost() && <CloudFeatures />}
-      {user && user.role !== 'admin' && inTeamOfOwner && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Delete account</CardTitle>
-            <CardDescription data-testid="text-leave-team-first">
-              {user.account?.role === 'client'
-                ? 'Leave the client portal first, then you can delete your account.'
-                : 'Leave the team first, then you can delete your account.'}
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      )}
-      {user && user.role !== 'admin' && !inTeamOfOwner && (
-        <DeleteAccountSection email={user.email} hasPassword={!!user.hasPassword} />
-      )}
     </div>
   );
 }

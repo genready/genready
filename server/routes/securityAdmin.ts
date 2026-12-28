@@ -5,6 +5,7 @@ import { securityLogger } from '../services/securityLogger';
 import { attackDetector } from '../services/attackDetector';
 import { alertService } from '../services/alertService';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 
 const router = Router();
 
@@ -249,7 +250,7 @@ const alertSchema = z.object({
   condition: z.any(), // Complex object - required
   severity: z.enum(['low', 'medium', 'high', 'critical']).optional(),
   isActive: z.boolean().optional(),
-  notificationChannels: z.array(z.any()).optional(),
+  notificationChannels: limitedList(z.array(z.any()), 20).optional(),
   cooldownMinutes: z.number().optional(),
 });
 

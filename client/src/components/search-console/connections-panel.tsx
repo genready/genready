@@ -1,7 +1,7 @@
 /**
  * Google Search Console connections on the domains page: Connect, the list
  * of Google accounts with Disconnect / Reconnect, and the properties that no
- * monitored site uses yet, each with "Add as domain".
+ * monitored site uses yet, each with "Add as a site".
  *
  * The OAuth callback lands here with `?gsc=...`. The panel shows that result
  * once as a toast and removes the parameters, so a reload does not repeat it.
@@ -36,6 +36,8 @@ import type { ConnectionView } from '@shared/searchConsoleTypes';
 import { UnlinkedProperties } from './unlinked-properties';
 import { NotConfigured } from '@/components/not-configured';
 import { selfHost } from '@/lib/self-host';
+import { amberButton, primaryButton, secondaryButton } from '../ai-visibility/styles';
+import { buttonVariants } from '@/components/ui/button';
 
 /** A toast with a button stays longer than the 5 s default, so the user can read it and act. */
 const RETRY_TOAST_MS = 20_000;
@@ -66,9 +68,6 @@ function useCallbackToast(): void {
   });
 }
 
-const buttonBase =
-  'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50';
-
 /** "Not configured", with a link to the help article that explains the setup. */
 export function NotConfiguredText() {
   if (selfHost()) return <NotConfigured />;
@@ -85,14 +84,20 @@ export function NotConfiguredText() {
   );
 }
 
-export function ConnectButton({ label = COPY.connect }: { label?: string }) {
+interface ConnectButtonProps {
+  label?: string;
+  /** On a page that has another main button. */
+  secondary?: boolean;
+}
+
+export function ConnectButton({ label = COPY.connect, secondary = false }: ConnectButtonProps) {
   return (
     <button
       type="button"
       onClick={startGoogleConnect}
-      className={`${buttonBase} bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800`}
+      className={secondary ? secondaryButton : primaryButton}
     >
-      <SiGoogle className="h-3.5 w-3.5" aria-hidden />
+      <SiGoogle aria-hidden />
       {label}
     </button>
   );
@@ -136,7 +141,7 @@ function ConnectionRow({
             type="button"
             onClick={startGoogleConnect}
             aria-label={`Reconnect ${connection.googleEmail}`}
-            className={`${buttonBase} border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100`}
+            className={amberButton}
           >
             Reconnect
           </button>
@@ -147,7 +152,7 @@ function ConnectionRow({
             onClick={onDisconnect}
             disabled={busy}
             aria-label={`Disconnect ${connection.googleEmail}`}
-            className={`${buttonBase} border border-slate-300 text-slate-700 hover:border-slate-400 hover:bg-slate-50`}
+            className={secondaryButton}
           >
             {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
             Disconnect
@@ -217,7 +222,10 @@ export function ConnectionsPanel() {
           </p>
         </div>
         {!isMember && (
-          <ConnectButton label={connections.length ? 'Connect another account' : COPY.connect} />
+          <ConnectButton
+            secondary
+            label={connections.length ? 'Connect another account' : COPY.connect}
+          />
         )}
       </div>
 
@@ -249,7 +257,10 @@ export function ConnectionsPanel() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={confirmDisconnect}>
+            <AlertDialogAction
+              className={buttonVariants({ variant: 'destructive' })}
+              onClick={confirmDisconnect}
+            >
               Disconnect
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -17,9 +17,9 @@ describe('siteRunActionLabel', () => {
 
   it('labels the other states', () => {
     expect(siteRunActionLabel('paused', false)).toBe('Paused');
-    expect(siteRunActionLabel('complete', false)).toBe('Re-run analysis');
-    expect(siteRunActionLabel('failed', false)).toBe('Run site analysis');
-    expect(siteRunActionLabel(null, false)).toBe('Run site analysis');
+    expect(siteRunActionLabel('complete', false)).toBe('Scan again');
+    expect(siteRunActionLabel('failed', false)).toBe('Scan the site');
+    expect(siteRunActionLabel(null, false)).toBe('Scan the site');
   });
 
   it('says Starting while the start request is in flight', () => {

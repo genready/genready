@@ -27,6 +27,7 @@ import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, measuredExtractableContent } from './extractableContent';
 import { aiAgentsChecked, isTrainingBot } from './siteChecks';
+import { crawlabilityScoringVersionOf } from './crawlabilityScoring';
 import { BOT_REFUSAL_FIX, FIREWALL_BLOCK_FIX, REFUSED_NAMES_FIX } from './firewallCheck';
 import { aiUsageChecklistEntries } from './aiUsagePreferences';
 
@@ -841,14 +842,18 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
   if (crawl.altTextScore != null && crawl.altTextScore < 2) {
     const altCoverage = det?.structural_analysis?.multimedia_analysis?.alt_text_coverage;
     const imgCount = det?.structural_analysis?.multimedia_analysis?.image_count;
-    const coveragePct =
-      altCoverage != null ? Math.round(altCoverage <= 1 ? altCoverage * 100 : altCoverage) : null;
+    const coveragePct = altCoverage != null ? Math.round(altCoverage) : null;
+    // Before version 10, an empty alt text did not count.
+    const counted =
+      crawlabilityScoringVersionOf(crawl) < 10
+        ? 'have alt text'
+        : 'have alt text or are correctly marked as decorative';
 
     if (coveragePct == null || coveragePct < 100) {
       let imgProblem: string;
       if (coveragePct != null && imgCount != null && imgCount > 0) {
-        const withAlt = Math.round((coveragePct / 100) * imgCount);
-        imgProblem = `Only ${coveragePct}% of images have alt text (${withAlt} of ${imgCount} images).`;
+        const withAlt = Math.round((altCoverage / 100) * imgCount);
+        imgProblem = `Only ${coveragePct}% of images ${counted} (${withAlt} of ${imgCount} images).`;
       } else if (coveragePct != null) {
         imgProblem = `Alt text coverage is ${coveragePct}%.`;
       } else {
@@ -859,7 +864,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
         category: 'crawlability',
         metric: 'Image Descriptions',
         problem: imgProblem,
-        fix: 'Add alt text that says what each image shows. People who cannot see the image need it, and software that reads only text does too. Give a decorative image an empty alt text.',
+        fix: 'Add alt text that says what each image shows. People who cannot see the image need it, and software that reads only text does too. Give a decorative image an empty alt text (alt=""). When an image is the only content of a link or button, its alt text must say where the link goes or what the button does.',
       });
     }
   }

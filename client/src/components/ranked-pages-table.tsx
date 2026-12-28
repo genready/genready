@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
+import { Button } from '@/components/ui/button';
+import { useReportPath } from '@/contexts/dashboard-context';
 import type { SiteAnalysisPageRow } from '../lib/api-domains';
 
 interface Props {
@@ -18,6 +20,7 @@ interface Props {
 const VISIBLE_ROWS = 10;
 
 export function RankedPagesTable({ pages }: Props) {
+  const reportPath = useReportPath();
   const [showAll, setShowAll] = useState(false);
 
   const ranked = [...pages].sort((a, b) => {
@@ -57,7 +60,7 @@ export function RankedPagesTable({ pages }: Props) {
                   <td className="py-2 pr-4 truncate max-w-md">
                     {p.report ? (
                       <Link
-                        href={`/report/${p.report.id}`}
+                        href={reportPath(p.report.id)}
                         className="text-blue-700 hover:underline"
                       >
                         {pathname}
@@ -102,13 +105,15 @@ export function RankedPagesTable({ pages }: Props) {
           <span className="text-sm text-slate-600">
             Showing {visible.length} of {ranked.length} pages, worst first
           </span>
-          <button
-            className="text-sm font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap"
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             onClick={() => setShowAll((s) => !s)}
             aria-expanded={showAll}
           >
             {showAll ? 'Show fewer' : `Show all ${ranked.length} pages`}
-          </button>
+          </Button>
         </div>
       )}
     </div>

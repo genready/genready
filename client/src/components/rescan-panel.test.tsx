@@ -2,10 +2,12 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import type { RescanView } from '@shared/rescan';
 
-const { state } = vi.hoisted(() => ({ state: { view: null as RescanView | null } }));
+const { state } = vi.hoisted(() => ({
+  state: { view: null as RescanView | null, isError: false },
+}));
 
 vi.mock('../hooks/use-domains', () => ({
-  useRescan: () => ({ data: state.view, isLoading: false, isError: false }),
+  useRescan: () => ({ data: state.view, isLoading: false, isError: state.isError }),
   useResumeSiteAnalysis: () => ({ mutate: vi.fn(), isPending: false }),
   useStartTargetedAnalysis: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -67,6 +69,17 @@ const render = (v: RescanView, hide = false) => {
 };
 
 describe('RescanPanel', () => {
+  it('keeps the results when one request fails, and says so only without results', () => {
+    state.isError = true;
+    const withResults = render(view());
+    state.view = null;
+    const without = renderToString(<RescanPanel siteAnalysisId="sa-1" />);
+    state.isError = false;
+    expect(withResults).toContain('Re-scan: Schema Markup');
+    expect(withResults).not.toContain('Could not load');
+    expect(without).toContain('Could not load this re-scan.');
+  });
+
   it('says that there is no score when no page could be scanned', () => {
     const pages = [page('https://x.com/a', 'error', null, null)];
     const html = render(
@@ -86,7 +99,7 @@ describe('RescanPanel', () => {
     expect(html).toContain('Still failing');
     expect(html).toContain('No Article schema found.');
     expect(html).toContain('84 → 91');
-    expect(html).toContain('href="/report/n-a"');
+    expect(html).toContain('href="/dashboard/report/n-a"');
   });
 
   it('closes with the site score and the next steps', () => {

@@ -3,12 +3,10 @@ import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { FixFileRowView } from '@/components/fix-file-row';
 import { useAuth } from '@/hooks/use-auth';
+import { sitePath, SITES_PATH } from '@/lib/app-paths';
 import { getReportFixFiles, viewerFor, type FixFilesViewer } from '@/lib/api-fix-files';
 import type { FixFilesLlms, FixFilesResponse } from '@shared/fixFiles';
 import { CloudOnly } from '@/components/cloud-only';
-
-// Links use wouter's `~` prefix so they resolve from the root even when the
-// report renders inside the /dashboard nest.
 
 function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer }) {
   return (
@@ -16,9 +14,9 @@ function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer 
       <code className="font-mono text-sm font-semibold text-slate-900">llms.txt</code>
       {viewer === 'pro' ? (
         <p className="mt-2 text-sm text-slate-600">
-          Built from your site analysis.{' '}
+          Built from your site scan.{' '}
           <Link
-            href={llms.domainId ? `~/domains/${llms.domainId}` : '~/domains'}
+            href={llms.domainId ? sitePath(llms.domainId) : SITES_PATH}
             className="font-medium text-blue-700 underline hover:no-underline"
           >
             {llms.domainId ? 'Open your site report' : 'Add this site'}
@@ -27,7 +25,7 @@ function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer 
       ) : (
         <CloudOnly>
           <p className="mt-2 text-sm text-slate-600">
-            llms.txt lists your most important pages, so it&apos;s built from a site analysis, which
+            llms.txt lists your most important pages, so it&apos;s built from a site scan, which
             comes with Pro.
           </p>
         </CloudOnly>
@@ -36,17 +34,23 @@ function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer 
   );
 }
 
-function CallToAction({ viewer }: { viewer: FixFilesViewer }) {
+function CallToAction({
+  viewer,
+  variant,
+}: {
+  viewer: FixFilesViewer;
+  variant?: 'default' | 'outline';
+}) {
   if (viewer === 'pro') return null;
   const returnTo =
     typeof window !== 'undefined'
       ? encodeURIComponent(window.location.pathname + window.location.search)
       : '';
-  const href = viewer === 'anonymous' ? `~/auth/register?returnTo=${returnTo}` : '~/pricing';
+  const href = viewer === 'anonymous' ? `/auth/register?returnTo=${returnTo}` : '/pricing';
   return (
     <CloudOnly>
       <div className="mt-6 flex justify-center">
-        <Button asChild>
+        <Button asChild variant={variant}>
           <Link href={href} data-testid="button-fix-files-cta">
             {viewer === 'anonymous' ? 'Sign up to unlock' : 'Upgrade to download'}
           </Link>
@@ -61,11 +65,14 @@ export function FixFilesSection({
   isLoading,
   isError,
   isAuthenticated,
+  buttonVariant,
 }: {
   data?: FixFilesResponse;
   isLoading: boolean;
   isError: boolean;
   isAuthenticated: boolean;
+  /** 'outline' beside another main button: a view has only one. */
+  buttonVariant?: 'default' | 'outline';
 }) {
   const viewer = data ? viewerFor(data, isAuthenticated) : null;
   return (
@@ -101,7 +108,7 @@ export function FixFilesSection({
               <FixFileRowView key={row.kind} row={row} viewer={viewer} />
             ))}
             <LlmsRow llms={data.llms} viewer={viewer} />
-            <CallToAction viewer={viewer} />
+            <CallToAction viewer={viewer} variant={buttonVariant} />
           </>
         )}
       </div>
@@ -113,9 +120,11 @@ export function FixFilesSection({
 export function ReportFixFiles({
   jobId,
   isAuthenticated,
+  buttonVariant,
 }: {
   jobId: string;
   isAuthenticated: boolean;
+  buttonVariant?: 'default' | 'outline';
 }) {
   const { user, isLoading: authLoading } = useAuth();
   // Keyed by viewer: after signing in, the locked copy must not be reused.
@@ -132,6 +141,7 @@ export function ReportFixFiles({
       isLoading={isLoading}
       isError={isError}
       isAuthenticated={isAuthenticated}
+      buttonVariant={buttonVariant}
     />
   );
 }

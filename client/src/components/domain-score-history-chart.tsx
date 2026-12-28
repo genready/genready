@@ -23,6 +23,8 @@ interface DomainScoreHistoryChartProps {
   hostname: string;
   /** Re-fetch marker: the current run's completedAt. */
   watermark?: string | null;
+  /** A reader of a shared report: no card while it loads. */
+  readOnly?: boolean;
 }
 
 const SCORE_LINES = [
@@ -89,11 +91,12 @@ export function DomainScoreHistoryChart({
   domainId,
   hostname,
   watermark,
+  readOnly,
 }: DomainScoreHistoryChartProps) {
   const { data, isLoading } = useDomainScoreHistory(domainId, watermark);
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
 
-  if (isLoading) {
+  if (isLoading && !readOnly) {
     return (
       <Card className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden">
         <CardContent className="p-8 md:p-10 flex items-center justify-center h-40">
@@ -134,7 +137,7 @@ export function DomainScoreHistoryChart({
         <div className="mb-6">
           <h3 className="text-xl font-semibold text-slate-900">Score History</h3>
           <p className="text-sm text-slate-500 mt-0.5">
-            {hostname} - {series.length} site analyses
+            {hostname} - {series.length} site scans
           </p>
         </div>
 
@@ -180,7 +183,7 @@ export function DomainScoreHistoryChart({
                 type="button"
                 onClick={() => toggleLine(key)}
                 aria-pressed={!isHidden}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 max-md:min-h-11 rounded-full text-xs font-medium border transition-all ${
                   isHidden
                     ? 'border-slate-200 bg-white text-slate-500 line-through'
                     : 'border-slate-300 bg-white text-slate-800'

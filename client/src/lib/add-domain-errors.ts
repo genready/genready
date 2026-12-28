@@ -45,7 +45,7 @@ export function describeAddDomainError(
         return { text: trialCapText(plan, trialEnd), upgrade: false };
       }
       if (!limit) {
-        return { text: 'Full-site analysis is part of the paid plans.', upgrade: true };
+        return { text: 'Site scans are part of the paid plans.', upgrade: true };
       }
       if (plan === 'free') {
         return {
@@ -79,7 +79,7 @@ export function describeAddDomainError(
         upgrade: false,
       };
     case 'invalid input':
-      return { text: 'Enter a domain such as example.com.', upgrade: false };
+      return { text: 'Enter an address such as example.com.', upgrade: false };
     default:
       return /^[a-z]+(_[a-z]+)+$/.test(message)
         ? { text: 'Something went wrong adding this site. Try again in a moment.', upgrade: false }

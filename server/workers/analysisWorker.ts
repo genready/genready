@@ -55,7 +55,12 @@ import {
 } from './analysis/contentHashService';
 import { extractQuotesFromHTML } from './analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
-import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
+import {
+  crawlerRefused,
+  detectPageErrors,
+  formatErrorMessage,
+  type ErrorDetectionResult,
+} from './analysis/errorDetection';
 import { giveTurn } from '../utils/eventLoopTurns';
 import { withPageTree } from '../utils/pageTree';
 import { stopAllScanWaits, withScanStop } from '../utils/scanStop';
@@ -81,6 +86,7 @@ import {
   renderShowedThePage,
 } from './analysis/renderCompleteness';
 import { buildContentSummary } from '../services/contentSummaryService';
+import { readOwnSites, type OwnSiteCheck } from '../services/ownSites';
 import {
   sanitizeRawHtmlForExtraction,
   sanitizeRawHtmlForExtractionAsCheerio,
@@ -640,6 +646,22 @@ function takeLargePagePlace(jobId: string, html: string): void {
   throw new LargePageWait();
 }
 
+/** Ends a scan of a page that gave nothing to analyze. */
+async function endWithoutResult(
+  report: { id: string; url: string; finalScores: unknown },
+  { errorMessage, errorDetails }: ErrorDetectionResult,
+): Promise<void> {
+  const fullErrorMessage = formatErrorMessage(errorMessage, errorDetails);
+  await storage.updateAnalysisReport(report.id, {
+    status: 'failed',
+    errorMessage: fullErrorMessage,
+  });
+  workerLogger.info(`Analysis job ${report.id} failed: ${errorMessage}`);
+  // Blocked, missing and empty pages are the usual way a scan fails, so
+  // this path must tell report.failed subscribers too, not only crashes.
+  reportFailed(report.id, report.url, (report.finalScores as any) ?? null, fullErrorMessage);
+}
+
 /** The steps of a scan share one tree of the page (server/utils/pageTree.ts). */
 function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}): Promise<void> {
   return withScanStop(jobId, () => withPageTree(() => analyzePage(jobId, opts)));
@@ -681,18 +703,62 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     );
     let { response, timing } = ownNameFetch;
 
-    // The site refused GenReadyBot. Ask once more under a browser name. If
-    // that gets the page, the site turns away crawlers it does not know, which
-    // is a finding: the report is made from the page the browser name got, and
-    // says so. If that is refused too, nothing shows the name is the reason,
-    // and the scan goes on as before.
+    const scanned = report;
+    const { url: requestedUrl, userId } = report;
+    // A request with a browser name goes only to sites of the user, also after a
+    // redirect or a script. What it did not follow is kept in `otherSites`. The
+    // sites are read once, so that every check of the scan has the same answer.
+    let isOwnSite: OwnSiteCheck | null = null;
+    const otherSites: string[] = [];
+    const allowOwnSite = async (url: string) => {
+      const isOwn = isOwnSite?.(url) ?? false;
+      if (!isOwn) otherSites.push(url);
+      return isOwn;
+    };
+    const endAsRefused = async (
+      more: Pick<
+        Parameters<typeof crawlerRefused>[0],
+        'isFinalAdded' | 'areSitesUnknown' | 'browserSentTo'
+      >,
+    ) => {
+      await checkCancelled(jobId);
+      const refused = crawlerRefused({
+        status: ownNameFetch.response.status,
+        requestedUrl,
+        finalUrl: ownNameFetch.response.url || requestedUrl,
+        isSignedIn: Boolean(userId),
+        ...more,
+      });
+      await endWithoutResult(scanned, refused);
+    };
+
+    // The site refused GenReadyBot. For a site that the user did not add, that
+    // is the answer: no second request, no render, no score. The scan ends.
+    // For a site of the user, ask once more under a browser name. If that gets
+    // the page, the site turns away crawlers it does not know, which is a
+    // finding: the report is made from the page the browser name got, and says
+    // so. If that is refused too, nothing shows the name is the reason, and the
+    // scan goes on as before.
     let botRefusal: BotRefusal | null = null;
     if (REFUSAL_STATUSES.has(response.status)) {
+      const finalUrl = response.url || requestedUrl;
+      isOwnSite = await readOwnSites(userId);
+      const isFinalAdded = isOwnSite?.(finalUrl) ?? false;
+      if (!isFinalAdded || !isOwnSite?.(requestedUrl)) {
+        void response.body?.cancel().catch(() => undefined);
+        return await endAsRefused({ isFinalAdded, areSitesUnknown: isOwnSite === null });
+      }
       const browserNameFetch = await fetchWithTiming(
         report.url,
         { headers: browserPageHeaders() },
         15000,
+        undefined,
+        allowOwnSite,
       ).catch(() => null);
+      if (otherSites.length > 0) {
+        void response.body?.cancel().catch(() => undefined);
+        return await endAsRefused({ browserSentTo: otherSites[0] });
+      }
       if (browserNameFetch?.response.status === 200) {
         botRefusal = { status: response.status };
         void response.body?.cancel().catch(() => undefined);
@@ -935,8 +1001,12 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
 
       // The same name as the fetch, so the render is of the same page.
       const renderResult = botRefusal
-        ? await renderWithBrowser(report.url, { userAgent: BROWSER_USER_AGENT })
+        ? await renderWithBrowser(report.url, {
+            userAgent: BROWSER_USER_AGENT,
+            allowNavigation: allowOwnSite,
+          })
         : await renderWithBrowser(report.url);
+      if (otherSites.length > 0) return await endAsRefused({ browserSentTo: otherSites[0] });
       // Every render, also one that failed: a long slot wait is the sign of too few page slots.
       stages['Render Slot Wait'] = renderResult.waitMs ?? 0;
       stages['Browser Render'] = renderResult.renderMs ?? 0;
@@ -1084,19 +1154,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     );
 
     if (errorResult.shouldFail) {
-      const fullErrorMessage = formatErrorMessage(
-        errorResult.errorMessage,
-        errorResult.errorDetails,
-      );
-      await storage.updateAnalysisReport(jobId, {
-        status: 'failed',
-        errorMessage: fullErrorMessage,
-      });
-      workerLogger.info(`Analysis job ${jobId} failed: ${errorResult.errorMessage}`);
-      // Blocked, missing and empty pages are the usual way a scan fails, so
-      // this path must tell report.failed subscribers too, not only crashes.
-      reportFailed(jobId, report.url, (report.finalScores as any) ?? null, fullErrorMessage);
-      return;
+      return await endWithoutResult(report, errorResult);
     }
 
     // Start screenshot capture in parallel — unless the caller asked us to

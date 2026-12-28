@@ -61,7 +61,7 @@ export const HELP_CATEGORIES = [
   {
     id: 'using-genready',
     title: 'Using GenReady',
-    description: 'Domains, scheduled scans, the API, and your account',
+    description: 'Sites, scheduled scans, the API, and your account',
   },
   {
     id: 'troubleshooting',

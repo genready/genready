@@ -35,6 +35,8 @@ on:
       - server/cli.ts
       - server/db*.ts
       - server/selfHost/**
+      # The second process for very large pages
+      - server/workers/analysis/pageProcess*.ts
       # The test itself
       - scripts/stack-*.mjs
       - scripts/docs-test.mjs
@@ -154,6 +156,7 @@ jobs:
         run: npm ci
 
       - name: Install the browsers
+        timeout-minutes: 10
         run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Stack test

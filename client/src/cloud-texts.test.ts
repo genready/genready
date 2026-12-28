@@ -23,21 +23,23 @@ const PLACEHOLDER = 'an example of an address, not a link';
 
 /** The number of texts in the file, and why a self-hosted copy does not show them. */
 const OTHER_FILES: Record<string, [number, string]> = {
-  'App.tsx': [30, 'the routes: isHiddenPage() stands before all of them'],
+  'App.tsx': [28, 'the routes: isHiddenPage() stands before all of them'],
   'components/ai-bots/ai-bots-section.tsx': [1, 'a key of the code'],
   'components/ai-bots/test-fixtures.ts': [1, PLACEHOLDER],
+  'components/app-sidebar/sidebar-footer.tsx': [2, 'shown through <CloudPageLink>'],
   'components/domain-pdf-download-dialog.tsx': [1, 'only for a site with a client'],
   'components/fix-files-section.tsx': [1, 'the link of a button inside <CloudOnly>'],
-  'components/header.tsx': [5, 'isHiddenPage() takes the links out of the menu'],
+  'components/header.tsx': [3, 'isHiddenPage() takes the links out of the menu'],
   'components/js-visibility-gap.tsx': [2, 'used through cloudPage()'],
   'components/locked-section.tsx': [1, 'the link of a button inside <CloudOnly>'],
   'components/mcp-tool-reference.tsx': [8, 'a copy gets `copy`, or withoutPlanSentences()'],
   'components/page-type-curation-table.tsx': [1, PLACEHOLDER],
-  'components/profile-layout.tsx': [7, 'isHiddenPage() takes the links out of the menu'],
   'components/search-console/fix-impact-dialog.tsx': [1, NOT_FOR_SELFHOST],
   'components/search-console/test-utils.tsx': [1, 'only for tests'],
   'components/section-curation-table.tsx': [1, PLACEHOLDER],
   'components/self-host-footer.tsx': [1, 'shown through <CloudPageLink>'],
+  'hooks/use-hidden-site-parts.ts': [1, 'a key of the code'],
+  'hooks/use-pdf-download.ts': [4, NOT_FOR_SELFHOST],
   'hooks/use-scan-launcher.ts': [1, 'a key of the code'],
   'lib/add-domain-errors.ts': [5, NOT_FOR_SELFHOST],
   'lib/ai-bots.ts': [3, 'used through cloudPage() and in the upgrade card'],
@@ -46,6 +48,12 @@ const OTHER_FILES: Record<string, [number, string]> = {
     'the upgrade card, a limit that a copy does not have, and a content plan',
   ],
   'lib/fix-checklist-lock.ts': [1, 'used in <LockedSection>'],
+  'layouts/dashboard-layout.tsx': [
+    6,
+    'the routes: isHiddenPage() in App.tsx stands before them, and AppFooter() picks the other footer',
+  ],
+  'lib/app-nav.ts': [5, 'isHiddenPage() takes the links out of the menu'],
+  'lib/app-paths.ts': [2, 'a list of addresses, not links'],
   'lib/pricing-links.ts': [1, 'used in <LockedSection> and on the pricing page'],
   'lib/public-nav.ts': [
     16,
@@ -57,11 +65,10 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'lib/section-curation-utils.ts': [4, 'selfHost() picks the other text'],
   'lib/site-run-errors.ts': [2, NOT_FOR_SELFHOST],
   'pages/admin.tsx': [4, 'the switch inside <CloudOnly>, and the key of a tab'],
-  'pages/domain-dashboard.tsx': [4, NOT_FOR_SELFHOST],
   'pages/home.tsx': [2, 'the homepage of the cloud'],
   'pages/mcp-docs.tsx': [1, 'an example of a report'],
+  'pages/domains.tsx': [1, 'only for a site with a client'],
   'pages/profile.tsx': [3, 'after a payment, and routes behind isHiddenPage() in App.tsx'],
-  'pages/report.tsx': [5, NOT_FOR_SELFHOST],
 };
 
 const UPGRADE_TEXT =

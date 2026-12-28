@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
+import { Button } from '@/components/ui/button';
+import { useReportPath } from '@/contexts/dashboard-context';
 import { useSiteAnalysisDelta } from '../hooks/use-domains';
 import type { ScoreDelta, PageDeltaEntry } from '../lib/api-domains';
 
 interface Props {
   siteAnalysisId: string | undefined;
   watermark?: string | null;
+  /** A reader of a shared report: nothing where there is no change to show. */
+  readOnly?: boolean;
 }
 
 function deltaClass(delta: number | null): string {
@@ -47,6 +51,7 @@ function pathname(url: string): string {
 }
 
 function PageRow({ entry }: { entry: PageDeltaEntry }) {
+  const reportPath = useReportPath();
   const content = (
     <div className="flex items-center justify-between gap-3 py-1.5 px-3 text-sm hover:bg-slate-50 transition-colors">
       <span className="truncate text-blue-700">{pathname(entry.url)}</span>
@@ -61,7 +66,7 @@ function PageRow({ entry }: { entry: PageDeltaEntry }) {
   );
   if (entry.reportId) {
     return (
-      <Link href={`/report/${entry.reportId}`} className="block">
+      <Link href={reportPath(entry.reportId)} className="block">
         {content}
       </Link>
     );
@@ -69,10 +74,12 @@ function PageRow({ entry }: { entry: PageDeltaEntry }) {
   return content;
 }
 
-export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark }: Props) {
+export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark, readOnly }: Props) {
   const { data, isLoading } = useSiteAnalysisDelta(siteAnalysisId, watermark);
   const [showImproved, setShowImproved] = useState(true);
   const [showRegressed, setShowRegressed] = useState(true);
+
+  if (readOnly && !data?.delta) return null;
 
   if (isLoading) {
     return <div className="text-sm text-slate-500 py-4">Comparing to previous run...</div>;
@@ -81,7 +88,7 @@ export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark }: Props) {
   if (!data?.delta) {
     return (
       <div className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white p-5 sm:p-6 text-sm text-slate-500">
-        No previous completed run to compare against. Run site analysis again to see a delta.
+        There is no earlier scan to compare with. Scan the site again to see what changed.
       </div>
     );
   }
@@ -141,14 +148,15 @@ export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark }: Props) {
 
       {pages.improved.length > 0 && (
         <div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => setShowImproved((v) => !v)}
-            className="w-full flex items-center justify-between px-4 py-2 text-sm bg-emerald-50/50 text-emerald-800 hover:bg-emerald-50 border-b border-slate-100"
+            className="w-full justify-between rounded-none px-4 bg-emerald-50/50 text-emerald-800 hover:bg-emerald-50 hover:text-emerald-800 border-b border-slate-100"
           >
             <span className="font-medium">Improved pages ({pages.improved.length})</span>
             <span className="text-xs">{showImproved ? 'Hide' : 'Show'}</span>
-          </button>
+          </Button>
           {showImproved && (
             <div className="divide-y divide-slate-100">
               {pages.improved.slice(0, 10).map((p) => (
@@ -166,14 +174,15 @@ export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark }: Props) {
 
       {pages.regressed.length > 0 && (
         <div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => setShowRegressed((v) => !v)}
-            className="w-full flex items-center justify-between px-4 py-2 text-sm bg-red-50/50 text-red-800 hover:bg-red-50 border-b border-slate-100"
+            className="w-full justify-between rounded-none px-4 bg-red-50/50 text-red-800 hover:bg-red-50 hover:text-red-800 border-b border-slate-100"
           >
             <span className="font-medium">Regressed pages ({pages.regressed.length})</span>
             <span className="text-xs">{showRegressed ? 'Hide' : 'Show'}</span>
-          </button>
+          </Button>
           {showRegressed && (
             <div className="divide-y divide-slate-100">
               {pages.regressed.slice(0, 10).map((p) => (

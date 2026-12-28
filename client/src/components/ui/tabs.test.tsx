@@ -97,6 +97,29 @@ describe('Tabs: default selection', () => {
   });
 });
 
+describe('Tabs: the page decides which tab is open', () => {
+  const controlled = (value: string) =>
+    renderToString(
+      <Tabs value={value} onValueChange={() => {}}>
+        <TabsTrigger value="a">A</TabsTrigger>
+        <TabsTrigger value="b">B</TabsTrigger>
+        <TabsContent value="a">panel A</TabsContent>
+        <TabsContent value="b">panel B</TabsContent>
+      </Tabs>,
+    );
+
+  it('checks the radio of `value`', () => {
+    expect(radioMarkup(controlled('b'), 'b')).toContain('checked=""');
+    expect(radioMarkup(controlled('b'), 'a')).not.toContain('checked=""');
+    expect(radioMarkup(controlled('a'), 'a')).toContain('checked=""');
+  });
+
+  it('keeps every panel in the page', () => {
+    expect(controlled('b')).toContain('panel A');
+    expect(controlled('b')).toContain('panel B');
+  });
+});
+
 describe('Tabs: independent instances do not collide', () => {
   it('gives two sibling <Tabs> distinct radio group names', () => {
     const html = renderToString(

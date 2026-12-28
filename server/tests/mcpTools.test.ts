@@ -227,6 +227,29 @@ describe('GenReady MCP tools', () => {
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toContain(REPORT_ID);
+      expect(textOf(result)).toContain('Check that the page is publicly reachable');
+    });
+
+    it('says why a scan failed, and gives no advice to try a refused page again', async () => {
+      const reason = 'example.com refused our crawler, GenReadyBot, with HTTP 403 (forbidden).';
+      const states = route(['failed']);
+      const api = vi.fn(async (method: string, path: string) => {
+        if (path === `/reports/${REPORT_ID}`) {
+          throw new McpApiError(422, reason, 'ANALYSIS_FAILED');
+        }
+        return states(method, path);
+      });
+      const client = await connect(api as unknown as ApiRequest);
+
+      const result: any = await client.callTool({
+        name: 'analyze_website',
+        arguments: { url: 'https://example.com' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain(REPORT_ID);
+      expect(textOf(result)).toContain(reason);
+      expect(textOf(result)).not.toMatch(/retry/i);
     });
   });
 

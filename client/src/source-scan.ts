@@ -34,3 +34,27 @@ export function linesWith(pattern: RegExp, { allow = [], only }: Scope = {}): st
       .flatMap((line, i) => (pattern.test(line) ? [`${name}:${i + 1}: ${line.trim()}`] : []));
   });
 }
+
+/** A comment starts after a space or a bracket, so `image/*` and `https://` stay. */
+const COMMENT = /(^|[\s{}()[\],;])\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm;
+
+export function withoutComments(source: string): string {
+  return source.replace(COMMENT, '$1$2');
+}
+
+/**
+ * Each match in a file, as `file: text around it`. It reads the whole file with
+ * one space for each run of white space, so a text over two lines counts.
+ * Comments do not count.
+ */
+export function textsWith(pattern: RegExp, { allow = [] }: Pick<Scope, 'allow'> = {}): string[] {
+  const global = new RegExp(pattern.source, `${pattern.flags.replace('g', '')}g`);
+  return sourceFiles(ROOT).flatMap((file) => {
+    const name = relative(ROOT, file);
+    if (allow.includes(name)) return [];
+    const text = withoutComments(readFileSync(file, 'utf8')).replace(/\s+/g, ' ');
+    return [...text.matchAll(global)].map(
+      (match) => `${name}: ${text.slice(Math.max(0, match.index - 40), match.index + 60)}`,
+    );
+  });
+}

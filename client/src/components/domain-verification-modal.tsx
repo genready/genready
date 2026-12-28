@@ -65,7 +65,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
           type="button"
           onClick={copy}
           aria-label={`Copy ${label}`}
-          className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
+          className="flex items-center gap-1.5 rounded-md px-3 py-1.5 max-md:min-h-11 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
         >
           {copied ? (
             <Check className="h-3.5 w-3.5" aria-hidden />
@@ -171,9 +171,9 @@ export function DomainVerificationModal({ domain, open, onClose }: Props) {
                   key={m}
                   type="button"
                   aria-pressed={method === m}
-                  className={`px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors ${
+                  className={`px-3 py-1.5 max-md:min-h-11 rounded-lg border text-sm font-medium transition-colors ${
                     method === m
-                      ? 'bg-blue-600 text-white border-blue-600'
+                      ? 'border-blue-600 bg-blue-50 text-blue-700'
                       : 'border-gray-300 hover:border-gray-400'
                   }`}
                   onClick={() => setMethod(m)}
