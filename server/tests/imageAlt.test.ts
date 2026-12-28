@@ -136,18 +136,29 @@ describe('imageAltCoverage', () => {
     expect(imageAltCoverage(loadHtml(LOGO + LOGO)).percent).toBe(100);
   });
 
-  it('the work grows with the size of the page', async () => {
-    const read = (html: string) => imageAltCoverage(loadHtml(html));
-    await expectLinearGrowth((n) => `<a href="/">${many(n, () => '<img alt="">')}</a>`, read);
-    const nested = many(400, () => '<div role="button"><img alt="">');
-    await expectLinearGrowth((n) => nested + many(n, () => '<img alt="">'), read);
-    const label = (n: number) => `<div id="t">${many(n, () => '<b></b>')}</div>`;
-    const labelled = () => '<img aria-labelledby="t">';
-    await expectLinearGrowth((n) => label(n) + many(n, labelled), read);
-    const layers = many(400, (i) => `<div id="t${i}">`);
-    const toLayer = (i: number) => `<img aria-labelledby="t${i % 400}">`;
-    await expectLinearGrowth((n) => many(n, toLayer) + layers + many(n, () => '<b></b>'), read);
-  });
+  const nestedButtons = many(400, () => '<div role="button"><img alt="">');
+  const layers = many(400, (i) => `<div id="t${i}">`);
+
+  // Compares run times and repeats each run. A slow machine needs more than the usual 10 s.
+  it.each<[string, (n: number) => string]>([
+    ['many images in one link', (n) => `<a href="/">${many(n, () => '<img alt="">')}</a>`],
+    ['many images in nested buttons', (n) => nestedButtons + many(n, () => '<img alt="">')],
+    [
+      'many images with one label',
+      (n) =>
+        `<div id="t">${many(n, () => '<b></b>')}</div>` +
+        many(n, () => '<img aria-labelledby="t">'),
+    ],
+    [
+      'many images with nested labels',
+      (n) =>
+        many(n, (i) => `<img aria-labelledby="t${i % 400}">`) + layers + many(n, () => '<b></b>'),
+    ],
+  ])(
+    'the work grows with the size of the page: %s',
+    (_name, html) => expectLinearGrowth(html, (page) => imageAltCoverage(loadHtml(page))),
+    60_000,
+  );
 });
 
 describe('the check of a finding', () => {
