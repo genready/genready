@@ -8,7 +8,7 @@ import { ownText } from '@shared/planSentences';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_SITE_ANALYSIS_PAGES } from '@shared/plans';
-import { toolErrorMessage, type ApiRequest } from './apiClient';
+import { McpApiError, toolErrorMessage, type ApiRequest } from './apiClient';
 import {
   domainsStructuredContent,
   findingsStructuredContent,
@@ -71,6 +71,16 @@ const DEFAULT_SCAN_WAIT: ScanWaitOptions = {
   pollIntervalMs: 3_000,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
+
+/** Why a scan ended without a report, in the words of the API, or null. Never throws. */
+async function scanFailureReason(api: ApiRequest, reportId: string): Promise<string | null> {
+  try {
+    await api('GET', `/reports/${reportId}`);
+    return null;
+  } catch (err) {
+    return err instanceof McpApiError && err.code === 'ANALYSIS_FAILED' ? err.message : null;
+  }
+}
 
 type ScanOutcome = 'completed' | 'failed' | 'running';
 
@@ -313,8 +323,9 @@ export function registerGenReadyTools(
       const outcome = await waitForScan(api, pending.reportId, scanWait, startedAt);
       if (outcome === 'running') return asyncResult();
       if (outcome === 'failed') {
+        const reason = await scanFailureReason(api, pending.reportId);
         return errorResult(
-          `The scan of ${url} failed (report ID ${pending.reportId}). Check that the page is publicly reachable over http(s), then retry once.${ownText(' A failed scan does not use a credit.', '')}`,
+          `The scan of ${url} failed (report ID ${pending.reportId}). ${reason ?? 'Check that the page is publicly reachable over http(s), then retry once.'}${ownText(' A failed scan does not use a credit.', '')}`,
         );
       }
 

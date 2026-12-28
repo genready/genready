@@ -20,8 +20,13 @@
  *   the final response goes back. Limitation: the document then keeps the
  *   pre-redirect URL. The start URL avoids that, because resolveStart runs
  *   its chain before page.goto and the page opens at the final URL.
+ *
+ * With allowNavigation, each address that the page itself goes to is checked
+ * before its request: the start, a redirect, a script, a meta refresh. A no, or
+ * a check that fails, blocks it, and the page opens no other window. Frames and
+ * files of the page are not checked.
  */
-import type { Route } from 'playwright-chromium';
+import type { Request, Route } from 'playwright-chromium';
 import { fetchSingleHop, UnsafeRedirectError } from '../utils/fetchWithTimeout';
 import { readBoundedBytes } from '../utils/boundedBody';
 import { resolveSafeIps } from '../utils/ipSafety';
@@ -99,12 +104,29 @@ function safeHostname(url: string): string | null {
   }
 }
 
+/** Asked for each address that the page itself goes to. */
+export type AllowNavigation = (url: string) => Promise<boolean>;
+
+/** What a navigation request opens: the page of the render, a frame in it, or another window. */
+function navigationTarget(request: Request): 'page' | 'frame' | 'window' {
+  try {
+    const frame = request.frame();
+    if (frame.parentFrame()) return 'frame';
+    const page = frame.page();
+    return page.context().pages()[0] === page ? 'page' : 'window';
+  } catch {
+    // Playwright has no frame yet for the first request of a new window.
+    return 'window';
+  }
+}
+
 export function createBrowserFetchGuard(opts: {
   renderUrl: string;
   timeoutMs: number;
   userAgent: string;
+  allowNavigation?: AllowNavigation;
 }) {
-  const { renderUrl, timeoutMs, userAgent } = opts;
+  const { renderUrl, timeoutMs, userAgent, allowNavigation } = opts;
   let renderBytes = 0;
   // Per hostname for this render, so many same-origin assets cost one check.
   const hostSafety = new Map<string, boolean>();
@@ -235,15 +257,23 @@ export function createBrowserFetchGuard(opts: {
   /**
    * Follows a redirect chain hop by hop, each hop checked and pinned. Cookies
    * a hop sets go to later hops on the same host, and the ones set by the
-   * final host reach the browser with the final response.
+   * final host reach the browser with the final response. `allow` is asked
+   * before the request of every hop.
    */
-  async function followRedirects(startUrl: string, init: HopInit): Promise<HopResult> {
+  async function followRedirects(
+    startUrl: string,
+    init: HopInit,
+    allow?: AllowNavigation,
+  ): Promise<HopResult> {
     const cookiesByHost = new Map<string, Map<string, string>>();
     const setCookiesByHost = new Map<string, string[]>();
     let current = startUrl;
     for (let hopIndex = 0; hopIndex <= MAX_REDIRECT_HOPS; hopIndex++) {
       const host = safeHostname(current);
       if (!host) return { ok: false, blocked: false, reason: `invalid URL: ${current}` };
+      if (allow && !(await allow(current).catch(() => false))) {
+        return { ok: false, blocked: true, reason: `navigation not allowed: ${current}` };
+      }
       const headers = { ...init.headers };
       const carried = cookiesByHost.get(host);
       if (carried?.size) {
@@ -292,14 +322,15 @@ export function createBrowserFetchGuard(opts: {
   async function resolveStart(
     url: string,
   ): Promise<{ ok: true; url: string } | { ok: false; reason: string }> {
-    const result = await followRedirects(url, {
+    const init: HopInit = {
       method: 'GET',
       headers: {
         'user-agent': userAgent,
         accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'accept-language': 'en-US,en;q=0.9',
       },
-    });
+    };
+    const result = await followRedirects(url, init, allowNavigation);
     if (!result.ok) return { ok: false, reason: result.reason };
     prefetched.set(withoutHash(result.hop.url), result.hop);
     return { ok: true, url: result.hop.url };
@@ -335,6 +366,8 @@ export function createBrowserFetchGuard(opts: {
         prefetched.delete(key);
         return await route.fulfill(toFulfill(ready));
       }
+      const target = isNavigation && allowNavigation ? navigationTarget(request) : 'frame';
+      if (target === 'window') return await route.abort('blockedbyclient');
 
       const headers: Record<string, string> = {};
       for (const [name, value] of Object.entries(await request.allHeaders())) {
@@ -347,7 +380,7 @@ export function createBrowserFetchGuard(opts: {
       };
       const result = await withFetchSlot(() =>
         isNavigation
-          ? followRedirects(request.url(), init)
+          ? followRedirects(request.url(), init, target === 'page' ? allowNavigation : undefined)
           : fetchHop(request.url(), init, 'initial'),
       );
       if (!result.ok) return await route.abort(result.blocked ? 'blockedbyclient' : 'failed');

@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { detectPageErrors } from '../workers/analysis/errorDetection';
+import {
+  crawlerRefused,
+  detectPageErrors,
+  formatErrorMessage,
+  isPageGone,
+} from '../workers/analysis/errorDetection';
+import { McpApiError, toolErrorMessage } from '../mcp/apiClient';
+import { reportOutcome } from '../utils/reportOutcome';
 
 /**
  * `detectPageErrors` is the only check in the pipeline that can refuse to
@@ -431,5 +438,94 @@ describe('pages with too much markup', () => {
     );
     const result = detectPageErrors(200, page({ body: cards.join('') }), 480, 3_000);
     expect(result.shouldFail).toBe(false);
+  });
+});
+
+describe('a site that refused our crawler', () => {
+  const url = 'https://example.com/page';
+  const verdict = (input: Partial<Parameters<typeof crawlerRefused>[0]> = {}) =>
+    crawlerRefused({ status: 403, requestedUrl: url, finalUrl: url, isSignedIn: true, ...input });
+  const sentence = (input?: Parameters<typeof verdict>[0]) => verdict(input).errorMessage;
+  const REFUSED = 'refused our crawler, GenReadyBot, with HTTP 403 (forbidden)';
+
+  it('says what happened and what the owner can do', () => {
+    expect(sentence()).toBe(
+      `example.com ${REFUSED}, so we did not read the page. If this is your site, add it to your sites, then scan again.`,
+    );
+    // Only a text with this list is shown to people who are not the owner (report-failed.tsx).
+    expect(verdict().errorDetails).toEqual([
+      'For a site in your sites, a scan asks once more with the name of a desktop browser. You get the full report if the site sends the page.',
+    ]);
+  });
+
+  it('tells a visitor to sign in first', () => {
+    expect(sentence({ isSignedIn: false })).toContain(
+      'If this is your site, sign in or create a free account, add it to your sites, then scan again.',
+    );
+  });
+
+  it.each([
+    [401, 'HTTP 401 (sign-in required)'],
+    [402, 'HTTP 402 (payment required)'],
+    [403, 'HTTP 403 (forbidden)'],
+  ])('names the answer %i', (status, name) => {
+    expect(sentence({ status })).toContain(`with ${name}, so we did not read the page.`);
+  });
+
+  it('names the site that a redirect ends on', () => {
+    expect(sentence({ finalUrl: 'https://shop.test/de' })).toBe(
+      `The page redirects to shop.test, which ${REFUSED}, so we did not read it. If shop.test is your site, add it to your sites, then scan the final address.`,
+    );
+    expect(sentence({ finalUrl: 'https://www.example.com/page' })).not.toContain('redirects');
+  });
+
+  it('does not say "add it" for a final site that is added already', () => {
+    expect(sentence({ finalUrl: 'https://shop.test/de', isFinalAdded: true })).toBe(
+      `The page redirects to shop.test, which ${REFUSED}, so we did not read it. If shop.test is in your sites, scan the final address.`,
+    );
+  });
+
+  it('names the other site that only a browser is sent to', () => {
+    expect(sentence({ browserSentTo: 'https://other.test/x' })).toBe(
+      `example.com ${REFUSED}, and sends a browser on to other.test, so we made no report. If other.test is your site too, make sure that it is in your sites, then scan again.`,
+    );
+  });
+
+  it('does not say "add it" when we could not read the sites of the user', () => {
+    const next = 'We could not check your sites, so scan again in a few minutes.';
+    expect(sentence({ areSitesUnknown: true })).toBe(
+      `example.com ${REFUSED}, so we did not read the page. ${next}`,
+    );
+    expect(sentence({ areSitesUnknown: true, finalUrl: 'https://shop.test/de' })).toBe(
+      `The page redirects to shop.test, which ${REFUSED}, so we did not read it. ${next}`,
+    );
+  });
+
+  it('keeps the advice in the first paragraph, and MCP does not cut it', () => {
+    const long = `${'a'.repeat(60)}.example.co.uk`;
+    const cases = [
+      { requestedUrl: `https://${long}/`, finalUrl: `https://${long}/` },
+      { finalUrl: `https://${long}/` },
+      { finalUrl: `https://${long}/`, browserSentTo: `https://b${long}/` },
+    ];
+    for (const input of cases) {
+      const { errorMessage, errorDetails } = verdict({ status: 401, ...input });
+      const { message } = reportOutcome({
+        status: 'failed',
+        errorMessage: formatErrorMessage(errorMessage, errorDetails),
+      }) as { message: string };
+      expect(message).toBe(errorMessage);
+      expect(toolErrorMessage(new McpApiError(422, message))).toContain(message);
+    }
+  });
+
+  it('claims nothing that nobody checked, and gives no advice to open a firewall', () => {
+    for (const isSignedIn of [true, false]) {
+      expect(sentence({ isSignedIn })).not.toMatch(/served|allow|firewall|turn off|switch off/i);
+    }
+  });
+
+  it('does not say that the page is gone, so the open problems of the page stay open', () => {
+    expect(isPageGone(sentence())).toBe(false);
   });
 });

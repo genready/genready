@@ -33,7 +33,8 @@ export class McpApiError extends Error {
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
-const MAX_API_MESSAGE_LENGTH = 300;
+/** Room for the longest reason of a refused scan, which ends with what the owner can do. */
+const MAX_API_MESSAGE_LENGTH = 500;
 
 const API_KEYS_URL = `${ownAddress()}/api-keys`;
 

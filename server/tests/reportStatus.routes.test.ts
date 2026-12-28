@@ -240,9 +240,19 @@ describe('POST /api/report/:jobId/screenshot', () => {
   const clone = {
     id: REPORT_ID,
     url: 'https://a.test/',
+    status: 'complete',
     contentHash: 'h1',
     screenshotUrl: null,
   };
+
+  it('takes no picture for a report without a result', async () => {
+    mockGetReport.mockResolvedValue({ ...clone, status: 'failed', contentHash: null });
+
+    const res = await request(await app()).post(`/api/report/${REPORT_ID}/screenshot`);
+
+    expect(res.body).toEqual({ screenshotUrl: null, cached: false });
+    expect(mockCaptureScreenshot).not.toHaveBeenCalled();
+  });
 
   it('reuses the screenshot of another report of the same unchanged page', async () => {
     mockGetReport.mockResolvedValue(clone);
