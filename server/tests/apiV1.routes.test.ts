@@ -108,9 +108,12 @@ vi.mock('../services/webhookService', () => ({
   getWebhookById: mockGetWebhookById,
   KNOWN_WEBHOOK_EVENTS: ['report.completed', 'report.failed', 'finding.regressed'],
 }));
-vi.mock('../services/findings/store', () => ({
-  withFindingState: async (_u: string, p: any) => p,
+const { mockWithFindingState, mockAwaitReconcile } = vi.hoisted(() => ({
+  mockWithFindingState: vi.fn(),
+  mockAwaitReconcile: vi.fn(),
 }));
+vi.mock('../services/findings/store', () => ({ withFindingState: mockWithFindingState }));
+vi.mock('../workers/pendingReconciles', () => ({ awaitReconcile: mockAwaitReconcile }));
 vi.mock('../utils/apiResponseTransformer', () => ({
   transformReportForApi: (r: any) => ({ id: r.id, url: r.url }),
   transformReportSummary: (r: any) => ({ id: r.id, url: r.url }),
@@ -204,6 +207,8 @@ beforeEach(() => {
   mockCreateReport.mockResolvedValue({ id: REPORT_ID });
   mockUpdateReport.mockResolvedValue({});
   mockGetUserReports.mockResolvedValue({ reports: [], total: 0 });
+  mockWithFindingState.mockImplementation(async (_user: string, payload: unknown) => payload);
+  mockAwaitReconcile.mockResolvedValue(undefined);
 });
 
 describe('POST /api/v1/analyze', () => {
@@ -313,6 +318,50 @@ describe('POST /api/v1/analyze', () => {
 
     expect(res.status).toBe(408);
     expect(second).toBeUndefined();
+  });
+
+  describe('waitForCompletion', () => {
+    const send = async (body: object) => {
+      mockGetReport.mockResolvedValue(report('https://other.com/'));
+      return request(await app())
+        .post('/api/v1/analyze')
+        .send({ url: 'https://other.com/', ...body });
+    };
+
+    it.each([
+      ['in options', { options: { waitForCompletion: true } }, 200],
+      // Version 1 of the GitHub Action sends it here.
+      ['at the top level', { waitForCompletion: true }, 200],
+      [
+        'in both places: options wins',
+        { waitForCompletion: true, options: { waitForCompletion: false } },
+        202,
+      ],
+      ['at the top level with a wrong type: ignored, as before', { waitForCompletion: 'yes' }, 202],
+      ['nowhere', {}, 202],
+    ])('%s', async (_name, body, status) => {
+      expect((await send(body)).status).toBe(status);
+    });
+
+    it('rejects a wrong type in options', async () => {
+      expect((await send({ options: { waitForCompletion: 'yes' } })).status).toBe(400);
+    });
+
+    // The state says that a problem was fixed and came back. The CI check
+    // decides with it, and this answer did not have it.
+    it('answers with the finding state, after the scan is folded into it', async () => {
+      const order: string[] = [];
+      mockAwaitReconcile.mockImplementation(async (id: string) => void order.push(id));
+      mockWithFindingState.mockImplementation(async (userId: string, payload: object) => {
+        order.push(userId);
+        return { ...payload, findings: [{ state: { status: 'regressed' } }] };
+      });
+
+      const res = await send({ options: { waitForCompletion: true } });
+
+      expect(res.body.data.findings).toEqual([{ state: { status: 'regressed' } }]);
+      expect(order).toEqual([REPORT_ID, 'user-1']);
+    });
   });
 
   it('writes the final status onto the reserved row, not a second row', async () => {
