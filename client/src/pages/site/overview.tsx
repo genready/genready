@@ -54,16 +54,18 @@ export function SiteReportHeader({ site }: { site: ReadySite }) {
 }
 
 /** The change since the scan before, and the score of each scan. */
-export function SiteScoreHistory({ site: { domain, report } }: { site: ReadySite }) {
+export function SiteScoreHistory({ site, readOnly }: { site: ReadySite; readOnly?: boolean }) {
+  const { domain, report } = site;
   if (!report) return null;
   const watermark = report.completedAt ?? report.id;
   return (
-    <div className="mt-8 space-y-8">
-      <SiteAnalysisDeltaCard siteAnalysisId={report.id} watermark={watermark} />
+    <div className="mt-8 space-y-8 empty:hidden">
+      <SiteAnalysisDeltaCard siteAnalysisId={report.id} watermark={watermark} readOnly={readOnly} />
       <DomainScoreHistoryChart
         domainId={domain.id}
         hostname={domain.hostname}
         watermark={watermark}
+        readOnly={readOnly}
       />
     </div>
   );

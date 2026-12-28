@@ -24,6 +24,8 @@ import { describeTrendDelta } from '../lib/trend-delta';
 interface Props {
   domainId: string;
   watermark?: string | null;
+  /** A reader of a shared report: nothing without a trend, and no words for the owner. */
+  readOnly?: boolean;
 }
 
 function formatDate(iso: string | null): string {
@@ -82,7 +84,7 @@ function MoverRow({ mover, tone }: { mover: Mover; tone: 'good' | 'bad' }) {
   );
 }
 
-export function DomainIssuesTrend({ domainId, watermark }: Props) {
+export function DomainIssuesTrend({ domainId, watermark, readOnly }: Props) {
   const { data, isLoading } = useIssuesTrend(domainId, watermark);
   const [showTable, setShowTable] = useState(false);
   const series = useMemo(() => data?.series ?? [], [data]);
@@ -102,6 +104,8 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
       latest ? computeMovers(previous, latest) : { comparable: false, fixed: [], worsened: [] },
     [previous, latest],
   );
+
+  if (readOnly && series.length < 2) return null;
 
   if (isLoading) {
     return <div className="text-sm text-slate-500 py-4">Loading trends...</div>;
@@ -124,6 +128,7 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
 
   // The headline states direction in words before any number appears, because
   // "down 12" is only meaningful once you know down is good here.
+  const before = readOnly ? 'the run before' : 'your last run';
   let headline: { text: string; tone: 'good' | 'bad' | 'flat' };
   if (totalDiff === null) {
     headline = {
@@ -131,11 +136,11 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
       tone: 'flat',
     };
   } else if (totalDiff < 0) {
-    headline = { text: `${Math.abs(totalDiff)} fewer issues than your last run`, tone: 'good' };
+    headline = { text: `${Math.abs(totalDiff)} fewer issues than ${before}`, tone: 'good' };
   } else if (totalDiff > 0) {
-    headline = { text: `${totalDiff} more issues than your last run`, tone: 'bad' };
+    headline = { text: `${totalDiff} more issues than ${before}`, tone: 'bad' };
   } else {
-    headline = { text: 'No change in the number of issues since your last run', tone: 'flat' };
+    headline = { text: `No change in the number of issues since ${before}`, tone: 'flat' };
   }
 
   const HeadlineIcon =
@@ -249,8 +254,8 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
         ) : (
           <p className="text-sm text-slate-500">
             The last two runs measured issues in different ways, one by sampling sections and one by
-            counting every page, so a run-to-run comparison would be misleading. Run the same kind
-            of analysis twice to compare them.
+            counting every page, so a run-to-run comparison would be misleading.
+            {!readOnly && ' Run the same kind of analysis twice to compare them.'}
           </p>
         )}
 

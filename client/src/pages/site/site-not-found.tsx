@@ -7,6 +7,8 @@ interface DomainNotFoundProps {
   signedOut?: boolean;
   /** Where the sign-in comes back to. */
   returnTo?: string;
+  /** A person who reads a shared link and has no account, so no list of sites. */
+  noAccount?: boolean;
 }
 
 /**
@@ -14,7 +16,11 @@ interface DomainNotFoundProps {
  * and brought back here, rather than told the site does not exist. Otherwise
  * the site was deleted or belongs to another account.
  */
-export function DomainNotFound({ signedOut = false, returnTo = '/domains' }: DomainNotFoundProps) {
+export function DomainNotFound({
+  signedOut = false,
+  returnTo = '/domains',
+  noAccount = false,
+}: DomainNotFoundProps) {
   if (signedOut) {
     return (
       <AppPage title="Sign in to see this site" intro="Site reports are private to your account.">
@@ -35,8 +41,8 @@ export function DomainNotFound({ signedOut = false, returnTo = '/domains' }: Dom
       intro="This site may have been deleted, or it belongs to a different account."
     >
       <Button asChild variant="outline">
-        <Link href={SITES_PATH} data-testid="domain-not-found">
-          Back to your sites
+        <Link href={noAccount ? '/' : SITES_PATH} data-testid="domain-not-found">
+          {noAccount ? 'Go to the home page' : 'Back to your sites'}
         </Link>
       </Button>
     </AppPage>

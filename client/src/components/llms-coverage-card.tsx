@@ -1,4 +1,5 @@
 import { isCheckError, type LlmsTxtCoverageResult, type CheckError } from '@shared/siteChecks';
+import { MissingCheck } from '@/components/missing-check';
 
 const GRADE_LABEL: Record<string, string> = {
   malformed: 'Does not follow the spec',
@@ -27,22 +28,23 @@ function isSubpathSource(sourceUrl: string | undefined): boolean {
 
 export function LlmsCoverageCard({
   check,
+  readOnly = false,
 }: {
   check: LlmsTxtCoverageResult | CheckError | undefined;
+  /** A reader of a shared report: no advice to the owner of the file. */
+  readOnly?: boolean;
 }) {
   return (
     <div className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white p-5 sm:p-6">
       <h3 className="font-semibold text-slate-900">llms.txt coverage</h3>
-      {!check && (
-        <p className="text-sm text-slate-500 mt-2">Run a new analysis to get this check.</p>
-      )}
+      {!check && <MissingCheck readOnly={readOnly} className="mt-2" />}
       {check && isCheckError(check) && (
         <p className="text-sm text-slate-500 mt-2">Check could not be completed on this run.</p>
       )}
       {check && !isCheckError(check) && !check.present && (
         <p className="text-sm text-slate-600 mt-2">
-          No llms.txt found. Some coding agents and tools read this file. Google Search ignores it,
-          so do this last.
+          No llms.txt found. Some coding agents and tools read this file. Google Search ignores it
+          {readOnly ? '.' : ', so do this last.'}
         </p>
       )}
       {check && !isCheckError(check) && check.present && (
@@ -76,7 +78,7 @@ export function LlmsCoverageCard({
               {check.staleEntries.length} listed pages no longer resolve
             </div>
           )}
-          {check.conformance && check.conformance.findings.length > 0 && (
+          {!readOnly && check.conformance && check.conformance.findings.length > 0 && (
             <ul className="list-disc pl-5 space-y-1 text-slate-600">
               {check.conformance.findings.slice(0, 3).map((f) => (
                 <li key={f.code}>{f.message}</li>
@@ -85,8 +87,8 @@ export function LlmsCoverageCard({
           )}
           {check.discovery && !check.discovery.describedByLink && (
             <div className="text-slate-500 text-xs">
-              No rel=&quot;describedby&quot; link, so a tool has to know the address of your
-              llms.txt.
+              No rel=&quot;describedby&quot; link, so a tool has to know the address of{' '}
+              {readOnly ? 'the' : 'your'} llms.txt.
             </div>
           )}
           {check.fullVariantPresent && (

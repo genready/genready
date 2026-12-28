@@ -14,6 +14,12 @@ import {
   type Routes,
 } from '@/components/search-console/test-utils';
 import { DOMAIN } from '@/components/ai-visibility/test-fixtures';
+import { mdSiteFix } from '@shared/content/markdownForAgents';
+import { renderToString } from 'react-dom/server';
+import { AgentStandardsCard } from '@/components/agent-standards-card';
+import { AiAccessMap } from '@/components/ai-access-map';
+import { LlmsCoverageCard } from '@/components/llms-coverage-card';
+import { SectionGrades } from '@/components/section-grades';
 import SharedSiteReport from './shared-site-report';
 import {
   h1,
@@ -93,12 +99,19 @@ async function open(
     answer,
     routes,
     hang,
-  }: { answer?: Record<string, unknown>; routes?: Routes; hang?: boolean } = {},
+    scan,
+  }: {
+    answer?: Record<string, unknown>;
+    routes?: Routes;
+    hang?: boolean;
+    scan?: Record<string, unknown>;
+  } = {},
 ) {
-  const detail = { siteAnalysis: run(status), pages: [pageRow('/', 80)] };
+  const pages = ['/', '/docs/a', '/docs/b', '/docs/c'].map((path) => pageRow(path, 80));
+  const detail = { siteAnalysis: run(status, scan), pages };
   const fetch = stubFetch({
     [`/api/domains/${DOMAIN}`]: {
-      body: siteAnswer(status, { answer: { isOwner: false, ...answer } }),
+      body: siteAnswer(status, { answer: { isOwner: false, ...answer }, scan }),
     },
     [`/api/site-analyses/${RUN}`]: { body: detail },
     [`/api/site-analyses/${OLD}`]: { body: { ...detail, siteAnalysis: lastComplete } },
@@ -124,6 +137,8 @@ async function open(
 
 const REPORT = [
   'report-header',
+  'delta',
+  'history',
   'issues',
   'trend',
   'pages',
@@ -133,6 +148,88 @@ const REPORT = [
   'standards',
   'schema',
 ];
+const OWNER_WORDS = /\byour\b|Scan the site|Scan again|Run a new analysis|so do this last/i;
+
+const blocked = { bot: 'GPTBot', purpose: 'training', fullyBlocked: true, blockedSections: [] };
+const CHECKS = {
+  aiAccess: { robotsFound: true, bots: [blocked], firewallBlockedPages: 0 },
+  llmsTxt: { present: false, status: 'fail' },
+  agentStandards: {
+    detectedCount: 0,
+    totalCount: 1,
+    standards: [
+      {
+        key: 'markdownForAgents',
+        label: 'Markdown for agents',
+        detected: false,
+        fix: mdSiteFix({ state: 'none' }),
+        coverage: {
+          checkedPages: 8,
+          servedPages: 0,
+          unknownPages: 0,
+          viaAlternatePages: 0,
+          failingPages: [],
+          failingPagesTotal: 0,
+          varyMissingPages: [],
+          varyMissingTotal: 0,
+          medianSavingsPct: null,
+        },
+      },
+    ],
+  },
+  schemaConsistency: { gaps: [] },
+};
+
+/** One issue, and a change card, a history and a trend for this many runs. */
+function history(runs: 1 | 2): Routes {
+  const date = (i: number) => `2026-12-0${i + 1}T10:00:00Z`;
+  const point = (i: number) => ({ siteAnalysisId: `run-${i}`, completedAt: date(i) });
+  const points = Array.from({ length: runs }, (_, i) => point(i));
+  const score = { previous: 80, current: 82, delta: 2 };
+  const delta = {
+    aggregate: { overall: score, content: score, crawlability: score },
+    pages: { improved: [], regressed: [], added: [], removed: [], unchanged: 3 },
+    issues: { comparable: true, resolved: [], newlyRaised: [] },
+  };
+  return {
+    [`/api/site-analyses/${RUN}/issues`]: { body: { issues: [issue('Alt text')] } },
+    [`/api/site-analyses/${RUN}/delta`]: { body: { delta: runs > 1 ? delta : null } },
+    [`/api/domains/${DOMAIN}/score-history`]: {
+      body: { series: points.map((p) => ({ ...p, overall: 80, content: 80, crawlability: 80 })) },
+    },
+    [`/api/domains/${DOMAIN}/issues-trend`]: {
+      body: {
+        series: points.map((p, i) => ({
+          ...p,
+          totalIssues: 1 + i * 2,
+          byMetric: { 'Alt text': 1 + i * 2 },
+          extrapolated: false,
+        })),
+      },
+    },
+  };
+}
+
+/** The components themselves, with what they need from a browser. */
+function showRealParts() {
+  view.real = true;
+  // The screenshot of the homepage listens for the capture, and a chart measures itself.
+  vi.stubGlobal(
+    'EventSource',
+    class {
+      close() {}
+    },
+  );
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
+
 const headings = () =>
   [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map(
     (el) => [Number(el.tagName[1]), el.textContent ?? ''] as const,
@@ -223,10 +320,18 @@ describe('the shared report of a site', () => {
     );
   });
 
-  it('says when the site is not there', async () => {
+  it('says when the site is not there, and sends a person without an account home', async () => {
     await open(null, { routes: { [`/api/domains/${DOMAIN}`]: notFound } });
     expect(h1()).toEqual(['Site not found']);
     expect(publicFrame()).toBe(true);
+    expect(linkByName('Go to the home page')?.getAttribute('href')).toBe('/');
+    expect(pageText()).not.toMatch(OWNER_WORDS);
+  });
+
+  it('on a site that is not there, offers a signed-in person their sites', async () => {
+    auth.user = { plan: 'pro', role: 'user' };
+    await open(null, { routes: { [`/api/domains/${DOMAIN}`]: notFound } });
+    expect(linkByName('Back to your sites')?.getAttribute('href')).toBe('/dashboard/domains');
   });
 
   it('asks a signed-out person to sign in, and comes back with the same query', async () => {
@@ -264,29 +369,62 @@ describe('the shared report of a site', () => {
   });
 
   it('nests the headings of each part under its h2', async () => {
-    view.real = true;
-    // The screenshot of the homepage listens for the capture.
-    vi.stubGlobal(
-      'EventSource',
-      class {
-        close() {}
-      },
-    );
-    await open('complete', {
-      routes: {
-        [`/api/site-analyses/${RUN}/issues`]: { body: { issues: [issue('Alt text')] } },
-        [`/api/domains/${DOMAIN}/issues-trend`]: { body: { series: [] } },
-      },
-    });
+    showRealParts();
+    await open('complete', { routes: history(2) });
     const found = headings();
     const texts = found.map(([, text]) => text);
-    expect(texts).toContain('Issues found - 1');
-    expect(texts).toContain('Lowest scores first');
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        'Change vs. previous run',
+        'Score History',
+        'Issues found - 1',
+        'Issue trends',
+        'Lowest scores first',
+      ]),
+    );
     expect(new Set(texts).size).toBe(texts.length);
     found.slice(1).forEach(([level], index) => {
       expect(level).toBeGreaterThan(1);
       expect(level - found[index][0]).toBeLessThanOrEqual(1);
     });
     expect(found.filter(([level]) => level === 2)).toHaveLength(4);
+  });
+
+  it('shows no empty trend or history, and no words for the owner', async () => {
+    showRealParts();
+    await open('complete', { routes: history(1) });
+    expect(pageText()).not.toMatch(/Score History|Issue trends|Change vs|compare with/);
+    expect(pageText()).not.toMatch(OWNER_WORDS);
+    expect(pageText()).toContain('This report does not have this check.');
+    expect(pageText()).toContain('Average score for each part of this site');
+  });
+
+  it('words the results of the checks and the trend for a reader', async () => {
+    showRealParts();
+    await open('complete', { routes: history(2), scan: { siteChecks: CHECKS } });
+    expect(pageText()).toContain('citing the pages of this site');
+    expect(pageText()).toContain('2 more issues than the run before');
+    expect(pageText()).toContain('No llms.txt found.');
+    expect(pageText()).toContain('Served on 0 of 8 pages.');
+    expect(pageText()).not.toMatch(OWNER_WORDS);
+  });
+});
+
+// The same components show the site to its owner, with the texts for the owner.
+describe('the texts of the parts for the owner', () => {
+  it('stay as they were', () => {
+    showRealParts();
+    const owner = renderToString(
+      <>
+        <AiAccessMap check={undefined} />
+        <LlmsCoverageCard check={CHECKS.llmsTxt as never} />
+        <AgentStandardsCard check={CHECKS.agentStandards as never} />
+        <SectionGrades pages={['a', 'b', 'c'].map((p) => ({ url: `/docs/${p}`, overall: 80 }))} />
+      </>,
+    );
+    expect(owner).toContain('Run a new analysis to get this check.');
+    expect(owner).toContain('so do this last.');
+    expect(owner).toContain('Send a markdown version of your pages');
+    expect(owner).toContain('each part of your site');
   });
 });

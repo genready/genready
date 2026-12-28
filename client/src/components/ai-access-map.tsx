@@ -6,6 +6,7 @@ import {
   type BotAccess,
   type CheckError,
 } from '@shared/siteChecks';
+import { MissingCheck } from '@/components/missing-check';
 import { ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
 
 function BotList({ bots, badge }: { bots: BotAccess[]; badge: string }) {
@@ -38,7 +39,14 @@ function BotList({ bots, badge }: { bots: BotAccess[]; badge: string }) {
  * "all crawlers can reach every page" without that boundary is what let this
  * card read as a clean pass beside a crawlability score of 10.
  */
-export function AiAccessMap({ check }: { check: AiAccessMapResult | CheckError | undefined }) {
+export function AiAccessMap({
+  check,
+  readOnly = false,
+}: {
+  check: AiAccessMapResult | CheckError | undefined;
+  /** A reader of a shared report: the pages are not theirs. */
+  readOnly?: boolean;
+}) {
   const resolved = check && !isCheckError(check) ? check : null;
   const firewallBlocked = check?.firewallBlockedPages ?? 0;
   const blocks = resolved && robotsBlocks(resolved);
@@ -53,9 +61,7 @@ export function AiAccessMap({ check }: { check: AiAccessMapResult | CheckError |
         Crawlability score.
       </p>
 
-      {!check && (
-        <p className="text-sm text-slate-500 mt-3">Run a new analysis to get this check.</p>
-      )}
+      {!check && <MissingCheck readOnly={readOnly} className="mt-3" />}
       {/* A firewall stops the crawler before robots.txt is ever read, so
           it leads regardless of what the rules say. */}
       {firewallBlocked > 0 && (
@@ -113,7 +119,7 @@ export function AiAccessMap({ check }: { check: AiAccessMapResult | CheckError |
             <div>
               <p className="text-sm text-slate-600 mb-2">
                 robots.txt keeps these crawlers out. That is a choice about AI training. It does not
-                stop AI search from citing your pages.
+                stop AI search from citing {readOnly ? 'the pages of this site' : 'your pages'}.
               </p>
               <BotList bots={training} badge="bg-slate-50 text-slate-600 border border-slate-200" />
             </div>

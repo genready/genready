@@ -29,7 +29,11 @@ export function IssuesPart({ siteId, report, readOnly = false }: IssuesPartProps
           readOnly={readOnly}
         />
         {!readOnly && <DomainFixFilesCard domainId={siteId} />}
-        <DomainIssuesTrend domainId={siteId} watermark={report.completedAt ?? report.id} />
+        <DomainIssuesTrend
+          domainId={siteId}
+          watermark={report.completedAt ?? report.id}
+          readOnly={readOnly}
+        />
       </div>
     </HelpPanelProvider>
   );

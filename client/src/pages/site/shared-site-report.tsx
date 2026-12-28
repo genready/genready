@@ -12,11 +12,12 @@ import { Header } from '@/components/header';
 import { RedirectKeepQuery } from '@/components/redirect-keep-query';
 import { ShareLinkButton } from '@/components/share-link-button';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
+import { useAuth } from '@/hooks/use-auth';
 import { sitePartLabel } from '@/lib/app-nav';
 import { sitePath, type SitePart } from '@/lib/app-paths';
 import { AgentReadinessPart } from './agent-readiness';
 import { IssuesPart } from './issues';
-import { FailedScan, SiteReportHeader } from './overview';
+import { FailedScan, SiteReportHeader, SiteScoreHistory } from './overview';
 import { PagesPart } from './pages';
 import { DomainNotFound, SiteLoadError } from './site-not-found';
 import { useSite, type ReadySite, type SiteView } from './use-site';
@@ -37,6 +38,7 @@ export default function SharedSiteReport() {
 }
 
 function Content({ id, site }: { id: string; site: SiteView }) {
+  const { user } = useAuth();
   switch (site.state) {
     case 'ready':
       return <Report site={site} />;
@@ -54,6 +56,7 @@ function Content({ id, site }: { id: string; site: SiteView }) {
         <DomainNotFound
           signedOut={site.state === 'signed-out'}
           returnTo={`/domains/${id}${window.location.search}`}
+          noAccount={!user}
         />
       );
   }
@@ -94,6 +97,7 @@ function Parts({ site }: { site: ReadySite }) {
         <HelpPanelProvider>
           <SiteReportHeader site={site} />
         </HelpPanelProvider>
+        <SiteScoreHistory site={site} readOnly />
       </Part>
       <Part part="issues">
         <IssuesPart siteId={domain.id} report={report} readOnly />
@@ -102,7 +106,7 @@ function Parts({ site }: { site: ReadySite }) {
         <PagesPart site={site} readOnly />
       </Part>
       <Part part="agent-readiness">
-        <AgentReadinessPart report={report} />
+        <AgentReadinessPart report={report} readOnly />
       </Part>
     </div>
   );

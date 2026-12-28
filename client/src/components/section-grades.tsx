@@ -5,6 +5,8 @@ interface SectionGradesProps {
   pages: Array<{ url: string; overall: number | null; pageType?: string }>;
   /** h3 where the page already has an h2 for the part. */
   headingAs?: 'h2' | 'h3';
+  /** A reader of a shared report: the site is not theirs. */
+  readOnly?: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ const HEADINGS: Record<SectionGroupingMode, { title: string; hint: string }> = {
 /** Page-type keys arrive as stored snake_case; show them as words. */
 const prettyLabel = sectionLabel;
 
-export function SectionGrades({ pages, headingAs: Title = 'h2' }: SectionGradesProps) {
+export function SectionGrades({ pages, headingAs: Title = 'h2', readOnly }: SectionGradesProps) {
   const { mode, sections } = groupedSectionGrades(pages);
   if (sections.length === 0) return null;
 
@@ -34,7 +36,9 @@ export function SectionGrades({ pages, headingAs: Title = 'h2' }: SectionGradesP
       </Title>
       {/* slate-600 on white is 7.6:1 - the slate-400 this replaced was 2.8:1
           and failed WCAG AA for normal text. */}
-      <p className="text-sm text-slate-600 mb-3">{heading.hint}</p>
+      <p className="text-sm text-slate-600 mb-3">
+        {readOnly ? heading.hint.replace('your site', 'this site') : heading.hint}
+      </p>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {sections.map((s) => (
           <div

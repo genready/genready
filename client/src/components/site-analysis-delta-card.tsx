@@ -8,6 +8,8 @@ import type { ScoreDelta, PageDeltaEntry } from '../lib/api-domains';
 interface Props {
   siteAnalysisId: string | undefined;
   watermark?: string | null;
+  /** A reader of a shared report: nothing where there is no change to show. */
+  readOnly?: boolean;
 }
 
 function deltaClass(delta: number | null): string {
@@ -72,10 +74,12 @@ function PageRow({ entry }: { entry: PageDeltaEntry }) {
   return content;
 }
 
-export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark }: Props) {
+export function SiteAnalysisDeltaCard({ siteAnalysisId, watermark, readOnly }: Props) {
   const { data, isLoading } = useSiteAnalysisDelta(siteAnalysisId, watermark);
   const [showImproved, setShowImproved] = useState(true);
   const [showRegressed, setShowRegressed] = useState(true);
+
+  if (readOnly && !data?.delta) return null;
 
   if (isLoading) {
     return <div className="text-sm text-slate-500 py-4">Comparing to previous run...</div>;
