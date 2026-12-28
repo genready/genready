@@ -303,7 +303,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Image Descriptions': {
     title: 'Image Descriptions',
     description: 'Whether your images have alt text, or are marked as decorative',
-    whatItMeasures: `<p>This check counts the images on your page that have alt text or are correctly marked as decorative. It flags an image without an alt attribute. It also flags an image with an empty alt text when the image is the only content of a link or button.</p>`,
+    whatItMeasures: `<p>This check counts the images on your page that have alt text or a label, or are correctly marked as decorative. It flags the others. An empty alt text is not enough when the image is the only content of a link or button, and nothing else names that link or button.</p>`,
     whyItMattersForAI: `<p>Alt text says what an image shows, for people who cannot see it and for software that reads only text.</p>
 
 <p>This costs you most where the image is doing real work: a chart with the numbers in it, or a screenshot showing where a setting lives. If the text beside the image does not repeat that information, a reader without the image misses it.</p>`,
@@ -311,7 +311,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <li>Describe what the image conveys in this context, not what the file contains. The same photo can warrant different alt text on two different pages.</li>
 <li>Drop "image of" and "photo of" openings. The tag already says it is an image.</li>
 <li>Give decorative images an empty alt attribute (<code>alt=""</code>) rather than invented text. A divider or a background texture has nothing to describe, and empty alt tells assistive tech to skip it.</li>
-<li>When an image is the only content of a link or button, do not leave its alt text empty. Say where the link goes or what the button does.</li>
+<li>When only an image can name a link or button, do not leave its alt text empty. Say where the link goes or what the button does.</li>
 <li>Write down the data in charts and diagrams. Put the numbers in the alt text, or in a caption or paragraph beside the image. A bot that reads only text cannot see your chart.</li>
 <li>One clear sentence is usually enough. If a description runs to a paragraph, that information probably belongs in the body text where every reader gets it.</li>
 </ul>`,
