@@ -1,4 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import type { AiVisibilityOverview } from '../shared/aiVisibilityTypes';
+import { emptyBotView } from '../client/src/components/ai-bots/test-fixtures';
 import { blockingViolations } from './axe';
 import { FIXTURE_DOMAIN } from './fixtures';
 
@@ -39,6 +41,16 @@ const AGENCY_PAGES: AppPage[] = [
   { path: '/clients', title: 'Clients', entry: 'Clients' },
   { path: '/settings/team', title: 'Team', entry: 'Team' },
 ];
+/** The parts of a site that have an address of their own. Overview has a test of its own. */
+const SITE_PAGES: { part: string; title: string }[] = [
+  { part: 'visibility', title: 'AI visibility' },
+  { part: 'search', title: 'Google Search' },
+  { part: 'bots', title: 'AI bot visits' },
+  { part: 'issues', title: 'Issues and fixes' },
+  { part: 'pages', title: 'Pages' },
+  { part: 'agent-readiness', title: 'Agent readiness' },
+  { part: 'settings', title: 'Site settings' },
+];
 const PHONE = 390;
 const WIDTHS = [PHONE, 800, 1440];
 
@@ -48,6 +60,21 @@ async function siteId(page: Page): Promise<string> {
   if (!site) throw new Error(`the account has no site ${FIXTURE_DOMAIN}`);
   return site.id;
 }
+
+/** AI visibility of a site whose owner did not set it up yet. */
+const NO_TRACKING: AiVisibilityOverview = {
+  state: 'not_set_up',
+  capacity: 'ok',
+  nextCheck: null,
+  latestWeek: null,
+  series: [],
+  markers: [],
+  promptChanges: [],
+  topSources: [],
+  searchConsoleAvailable: false,
+  progress: null,
+  startLimit: null,
+};
 
 const FINGER = 44;
 
@@ -87,6 +114,18 @@ async function useAgencyPlan(page: Page): Promise<void> {
   await page.route('**/api/ee/clients', (route) => route.fulfill({ json: { clients: [] } }));
 }
 
+/** A part that the server has switched off has no page, and a test server has no keys. */
+async function switchPartsOn(page: Page): Promise<void> {
+  const answer = (path: RegExp, data: unknown) =>
+    page.route(path, (route) => route.fulfill({ json: { success: true, data } }));
+  await answer(/\/api\/domains\/[^/]+\/ai-visibility\?/, NO_TRACKING);
+  await answer(/\/api\/domains\/[^/]+\/ai-bots$/, emptyBotView({ state: 'not_connected' }));
+  await answer(/\/api\/(search-console|cloudflare)\/connections$/, []);
+}
+
+/** All levels. A phone shows only the level above, and an open menu hides the page from roles. */
+const breadcrumb = (page: Page) => page.locator('nav[aria-label="Breadcrumb"] li');
+
 async function checkPage(page: Page, { path, title, entry }: AppPage, width: number) {
   await page.goto(path);
   const h1 = page.locator('h1');
@@ -110,6 +149,7 @@ async function checkPage(page: Page, { path, title, entry }: AppPage, width: num
     const bar = page.getByRole('button', { name: 'Menu', exact: true }).locator('..');
     expect(await lowTargets(bar)).toEqual([]);
     expect(await lowTargets(page.getByTestId('page-head'))).toEqual([]);
+    expect(await lowTargets(page.getByTestId('domain-identity-bar'))).toEqual([]);
   }
 
   // On a phone the sidebar is behind the Menu button.
@@ -139,11 +179,23 @@ for (const width of WIDTHS) {
       await checkPage(page, { path, title: FIXTURE_DOMAIN, entry: 'Overview' }, width);
     });
 
+    for (const { part, title } of SITE_PAGES) {
+      test(`the site part ${part}`, async ({ page }) => {
+        await switchPartsOn(page);
+        const path = `/dashboard/domains/${await siteId(page)}/${part}`;
+        await checkPage(page, { path, title, entry: title }, width);
+        await expect(breadcrumb(page)).toHaveCount(3);
+        await expect(breadcrumb(page)).toContainText(['Sites', FIXTURE_DOMAIN, title]);
+      });
+    }
+
     test('a page report', async ({ page }) => {
       const id = process.env.E2E_REPORT_ID;
       test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
-      // It belongs to the fixture site, and "Pages" is no entry yet.
-      await checkPage(page, { path: `/dashboard/report/${id}`, entry: 'Overview' }, width);
+      // It belongs to the fixture site.
+      await checkPage(page, { path: `/dashboard/report/${id}`, entry: 'Pages' }, width);
+      await expect(breadcrumb(page)).toHaveCount(4);
+      await expect(breadcrumb(page)).toContainText(['Sites', FIXTURE_DOMAIN, 'Pages']);
     });
 
     test('the start opens the sites', async ({ page }) => {

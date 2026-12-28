@@ -23,6 +23,8 @@ interface DomainScoreHistoryChartProps {
   hostname: string;
   /** Re-fetch marker: the current run's completedAt. */
   watermark?: string | null;
+  /** A reader of a shared report: no card while it loads. */
+  readOnly?: boolean;
 }
 
 const SCORE_LINES = [
@@ -89,11 +91,12 @@ export function DomainScoreHistoryChart({
   domainId,
   hostname,
   watermark,
+  readOnly,
 }: DomainScoreHistoryChartProps) {
   const { data, isLoading } = useDomainScoreHistory(domainId, watermark);
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
 
-  if (isLoading) {
+  if (isLoading && !readOnly) {
     return (
       <Card className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden">
         <CardContent className="p-8 md:p-10 flex items-center justify-center h-40">

@@ -1,110 +1,93 @@
 /**
- * Identity bar above the Site Health Report hero: which domain this is, its
- * verification state, when it was last run, and the re-run action.
- *
- * Mirrors the single-URL report, where the target (the URL input + Analyze
- * button) also sits in its own bar above the hero card rather than inside it -
- * the hero stays purely about the score and the screenshot.
+ * The head of a site page: what the page is, which site, its verification
+ * state, when it was last scanned, and the actions of the site. It has no card
+ * of its own, like the head of the other pages (components/app-page.tsx).
  */
 import type { ReactNode } from 'react';
-import { Globe, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 interface DomainIdentityBarProps {
+  /** The h1: the host name on Overview, the name of the part on the other pages. */
+  title: string;
   hostname: string;
+  /** For the section that this heading names. It can also get the focus. */
+  headingId?: string;
   verificationStatus: 'unverified' | 'verified' | 'failed';
   /** ISO timestamp of the latest completed run, when there is one. */
   completedAt: string | null;
-  /** Opens the verification modal. Omitted once the domain is verified. */
-  onVerify?: () => void;
-  onRerun: () => void;
+  /** A scan runs. The answer of the server then has no older report. */
+  running: boolean;
+  onRerun?: () => void;
   /** Null hides the button, e.g. while the user still picks sections. */
-  rerunLabel: string | null;
-  rerunDisabled: boolean;
-  /**
-   * Secondary actions rendered immediately left of the primary re-run button.
-   * A slot rather than named props so this bar stays generic: the PDF export
-   * keeps its handler, loading state and plan gate in the dashboard, which is
-   * where that logic already lives.
-   */
+  rerunLabel?: string | null;
+  rerunDisabled?: boolean;
+  /** 'default' only where the scan is the main action of the page. */
+  rerunVariant?: 'default' | 'outline';
+  /** Before the scan button: Share, PDF. */
   actions?: ReactNode;
-  /**
-   * The overflow menu, rendered last so it is the right-most control and
-   * never sits between the user and the primary action.
-   */
-  menu?: ReactNode;
 }
 
-function runStamp(completedAt: string | null): string {
-  if (!completedAt) return 'No completed run yet';
+function runStamp(completedAt: string | null, running: boolean): string {
+  if (running) return 'A site scan is running';
+  if (!completedAt) return 'No completed scan yet';
   const d = new Date(completedAt);
   const date = d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
   const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
   return `Report from ${date} at ${time}`;
 }
 
-export function DomainIdentityBar(props: DomainIdentityBarProps) {
-  const verified = props.verificationStatus === 'verified';
+function VerifiedState({ verified }: { verified: boolean }) {
+  const Icon = verified ? ShieldCheck : ShieldAlert;
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 text-sm font-medium ${
+        verified ? 'text-emerald-700' : 'text-amber-800'
+      }`}
+    >
+      <Icon className="h-4 w-4" aria-hidden />
+      {verified ? 'Verified' : 'Not verified'}
+    </span>
+  );
+}
 
-  // One row instead of three stacked blocks. The eyebrow, the hostname, the
-  // verification state and the run stamp all fit on a single line at desktop
-  // width, which is what this bar is for - identifying the report, not
-  // occupying the top third of the screen above it.
+export function DomainIdentityBar(props: DomainIdentityBarProps) {
+  const { title, hostname, rerunVariant = 'default' } = props;
   return (
     <div
-      className="bg-white rounded-xl border border-slate-100 shadow-sm shadow-slate-100/50 px-5 py-3.5 mb-6"
+      className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
       data-testid="domain-identity-bar"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100">
-          <Globe className="h-4 w-4 text-slate-500" aria-hidden />
-        </span>
-
-        <div className="min-w-0 flex items-baseline gap-2">
-          <h1 className="text-xl font-semibold text-slate-900 truncate" title={props.hostname}>
-            {props.hostname}
-          </h1>
-          <span className="text-xs text-slate-600 whitespace-nowrap hidden sm:inline">
-            Site Health Report
+      <div className="min-w-0">
+        <h1
+          id={props.headingId}
+          tabIndex={props.headingId ? -1 : undefined}
+          className="text-2xl font-bold tracking-tight text-slate-900 [overflow-wrap:anywhere] focus:outline-none"
+        >
+          {title}
+        </h1>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+          <span className="[overflow-wrap:anywhere]">
+            {title === hostname ? 'Site Health Report' : hostname}
           </span>
+          <VerifiedState verified={props.verificationStatus === 'verified'} />
+          <span data-testid="domain-run-stamp">{runStamp(props.completedAt, props.running)}</span>
         </div>
+      </div>
 
-        {verified ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 shrink-0">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-            Verified
-          </span>
-        ) : (
-          <button
+      <div className="flex flex-wrap items-center gap-2">
+        {props.actions}
+        {props.rerunLabel && (
+          <Button
             type="button"
-            onClick={props.onVerify}
-            className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100 transition-colors shrink-0"
+            variant={rerunVariant}
+            disabled={props.rerunDisabled}
+            onClick={props.onRerun}
+            data-testid="button-rerun-site-analysis"
           >
-            <ShieldAlert className="h-3.5 w-3.5" aria-hidden />
-            Not verified
-          </button>
+            {props.rerunLabel}
+          </Button>
         )}
-
-        <div className="ml-auto flex items-center gap-3">
-          <span
-            className="text-xs text-slate-600 whitespace-nowrap hidden md:inline"
-            data-testid="domain-run-stamp"
-          >
-            {runStamp(props.completedAt)}
-          </span>
-          {props.actions}
-          {props.rerunLabel && (
-            <button
-              type="button"
-              className="shrink-0 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium whitespace-nowrap"
-              disabled={props.rerunDisabled}
-              onClick={props.onRerun}
-              data-testid="button-rerun-site-analysis"
-            >
-              {props.rerunLabel}
-            </button>
-          )}
-          {props.menu}
-        </div>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 /**
- * Label for the run button in the site identity bar, or null to hide it.
+ * Label for the scan button in the head of a site page, or null to hide it.
  *
  * While the run waits for the user to pick sections, nothing runs yet and the
  * curation panel below owns the "Start analysis" action. A second primary
@@ -21,8 +21,8 @@ export function siteRunActionLabel(
     case 'paused':
       return 'Paused';
     case 'complete':
-      return 'Re-run analysis';
+      return 'Scan again';
     default:
-      return 'Run site analysis';
+      return 'Run a site scan';
   }
 }

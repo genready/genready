@@ -196,13 +196,13 @@ describe('GoogleSearchSection data', () => {
     expect(text).toContain('AI numbers cover the whole property sc-domain:example.com.');
   });
 
-  it('links a page to its report, or to the issues section when it has none', async () => {
+  it('links a page to its report, or to the issues of the site when it has none', async () => {
     await show(routes(okSummary));
     expect(pageText()).toContain('Pages with traffic and open issues');
     const links = [...document.querySelectorAll('[data-testid="gsc-pages"] a')].map((a) =>
       a.getAttribute('href'),
     );
-    expect(links).toEqual(['/dashboard/report/r1', '#issues-heading']);
+    expect(links).toEqual(['/dashboard/report/r1', `/dashboard/domains/${DOMAIN}/issues`]);
   });
 
   it('lists every page with traffic when the site has no findings', async () => {

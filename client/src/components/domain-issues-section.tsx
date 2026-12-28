@@ -3,20 +3,29 @@ import { useLocation } from 'wouter';
 import { useStartTargetedAnalysis } from '../hooks/use-domains';
 import type { AggregatedIssue } from '../lib/api-domains';
 import { IssueCard } from './issue-card';
+import { LoadError } from './load-error';
 import { useToast } from '../hooks/use-toast';
 import { siteScanPath } from '@/lib/app-paths';
+import { groupIssues } from '@/lib/issue-groups';
 import { describeSiteRunError } from '../lib/site-run-errors';
 
 interface Props {
-  /** Fetched by the page so the help provider can key its "Your Result" cards off the same list. */
+  /**
+   * Fetched by the page so the help provider can key its "Your Result" cards off the same list.
+   * Undefined until there is an answer: only an empty list means "no issues".
+   */
   issues: AggregatedIssue[] | undefined;
-  isLoading: boolean;
+  failed: boolean;
+  onRetry: () => void;
   domainId: string;
-  /** A link viewer of a public report: no re-scan buttons. */
+  /**
+   * A link viewer of a public report: no re-scan buttons. That page has an h2 for
+   * the part, so the headings here are one level lower.
+   */
   readOnly?: boolean;
 }
 
-export function DomainIssuesSection({ issues, isLoading, domainId, readOnly }: Props) {
+export function DomainIssuesSection({ issues, failed, onRetry, domainId, readOnly }: Props) {
   const { mutate: rescan, isPending: rescanPending } = useStartTargetedAnalysis(domainId);
   const [, navigate] = useLocation();
   const { toast } = useToast();
@@ -25,14 +34,18 @@ export function DomainIssuesSection({ issues, isLoading, domainId, readOnly }: P
   // the list a full screen out of reach - and nobody is reading three fixes
   // simultaneously. Opening a card closes whichever one was open.
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const Title = readOnly ? 'h3' : 'h2';
+  const GroupTitle = readOnly ? 'h4' : 'h3';
 
-  if (isLoading) {
-    return <div className="text-sm text-slate-500 py-4">Computing issues...</div>;
+  if (!issues) {
+    return failed ? (
+      <LoadError onRetry={onRetry}>Could not load the issues.</LoadError>
+    ) : (
+      <div className="text-sm text-slate-500 py-4">Computing issues...</div>
+    );
   }
 
-  const list = issues ?? [];
-
-  if (list.length === 0) {
+  if (issues.length === 0) {
     return (
       <div className="border border-green-200 bg-green-50 rounded-xl p-4 flex items-center gap-3">
         <svg
@@ -65,35 +78,23 @@ export function DomainIssuesSection({ issues, isLoading, domainId, readOnly }: P
     );
   }
 
-  // Crawlability leads. An access problem gates the score outright (a
-  // firewall or a robots.txt block caps a page at 10), so fixing one moves
-  // the number further than any amount of content work, and content fixes on
-  // a page nothing can reach do not count at all.
-  const groups = [
-    { key: 'crawlability' as const, label: 'Crawlability' },
-    { key: 'content' as const, label: 'Content' },
-  ]
-    .map((group) => ({
-      ...group,
-      issues: list.filter((issue) => issue.category === group.key),
-    }))
-    .filter((group) => group.issues.length > 0);
+  const groups = groupIssues(issues);
 
   return (
     <div>
-      <h2 id="issues-heading" className="text-lg font-semibold mb-4">
-        Issues found - {list.length}
-      </h2>
+      <Title id="issues-heading" className="text-lg font-semibold mb-4">
+        Issues found - {issues.length}
+      </Title>
       <div className="space-y-6">
         {groups.map((group) => (
           <section key={group.key} aria-labelledby={`issues-${group.key}-heading`}>
             <div className="flex items-baseline gap-2 mb-2">
-              <h3
+              <GroupTitle
                 id={`issues-${group.key}-heading`}
                 className="text-sm font-semibold uppercase tracking-wide text-slate-700"
               >
                 {group.label}
-              </h3>
+              </GroupTitle>
               <span className="text-sm text-slate-600">
                 {group.issues.length} {group.issues.length === 1 ? 'issue' : 'issues'}
               </span>

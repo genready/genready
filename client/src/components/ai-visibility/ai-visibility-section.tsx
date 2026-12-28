@@ -1,5 +1,5 @@
 /**
- * "AI visibility" on the domain dashboard, above "Google Search". Paid: the
+ * "AI visibility" of a site (pages/site). Paid: the
  * setup, then the weekly numbers of the tracking. Free: the one-time snapshot.
  * A free account never calls the paid routes, and a paid account never calls
  * the snapshot route. Owner-only, like the Search Console section.
@@ -15,7 +15,7 @@ import {
   useAiVisibility,
   useTrackingProgress,
 } from '@/hooks/use-ai-visibility';
-import { COPY, nextCheckLine, progressLine } from '@/lib/ai-visibility';
+import { COPY, progressLine, statusLine } from '@/lib/ai-visibility';
 import { GapList } from './gap-list';
 import { PromptResultsTable } from './prompt-results-table';
 import { PromptReviewDialog } from './prompt-review-dialog';
@@ -42,18 +42,6 @@ interface AiVisibilitySectionProps {
   domainId: string;
   hostname: string;
   verified: boolean;
-}
-
-/** When the next answers come, or why none come. */
-function statusLine(overview: AiVisibilityOverview, verified: boolean): string | null {
-  if (!verified) return COPY.verifyFirst;
-  if (overview.state === 'draft') {
-    const { startLimit } = overview;
-    if (startLimit) return COPY.startLimit(startLimit.limit, startLimit.nextStart);
-    return overview.capacity === 'waiting' ? COPY.waitingForCapacity : COPY.startsSoon;
-  }
-  if (overview.capacity === 'delayed') return COPY.nextCheckDelayed;
-  return overview.nextCheck ? nextCheckLine(overview.nextCheck) : null;
 }
 
 function NotSetUp({ verified, onSetUp }: { verified: boolean; onSetUp: () => void }) {

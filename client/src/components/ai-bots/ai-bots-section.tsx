@@ -1,9 +1,9 @@
 /**
- * The section of the site page after "Google Search": the bots that the site refuses, how often
+ * "AI bot visits" of a site (pages/site): the bots that the site refuses, how often
  * each bot reads pages, and the pages to fix first. The numbers come from Cloudflare, which the
  * account owner connects once. Owner and team members only, like the Search Console section.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { AiBotView } from '@shared/aiBotTypes';
 import { useAuth } from '@/hooks/use-auth';
 import { isPlanRequired } from '@/hooks/use-ai-visibility';
@@ -41,8 +41,8 @@ import { selfHost } from '@/lib/self-host';
 interface AiBotsSectionProps {
   domainId: string;
   hostname: string;
-  /** The page shows a list of open issues (#issues-heading). */
-  hasIssues: boolean;
+  /** The page with the open issues. Missing when the site has no report yet. */
+  issuesHref?: string;
   /** Opens the verify dialog of the page. */
   onVerify: () => void;
 }
@@ -60,7 +60,7 @@ function useRefusedShownEvent(domainId: string, bot: string | undefined): void {
 interface NumbersProps {
   domainId: string;
   view: AiBotView;
-  hasIssues: boolean;
+  issuesHref?: string;
   /** The server loads the missed days after a connect. */
   catchingUp: boolean;
   /** Set when the last request failed: a poll, or the reload after a saved block. */
@@ -68,7 +68,7 @@ interface NumbersProps {
 }
 
 /** Why the numbers are not complete or not new. One line, never a warning. */
-function LoadLine({ view, catchingUp, onRetry }: Omit<NumbersProps, 'domainId' | 'hasIssues'>) {
+function LoadLine({ view, catchingUp, onRetry }: Omit<NumbersProps, 'domainId' | 'issuesHref'>) {
   if (onRetry) {
     return (
       <div className="mb-3">
@@ -85,7 +85,7 @@ function LoadLine({ view, catchingUp, onRetry }: Omit<NumbersProps, 'domainId' |
   return text && <p className={`mb-3 text-sm last:mb-0 ${quietText}`}>{text}</p>;
 }
 
-function Numbers({ domainId, view, hasIssues, catchingUp, onRetry }: NumbersProps) {
+function Numbers({ domainId, view, issuesHref, catchingUp, onRetry }: NumbersProps) {
   const { toast } = useToast();
   const block = useSetIntentionalBlock(domainId);
   useRefusedShownEvent(domainId, view.warnings[0]?.bot);
@@ -146,7 +146,7 @@ function Numbers({ domainId, view, hasIssues, catchingUp, onRetry }: NumbersProp
       </Part>
       {showsPages(view) && (
         <Part>
-          <FixFirstTable pages={view.pages} estimated={view.estimated} hasIssues={hasIssues} />
+          <FixFirstTable pages={view.pages} estimated={view.estimated} issuesHref={issuesHref} />
         </Part>
       )}
       {view.unconfirmed > 0 && (
@@ -209,14 +209,10 @@ function StateMessage({ view, domainId, hostname, isMember, onVerify }: StatePro
 }
 
 function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
-  const { domainId, isMember, hasIssues } = props;
+  const { domainId, isMember, issuesHref } = props;
   const { connected: catchingUp } = useCloudflareCallback();
   const { data: view, error, refetch } = useAiBots(domainId, true, catchingUp);
-  const [retried, setRetried] = useState(false);
-  function retry() {
-    setRetried(true);
-    void refetch();
-  }
+  const retry = () => void refetch();
 
   if (isCloudflareDisabled(error)) {
     if (!selfHost()) return null;
@@ -240,8 +236,6 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
     );
   }
   if (!view) {
-    // Only the first answer tells if the server has the feature on, so nothing shows before it.
-    if (!retried) return null;
     return (
       <Shell>
         <Message>{COPY.loading}</Message>
@@ -263,7 +257,7 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
       <Numbers
         domainId={domainId}
         view={view}
-        hasIssues={hasIssues}
+        issuesHref={issuesHref}
         catchingUp={catchingUp}
         onRetry={error ? retry : undefined}
       />
@@ -273,11 +267,18 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
 
 /**
  * The server can have Cloudflare off, and then a paid plan gives nothing. The list of connections
- * needs no plan, so its answer tells. Nothing shows before it.
+ * needs no plan, so its answer tells. No offer shows before it.
  */
 function UpgradeOffer({ domainId }: { domainId: string }) {
-  const { data, error } = useCloudflareConnections();
-  if (!data || isCloudflareDisabled(error)) return null;
+  const { data, error, refetch } = useCloudflareConnections();
+  if (isCloudflareDisabled(error)) return null;
+  if (!data) {
+    return (
+      <Shell>
+        <Message>{error ? <LoadError onRetry={() => void refetch()} /> : COPY.loading}</Message>
+      </Shell>
+    );
+  }
   return (
     <Shell>
       <UpgradeCard domainId={domainId} />
