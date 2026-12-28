@@ -12,6 +12,7 @@ import {
   Customized,
 } from 'recharts';
 import { Card, CardContent } from '@/components/ui/card';
+import { useReportPath } from '@/contexts/dashboard-context';
 import { getSessionId } from '@/lib/session';
 import type { AnalysisReport } from '@shared/schemas/reports';
 
@@ -158,6 +159,7 @@ export function ScoreHistoryChart({
   printMode = false,
 }: ScoreHistoryChartProps) {
   const [, setLocation] = useLocation();
+  const reportPath = useReportPath();
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
 
   const { data: reports, isLoading } = useQuery<AnalysisReport[]>({
@@ -203,7 +205,7 @@ export function ScoreHistoryChart({
 
   const handleNavigate = (id: string) => {
     if (id !== currentReportId) {
-      setLocation(`/report/${id}`);
+      setLocation(reportPath(id));
     }
   };
 

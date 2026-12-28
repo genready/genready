@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { ChevronDown } from 'lucide-react';
 import type { AggregatedIssue } from '../lib/api-domains';
+import { useReportPath } from '@/contexts/dashboard-context';
 import { LearnMore } from '@/components/ui/learn-more-button';
 import { SeverityBadge, SeverityDot } from '@/components/ui/severity-badge';
 import { formatExamplePath, toDisplayPath } from '../lib/example-path-format';
@@ -59,6 +60,7 @@ interface Props {
 const MOBILE_CHIP_CAP = 6;
 
 export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }: Props) {
+  const reportPath = useReportPath();
   const [showAllOnMobile, setShowAllOnMobile] = useState(false);
   const cappedOnMobile = !showAllOnMobile && issue.examplePages.length > MOBILE_CHIP_CAP;
 
@@ -159,7 +161,7 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
                       className={`min-w-0 ${hiddenOnMobile ? 'hidden sm:block' : ''}`}
                     >
                       <Link
-                        href={`/report/${p.reportId}`}
+                        href={reportPath(p.reportId)}
                         // The untruncated path lives on the title: two pages
                         // under the same section can collapse to the same
                         // label, and the chip must not be the only way to

@@ -6,6 +6,7 @@
  * listed and the issues column is left out.
  */
 import { Link } from 'wouter';
+import { appReportPath } from '@/lib/app-paths';
 import { formatCount, pagePath } from '@/lib/search-console';
 import type { SearchConsolePage } from '@shared/searchConsoleTypes';
 
@@ -16,7 +17,7 @@ function PageCell({ page }: { page: SearchConsolePage }) {
   const path = pagePath(page.url);
   if (page.reportId) {
     return (
-      <Link href={`/report/${page.reportId}`} className={linkClass} title={page.url}>
+      <Link href={appReportPath(page.reportId)} className={linkClass} title={page.url}>
         {path}
       </Link>
     );

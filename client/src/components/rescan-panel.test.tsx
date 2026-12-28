@@ -86,7 +86,7 @@ describe('RescanPanel', () => {
     expect(html).toContain('Still failing');
     expect(html).toContain('No Article schema found.');
     expect(html).toContain('84 → 91');
-    expect(html).toContain('href="/report/n-a"');
+    expect(html).toContain('href="/dashboard/report/n-a"');
   });
 
   it('closes with the site score and the next steps', () => {

@@ -2,10 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
 import { ownText } from '@shared/planSentences';
-import { AuthGuard } from '@/components/auth-guard';
-import { Header } from '@/components/header';
-import { Footer } from '@/components/footer';
-import { ProfileLayout } from '@/components/profile-layout';
+import { AppPage } from '@/components/app-page';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -158,14 +155,6 @@ interface WebhookTestResult {
 }
 
 export default function ApiKeysPage() {
-  return (
-    <AuthGuard>
-      <ApiKeysContent />
-    </AuthGuard>
-  );
-}
-
-function ApiKeysContent() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -319,370 +308,358 @@ function ApiKeysContent() {
     : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <Header />
-      <main>
-        <ProfileLayout>
-          <div className="mb-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-                  <Key className="h-6 w-6" />
-                  API Keys
-                </h1>
-                <p className="text-slate-600 mt-1">
-                  Manage API keys for programmatic access to GenReady.
-                </p>
-              </div>
-
-              <Dialog open={createDialogOpen} onOpenChange={handleDialogClose}>
-                <DialogTrigger asChild>
-                  <Button disabled={activeKeys.length >= 5}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create API Key
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-md">
-                  {createdKey ? (
-                    <>
-                      <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                          <AlertTriangle className="h-5 w-5 text-amber-500" />
-                          Copy Your API Key
-                        </DialogTitle>
-                        <DialogDescription>
-                          This key will only be shown once. Copy it now and store it securely.
-                        </DialogDescription>
-                      </DialogHeader>
-                      <div className="space-y-4">
-                        <div className="relative">
-                          <Input
-                            readOnly
-                            value={createdKey}
-                            className="pr-10 font-mono text-sm bg-slate-50"
-                          />
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
-                            onClick={handleCopy}
-                            aria-label={copied ? 'API key copied' : 'Copy API key'}
-                            title="Copy API key"
-                          >
-                            {copied ? (
-                              <Check className="h-4 w-4 text-green-500" />
-                            ) : (
-                              <Copy className="h-4 w-4" />
-                            )}
-                          </Button>
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium text-slate-600 mb-1.5">This key can:</p>
-                          <ApiKeyScopeList scopes={createdScopes} />
-                        </div>
-                        <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
-                          <strong>Warning:</strong> This key won't be shown again. Make sure to copy
-                          and store it in a secure location.
-                        </div>
-                      </div>
-                      <DialogFooter>
-                        <Button onClick={() => handleDialogClose(false)}>Done</Button>
-                      </DialogFooter>
-                    </>
-                  ) : (
-                    <>
-                      <DialogHeader>
-                        <DialogTitle>Create New API Key</DialogTitle>
-                        <DialogDescription>
-                          Give your API key a descriptive name so you can identify it later.
-                        </DialogDescription>
-                      </DialogHeader>
-                      <div className="space-y-4">
-                        <div>
-                          <Label htmlFor="key-name">Key Name</Label>
-                          <Input
-                            id="key-name"
-                            placeholder="e.g. Production Server, CI/CD Pipeline"
-                            value={newKeyName}
-                            onChange={(e) => setNewKeyName(e.target.value)}
-                            maxLength={100}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleCreate();
-                            }}
-                          />
-                        </div>
-                        <ApiKeySiteLimit sites={sites} siteId={siteId} onSiteChange={setSiteId}>
-                          <ApiKeyScopes
-                            selected={scopeSelection}
-                            onToggle={(id, next) =>
-                              setScopeSelection((prev) =>
-                                next ? [...prev, id] : prev.filter((s) => s !== id),
-                              )
-                            }
-                          />
-                        </ApiKeySiteLimit>
-                      </div>
-                      <DialogFooter>
-                        <Button variant="outline" onClick={() => handleDialogClose(false)}>
-                          Cancel
-                        </Button>
-                        <Button
-                          onClick={handleCreate}
-                          disabled={
-                            !newKeyName.trim() ||
-                            (!siteId && scopeSelection.length === 0) ||
-                            createMutation.isPending
-                          }
-                        >
-                          {createMutation.isPending ? 'Creating...' : 'Create Key'}
-                        </Button>
-                      </DialogFooter>
-                    </>
-                  )}
-                </DialogContent>
-              </Dialog>
-            </div>
-          </div>
-
-          {/* Usage Alerts */}
-          <CloudOnly>
-            {credits && !credits.isUnlimited && usagePercent >= 100 && (
-              <div className="bg-red-50 border border-red-200 rounded-md p-3 text-sm text-red-800 mb-4 flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-                <span>
-                  Monthly API credit limit reached. API requests will return 402.{' '}
-                  <Link href="/pricing" className="underline font-medium">
-                    Upgrade your plan
-                  </Link>
-                </span>
-              </div>
-            )}
-            {credits && !credits.isUnlimited && usagePercent >= 80 && usagePercent < 100 && (
-              <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4 flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-                <span>
-                  You've used {usagePercent}% of your monthly API credits. Consider{' '}
-                  <Link href="/pricing" className="underline font-medium">
-                    upgrading
-                  </Link>
-                  .
-                </span>
-              </div>
-            )}
-          </CloudOnly>
-
-          {/* Usage Overview */}
-          {usageData && (
-            <Card className="mb-6">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <BarChart3 className="h-5 w-5" />
-                    Usage Overview
-                  </CardTitle>
-                  <CloudOnly>
-                    <Badge variant="outline" className="text-xs">
-                      {getPlanLabel(usageData.plan)} plan
-                    </Badge>
-                  </CloudOnly>
-                </div>
-                <CardDescription>
-                  {selfHost() ? 'This month' : `${daysRemaining} days remaining in billing period`}{' '}
-                  ({usageData.periodStart} – {usageData.periodEnd})
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {/* API Credits progress bar */}
-                <div>
-                  <div className="flex items-center justify-between text-sm mb-1">
-                    <span className="text-slate-600">{ownText('API Credits', 'API calls')}</span>
-                    <span className="font-medium">
-                      {credits
-                        ? `${credits.used.toLocaleString()} / ${credits.isUnlimited ? '∞' : (credits.limit ?? 0).toLocaleString()}`
-                        : '-'}
-                    </span>
-                  </div>
-                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        usagePercent >= 100
-                          ? 'bg-red-500'
-                          : usagePercent >= 80
-                            ? 'bg-amber-500'
-                            : 'bg-blue-500'
-                      }`}
-                      style={{ width: `${Math.min(100, usagePercent)}%` }}
-                    />
-                  </div>
-                </div>
-                {/* Usage Chart */}
-                {dailyUsage?.data?.days && dailyUsage.data.days.length > 0 && (
-                  <div className="pt-4 border-t">
-                    <p className="text-sm font-medium text-slate-700 mb-3">Daily API Usage</p>
-                    <UsageChart days={dailyUsage.data.days} />
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-          {activeKeys.length >= 5 && (
-            <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4">
-              You've reached the maximum of 5 active API keys. Revoke an existing key to create a
-              new one.
-            </div>
-          )}
-
-          {/* Rotated key dialog */}
-          <Dialog
-            open={rotateDialogOpen}
-            onOpenChange={(open) => {
-              if (!open) {
-                setRotatedKey(null);
-                setRotatedKeyCopied(false);
-              }
-              setRotateDialogOpen(open);
-            }}
-          >
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5 text-amber-500" />
-                  Key Rotated Successfully
-                </DialogTitle>
-                <DialogDescription>
-                  Copy your new API key now - it won't be shown again.
-                </DialogDescription>
-              </DialogHeader>
-              {rotatedKey && (
+    <AppPage
+      title="API keys"
+      intro="Use GenReady from your own code and tools."
+      action={
+        <Dialog open={createDialogOpen} onOpenChange={handleDialogClose}>
+          <DialogTrigger asChild>
+            <Button disabled={activeKeys.length >= 5}>
+              <Plus className="h-4 w-4" />
+              Create API key
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+            {createdKey ? (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <AlertTriangle className="h-5 w-5 text-amber-500" />
+                    Copy Your API Key
+                  </DialogTitle>
+                  <DialogDescription>
+                    This key will only be shown once. Copy it now and store it securely.
+                  </DialogDescription>
+                </DialogHeader>
                 <div className="space-y-4">
                   <div className="relative">
                     <Input
                       readOnly
-                      value={rotatedKey.newKey.key}
-                      className="pr-10 font-mono text-sm bg-slate-50"
+                      value={createdKey}
+                      className="h-12 pr-12 font-mono md:h-10 md:pr-10 text-sm bg-slate-50"
                     />
                     <Button
                       size="icon"
                       variant="ghost"
                       className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
-                      onClick={handleCopyRotatedKey}
-                      aria-label={rotatedKeyCopied ? 'New API key copied' : 'Copy new API key'}
-                      title="Copy new API key"
+                      onClick={handleCopy}
+                      aria-label={copied ? 'API key copied' : 'Copy API key'}
+                      title="Copy API key"
                     >
-                      {rotatedKeyCopied ? (
+                      {copied ? (
                         <Check className="h-4 w-4 text-green-500" />
                       ) : (
                         <Copy className="h-4 w-4" />
                       )}
                     </Button>
                   </div>
+                  <div>
+                    <p className="text-xs font-medium text-slate-600 mb-1.5">This key can:</p>
+                    <ApiKeyScopeList scopes={createdScopes} />
+                  </div>
                   <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
-                    <strong>Warning:</strong> {rotatedKey.message}
+                    <strong>Warning:</strong> This key won't be shown again. Make sure to copy and
+                    store it in a secure location.
                   </div>
                 </div>
-              )}
-              <DialogFooter>
-                <Button
-                  onClick={() => {
-                    setRotateDialogOpen(false);
-                    setRotatedKey(null);
-                  }}
-                >
-                  Done
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+                <DialogFooter>
+                  <Button onClick={() => handleDialogClose(false)}>Done</Button>
+                </DialogFooter>
+              </>
+            ) : (
+              <>
+                <DialogHeader>
+                  <DialogTitle>Create New API Key</DialogTitle>
+                  <DialogDescription>
+                    Give your API key a descriptive name so you can identify it later.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor="key-name">Key Name</Label>
+                    <Input
+                      id="key-name"
+                      placeholder="e.g. Production Server, CI/CD Pipeline"
+                      value={newKeyName}
+                      onChange={(e) => setNewKeyName(e.target.value)}
+                      maxLength={100}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleCreate();
+                      }}
+                    />
+                  </div>
+                  <ApiKeySiteLimit sites={sites} siteId={siteId} onSiteChange={setSiteId}>
+                    <ApiKeyScopes
+                      selected={scopeSelection}
+                      onToggle={(id, next) =>
+                        setScopeSelection((prev) =>
+                          next ? [...prev, id] : prev.filter((s) => s !== id),
+                        )
+                      }
+                    />
+                  </ApiKeySiteLimit>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => handleDialogClose(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleCreate}
+                    disabled={
+                      !newKeyName.trim() ||
+                      (!siteId && scopeSelection.length === 0) ||
+                      createMutation.isPending
+                    }
+                  >
+                    {createMutation.isPending ? 'Creating...' : 'Create Key'}
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+      }
+    >
+      {/* Usage Alerts */}
+      <CloudOnly>
+        {credits && !credits.isUnlimited && usagePercent >= 100 && (
+          <div className="bg-red-50 border border-red-200 rounded-md p-3 text-sm text-red-800 mb-4 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+            <span>
+              Monthly API credit limit reached. API requests will return 402.{' '}
+              <Link href="/pricing" className="underline font-medium">
+                Upgrade your plan
+              </Link>
+            </span>
+          </div>
+        )}
+        {credits && !credits.isUnlimited && usagePercent >= 80 && usagePercent < 100 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+            <span>
+              You've used {usagePercent}% of your monthly API credits. Consider{' '}
+              <Link href="/pricing" className="underline font-medium">
+                upgrading
+              </Link>
+              .
+            </span>
+          </div>
+        )}
+      </CloudOnly>
 
-          {isLoading ? (
-            <Card>
-              <CardContent className="py-8 text-center text-slate-500">
-                Loading API keys...
-              </CardContent>
-            </Card>
-          ) : keys.length === 0 ? (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <Key className="h-12 w-12 mx-auto text-slate-300 mb-4" />
-                <p className="text-slate-600 font-medium mb-1">No API keys yet</p>
-                <p className="text-sm text-slate-500">
-                  Create an API key to start using the GenReady API programmatically.
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
+      {/* Usage */}
+      {usageData && (
+        <Card className="mb-6">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <BarChart3 className="h-5 w-5" />
+                Usage
+              </CardTitle>
+              <CloudOnly>
+                <Badge variant="outline" className="text-xs">
+                  {getPlanLabel(usageData.plan)} plan
+                </Badge>
+              </CloudOnly>
+            </div>
+            <CardDescription>
+              {selfHost() ? 'This month' : `${daysRemaining} days remaining in billing period`} (
+              {usageData.periodStart} – {usageData.periodEnd})
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* API Credits progress bar */}
+            <div>
+              <div className="flex items-center justify-between text-sm mb-1">
+                <span className="text-slate-600">{ownText('API Credits', 'API calls')}</span>
+                <span className="font-medium">
+                  {credits
+                    ? `${credits.used.toLocaleString()} / ${credits.isUnlimited ? '∞' : (credits.limit ?? 0).toLocaleString()}`
+                    : '-'}
+                </span>
+              </div>
+              <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    usagePercent >= 100
+                      ? 'bg-red-500'
+                      : usagePercent >= 80
+                        ? 'bg-amber-500'
+                        : 'bg-blue-500'
+                  }`}
+                  style={{ width: `${Math.min(100, usagePercent)}%` }}
+                />
+              </div>
+            </div>
+            {/* Usage Chart */}
+            {dailyUsage?.data?.days && dailyUsage.data.days.length > 0 && (
+              <div className="pt-4 border-t">
+                <p className="text-sm font-medium text-slate-700 mb-3">Daily API Usage</p>
+                <UsageChart days={dailyUsage.data.days} />
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {activeKeys.length >= 5 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4">
+          You've reached the maximum of 5 active API keys. Revoke an existing key to create a new
+          one.
+        </div>
+      )}
+
+      {/* Rotated key dialog */}
+      <Dialog
+        open={rotateDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRotatedKey(null);
+            setRotatedKeyCopied(false);
+          }
+          setRotateDialogOpen(open);
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              Key Rotated Successfully
+            </DialogTitle>
+            <DialogDescription>
+              Copy your new API key now - it won't be shown again.
+            </DialogDescription>
+          </DialogHeader>
+          {rotatedKey && (
             <div className="space-y-4">
-              {activeKeys.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-lg">Active Keys</CardTitle>
-                    <CardDescription>{activeKeys.length} of 5 keys active</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {activeKeys.map((key) => (
-                      <KeyRow
-                        key={key.id}
-                        apiKey={key}
-                        siteHostname={sites.find((d) => d.id === key.domainId)?.hostname}
-                        onRevoke={revokeMutation.mutate}
-                        onRotate={rotateMutation.mutate}
-                        isRotating={rotateMutation.isPending}
-                      />
-                    ))}
-                  </CardContent>
-                </Card>
-              )}
-
-              {revokedKeys.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-lg text-slate-500">Revoked Keys</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {revokedKeys.map((key) => (
-                      <KeyRow
-                        key={key.id}
-                        apiKey={key}
-                        siteHostname={sites.find((d) => d.id === key.domainId)?.hostname}
-                        onRevoke={revokeMutation.mutate}
-                        onRotate={rotateMutation.mutate}
-                        isRotating={false}
-                      />
-                    ))}
-                  </CardContent>
-                </Card>
-              )}
+              <div className="relative">
+                <Input
+                  readOnly
+                  value={rotatedKey.newKey.key}
+                  className="h-12 pr-12 font-mono md:h-10 md:pr-10 text-sm bg-slate-50"
+                />
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
+                  onClick={handleCopyRotatedKey}
+                  aria-label={rotatedKeyCopied ? 'New API key copied' : 'Copy new API key'}
+                  title="Copy new API key"
+                >
+                  {rotatedKeyCopied ? (
+                    <Check className="h-4 w-4 text-green-500" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+              <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800">
+                <strong>Warning:</strong> {rotatedKey.message}
+              </div>
             </div>
           )}
+          <DialogFooter>
+            <Button
+              onClick={() => {
+                setRotateDialogOpen(false);
+                setRotatedKey(null);
+              }}
+            >
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Shield className="h-5 w-5" />
-                API Usage
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm text-slate-600 space-y-2">
-              <p>
-                Use your API key by including it in the{' '}
-                <code className="bg-slate-100 px-1.5 py-0.5 rounded text-xs font-mono">
-                  Authorization
-                </code>{' '}
-                header:
-              </p>
-              <pre className="bg-slate-900 text-slate-100 p-3 rounded-md text-xs overflow-x-auto">
-                {`curl -H "Authorization: Bearer gr_live_..." \\
+      {isLoading ? (
+        <Card>
+          <CardContent className="py-8 text-center text-slate-500">Loading API keys...</CardContent>
+        </Card>
+      ) : keys.length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <Key className="h-12 w-12 mx-auto text-slate-300 mb-4" />
+            <p className="text-slate-600 font-medium mb-1">No API keys yet</p>
+            <p className="text-sm text-slate-500">
+              Create an API key to start using the GenReady API programmatically.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {activeKeys.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Active keys</CardTitle>
+                <CardDescription>{activeKeys.length} of 5 keys active</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {activeKeys.map((key) => (
+                  <KeyRow
+                    key={key.id}
+                    apiKey={key}
+                    siteHostname={sites.find((d) => d.id === key.domainId)?.hostname}
+                    onRevoke={revokeMutation.mutate}
+                    onRotate={rotateMutation.mutate}
+                    isRotating={rotateMutation.isPending}
+                  />
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {revokedKeys.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg text-slate-500">Revoked keys</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {revokedKeys.map((key) => (
+                  <KeyRow
+                    key={key.id}
+                    apiKey={key}
+                    siteHostname={sites.find((d) => d.id === key.domainId)?.hostname}
+                    onRevoke={revokeMutation.mutate}
+                    onRotate={rotateMutation.mutate}
+                    isRotating={false}
+                  />
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Shield className="h-5 w-5" />
+            API Usage
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-slate-600 space-y-2">
+          <p>
+            Use your API key by including it in the{' '}
+            <code className="bg-slate-100 px-1.5 py-0.5 rounded text-xs font-mono">
+              Authorization
+            </code>{' '}
+            header:
+          </p>
+          {/* A keyboard can scroll it only when it takes the focus. */}
+          <pre
+            tabIndex={0}
+            role="region"
+            aria-label="Example request"
+            className="overflow-x-auto rounded-md bg-slate-900 p-3 text-xs text-slate-100"
+          >
+            {`curl -H "Authorization: Bearer gr_live_..." \\
   ${BASE_URL}/api/v1/analyze`}
-              </pre>
-            </CardContent>
-          </Card>
+          </pre>
+        </CardContent>
+      </Card>
 
-          {activeKeys.length > 0 && <WebhooksSection apiKeys={activeKeys} />}
-        </ProfileLayout>
-      </main>
-      <Footer />
-    </div>
+      {activeKeys.length > 0 && <WebhooksSection apiKeys={activeKeys} />}
+    </AppPage>
   );
 }
 
@@ -850,18 +827,18 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
               <Webhook className="h-5 w-5" />
               Webhooks
             </CardTitle>
-            <CardDescription>Receive notifications when analyses complete.</CardDescription>
+            <CardDescription>Get a message when a scan is complete.</CardDescription>
           </div>
 
           {keysWithoutWebhook.length > 0 && (
             <Dialog open={configDialogOpen} onOpenChange={handleCloseConfigDialog}>
               <DialogTrigger asChild>
-                <Button size="sm">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Webhook
+                <Button size="sm" variant="outline">
+                  <Plus className="h-4 w-4" />
+                  Add webhook
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-md">
+              <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                 {createdSecret ? (
                   <>
                     <DialogHeader>
@@ -878,7 +855,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                         <Input
                           readOnly
                           value={createdSecret}
-                          className="pr-10 font-mono text-xs bg-slate-50"
+                          className="h-12 pr-12 font-mono md:h-10 md:pr-10 text-xs bg-slate-50"
                         />
                         <Button
                           size="icon"
@@ -980,7 +957,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
             <Webhook className="h-8 w-8 mx-auto mb-2 text-slate-300" />
             <p className="text-sm">No webhooks configured yet.</p>
             <p className="text-xs mt-1">
-              Add a webhook to receive notifications when API analyses complete.
+              Add a webhook to receive notifications when a scan is complete.
             </p>
           </div>
         ) : (

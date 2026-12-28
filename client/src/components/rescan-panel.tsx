@@ -2,6 +2,7 @@ import { Link, useLocation } from 'wouter';
 import { CheckCircle2, XCircle, Loader2, Clock, AlertTriangle, Play } from 'lucide-react';
 import type { RescanPageView, RescanView } from '@shared/rescan';
 import { NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
+import { appReportPath, sitePath, siteScanPath } from '@/lib/app-paths';
 import { useRescan, useResumeSiteAnalysis, useStartTargetedAnalysis } from '../hooks/use-domains';
 import { useToast } from '../hooks/use-toast';
 import { describeSiteRunError } from '../lib/site-run-errors';
@@ -129,13 +130,13 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
     hour: '2-digit',
     minute: '2-digit',
   });
-  const reportHref = `/domains/${view.domainId}`;
+  const reportHref = sitePath(view.domainId);
 
   function rescanFailing() {
     rescan(
       { urls: failing.map((p) => p.url), issue: view!.issue ?? undefined },
       {
-        onSuccess: (res) => navigate(`/domains/${view!.domainId}/analyze?sa=${res.siteAnalysisId}`),
+        onSuccess: (res) => navigate(siteScanPath(view!.domainId, res.siteAnalysisId)),
         onError: (err) =>
           toast({ title: 'Re-scan not started', description: describeSiteRunError(err) }),
       },
@@ -221,7 +222,7 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
                   <td className="py-3 pr-4">
                     {page.after?.reportId ? (
                       <Link
-                        href={`/report/${page.after.reportId}`}
+                        href={appReportPath(page.after.reportId)}
                         className="break-all text-blue-700 hover:underline"
                       >
                         {pathOf(page.url)}

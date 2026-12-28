@@ -49,7 +49,7 @@ describe('SiteAnalysisRunnerPanel', () => {
   it('shows a button to the site report when the run is complete', () => {
     const html = render('complete');
     expect(html).toContain('Analysis complete');
-    expect(html).toMatch(/<a href="\/domains\/d-1"[^>]*>View site report/);
+    expect(html).toMatch(/<a href="\/dashboard\/domains\/d-1"[^>]*>View site report/);
   });
 
   it('shows the reason when the run did not scan the site', () => {

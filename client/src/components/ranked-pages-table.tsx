@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
+import { useReportPath } from '@/contexts/dashboard-context';
 import type { SiteAnalysisPageRow } from '../lib/api-domains';
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
 const VISIBLE_ROWS = 10;
 
 export function RankedPagesTable({ pages }: Props) {
+  const reportPath = useReportPath();
   const [showAll, setShowAll] = useState(false);
 
   const ranked = [...pages].sort((a, b) => {
@@ -57,7 +59,7 @@ export function RankedPagesTable({ pages }: Props) {
                   <td className="py-2 pr-4 truncate max-w-md">
                     {p.report ? (
                       <Link
-                        href={`/report/${p.report.id}`}
+                        href={reportPath(p.report.id)}
                         className="text-blue-700 hover:underline"
                       >
                         {pathname}

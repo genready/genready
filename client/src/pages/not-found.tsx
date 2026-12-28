@@ -1,12 +1,20 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { AlertCircle } from 'lucide-react';
 import { cloudPage } from '@shared/selfHostPages';
+import { useDashboardContext } from '@/contexts/dashboard-context';
+import { cn } from '@/lib/utils';
 
-// Plain anchors, not wouter Links: this page also renders inside the
-// /dashboard nested router, where "/" would resolve to "/dashboard".
 export default function NotFound() {
+  // The app layout has the <main> of the page already.
+  const { insideDashboard } = useDashboardContext();
+  const Page = insideDashboard ? 'div' : 'main';
   return (
-    <main className="min-h-screen w-full flex items-center justify-center bg-gray-50">
+    <Page
+      className={cn(
+        'flex w-full items-center justify-center bg-gray-50',
+        insideDashboard ? 'py-24' : 'min-h-screen',
+      )}
+    >
       <Card className="w-full max-w-md mx-4">
         <CardContent className="pt-6">
           <div className="flex mb-4 gap-2 items-center">
@@ -27,6 +35,6 @@ export default function NotFound() {
           </div>
         </CardContent>
       </Card>
-    </main>
+    </Page>
   );
 }

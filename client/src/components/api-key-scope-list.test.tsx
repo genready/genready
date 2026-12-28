@@ -8,7 +8,7 @@ describe('ApiKeyScopeList', () => {
   it('names every permission a key carries, with its scope id', () => {
     const html = render(['analyze', 'report:read']);
 
-    expect(html).toContain('Run analyses');
+    expect(html).toContain('Run page scans');
     expect(html).toContain('analyze');
     expect(html).toContain('Read reports');
     expect(html).toContain('report:read');

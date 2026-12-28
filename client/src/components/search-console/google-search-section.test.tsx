@@ -202,7 +202,7 @@ describe('GoogleSearchSection data', () => {
     const links = [...document.querySelectorAll('[data-testid="gsc-pages"] a')].map((a) =>
       a.getAttribute('href'),
     );
-    expect(links).toEqual(['/report/r1', '#issues-heading']);
+    expect(links).toEqual(['/dashboard/report/r1', '#issues-heading']);
   });
 
   it('lists every page with traffic when the site has no findings', async () => {

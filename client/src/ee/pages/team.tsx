@@ -3,10 +3,7 @@ import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Lock, Mail, UserMinus } from 'lucide-react';
 import { isAgencyPlan } from '@shared/ee/agency';
-import { AuthGuard } from '@/components/auth-guard';
-import { Footer } from '@/components/footer';
-import { Header } from '@/components/header';
-import { ProfileLayout } from '@/components/profile-layout';
+import { AppPage } from '@/components/app-page';
 import { Alert } from '@/components/ui/alert';
 import { ErrorNote } from '../components/error-note';
 import {
@@ -88,11 +85,7 @@ function Person({
 function UpgradeCard() {
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Team</CardTitle>
-        <CardDescription>Share one account with the people who work on your sites</CardDescription>
-      </CardHeader>
-      <CardContent>
+      <CardContent className="pt-6">
         <div className="flex flex-col items-center py-8 text-center">
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
             <Lock className="h-5 w-5 text-slate-500" aria-hidden />
@@ -161,9 +154,9 @@ function InviteForm({ full }: { full: boolean }) {
         />
         <Button type="submit" disabled={full || invite.isPending || !email.trim()}>
           {invite.isPending ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           ) : (
-            <Mail className="mr-2 h-4 w-4" aria-hidden />
+            <Mail className="h-4 w-4" aria-hidden />
           )}
           Send invite
         </Button>
@@ -308,7 +301,7 @@ function TeamBody({ team, agency }: { team: TeamView; agency: boolean }) {
       {agency ? (
         <Card>
           <CardHeader>
-            <CardTitle>Team</CardTitle>
+            <CardTitle className="text-lg">Seats</CardTitle>
             <CardDescription>
               {canManage
                 ? 'Invite colleagues. They work in your account and see your sites and reports.'
@@ -338,51 +331,51 @@ function TeamBody({ team, agency }: { team: TeamView; agency: boolean }) {
         canManage && <UpgradeCard />
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{agency ? 'People' : 'Paused members'}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-            {agency && <Person name={team.owner.name} email={team.owner.email} tag="Owner" />}
-            {members.map((m) => (
-              <Person
-                key={m.userId}
-                name={m.name}
-                email={m.email}
-                tag={m.suspended ? 'Paused' : undefined}
-              >
-                {canManage && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Remove ${m.name}`}
-                    onClick={() => setRemoving(m)}
-                  >
-                    <UserMinus className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-                    Remove
-                  </Button>
-                )}
-              </Person>
-            ))}
-            {invites.map((i) => (
-              <InviteRow key={i.id} invite={i} canManage={canManage} />
-            ))}
-          </ul>
-          {members.length === 0 && invites.length === 0 && (
-            <p className="mt-3 text-sm text-slate-500">
-              {agency ? 'Nobody else is in this team yet.' : 'No member is paused.'}
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      {(agency || members.length > 0 || invites.length > 0) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{agency ? 'People' : 'Paused members'}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+              {agency && <Person name={team.owner.name} email={team.owner.email} tag="Owner" />}
+              {members.map((m) => (
+                <Person
+                  key={m.userId}
+                  name={m.name}
+                  email={m.email}
+                  tag={m.suspended ? 'Paused' : undefined}
+                >
+                  {canManage && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Remove ${m.name}`}
+                      onClick={() => setRemoving(m)}
+                    >
+                      <UserMinus className="h-3.5 w-3.5" aria-hidden />
+                      Remove
+                    </Button>
+                  )}
+                </Person>
+              ))}
+              {invites.map((i) => (
+                <InviteRow key={i.id} invite={i} canManage={canManage} />
+              ))}
+            </ul>
+            {members.length === 0 && invites.length === 0 && (
+              <p className="mt-3 text-sm text-slate-500">Nobody else is in this team yet.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <RemoveMemberDialog member={removing} onClose={() => setRemoving(null)} />
     </div>
   );
 }
 
-/** The content of the page, without the site header. The page below wraps it. */
+/** The content of the page, without its head. The page below wraps it. */
 export function TeamContent() {
   const { account } = useAuth();
   const { data, error, isLoading } = useQuery({
@@ -410,16 +403,8 @@ export function TeamContent() {
 
 export default function TeamPage() {
   return (
-    <AuthGuard>
-      <div className="flex min-h-screen flex-col bg-slate-50">
-        <Header />
-        <main>
-          <ProfileLayout>
-            <TeamContent />
-          </ProfileLayout>
-        </main>
-        <Footer />
-      </div>
-    </AuthGuard>
+    <AppPage narrow title="Team" intro="Share one account with the people who work on your sites.">
+      <TeamContent />
+    </AppPage>
   );
 }

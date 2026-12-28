@@ -55,7 +55,7 @@
 
   /* Warning: Dark Orange #B45309 on pale yellow #FFFBEB */
   --warning: hsl(32, 95%, 38%);
-  --warning-foreground: hsl(32, 95%, 38%);
+  --warning-foreground: hsl(32, 95%, 30%); /* 5.8:1 on --warning-bg */
   --warning-bg: hsl(48, 100%, 96%);
 
   /* Error/Destructive: Red #B91C1C on pale red #FEF2F2 */

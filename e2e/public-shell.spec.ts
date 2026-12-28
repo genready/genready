@@ -171,6 +171,11 @@ test('the phone menu warns a signed-in person who has no scans left', async ({ b
   const context = await browser.newContext({ storageState, viewport: PHONE });
   const page = await context.newPage();
   await useNoScansLeft(page, 'free');
+  // The account of a report reads it in the app. This person only has the link.
+  await page.route(/\/api\/report\/[^/]+\/status/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), isOwner: false } });
+  });
   // Not open(): this page asks for its screenshot again and again, so the network is never idle.
   await page.goto(`/report/${reportId}`);
   await expect(page.getByText(/AI Readiness Score/).first()).toBeVisible();

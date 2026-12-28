@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useLocation } from 'wouter';
+import { reportPathFor } from '@/lib/app-paths';
 import { analyzeUrl } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import { classifyScanError } from '@/lib/scan-error';
 import { trackEvent } from '@/lib/analytics';
+import { useAuth } from '@/hooks/use-auth';
 
 export interface UpgradePromptData {
   reason?: 'daily_exhausted' | 'monthly_exhausted';
@@ -24,6 +26,7 @@ export interface UpgradePromptData {
  */
 export function useScanLauncher(source: string) {
   const [, setLocation] = useLocation();
+  const { isAuthenticated } = useAuth();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
@@ -45,7 +48,7 @@ export function useScanLauncher(source: string) {
       trackEvent('scan_started', { url, domain, source });
       const response = await analyzeUrl(url);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
-      setLocation(`/report/${response.jobId}`);
+      setLocation(reportPathFor(response.jobId, isAuthenticated));
     } catch (error: unknown) {
       const action = classifyScanError(error);
       if (action.kind === 'signup') {

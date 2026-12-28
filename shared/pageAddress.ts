@@ -1,8 +1,8 @@
 import { appRouteOf } from './appRoutes';
 import { campaignFromSearch } from './utm';
 
-/** The parameters of a route that hold the name of a public page. */
-const PUBLIC_PARAMETERS: readonly string[] = [':slug', ':section'];
+/** The parameters of a route that hold the name of a public page, or of a part of a site page. */
+const PUBLIC_PARAMETERS: readonly string[] = [':slug', ':section', ':part'];
 
 /** `/invite/abc` is `/invite/:token`, `/blog/a-post` stays, and a path without a page is `/:unknown`. */
 function recordedPath(pathname: string): string {

@@ -265,7 +265,9 @@ router.get('/api/report/:jobId/status', optionalAuthenticateToken as any, async 
     }
 
     // Anyone with the link may poll; the owner's id is for server checks only.
-    const { userId: _owner, ...status } = report;
+    const { userId: owner, ...rest } = report;
+    const isOwner = Boolean(owner) && owner === authReq.account?.ownerId;
+    const status = { ...rest, isOwner };
     if (report.status !== 'queued' || !report.createdAt) return res.json(status);
     // The place in line is extra: without it the poll still gets the status.
     const queue = await getQueuePlace({ id: report.id }).catch((err) => {
