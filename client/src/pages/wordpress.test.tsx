@@ -22,4 +22,10 @@ describe('WordPress page', () => {
       `The ${PLANS.agency10.label} plan includes ${PLANS.agency10.monitoredDomains} to ${PLANS.agency50.monitoredDomains} sites`,
     );
   });
+
+  it('links to the plugin in the WordPress.org directory', () => {
+    expect(html).toContain('href="https://wordpress.org/plugins/genready/"');
+    expect(html).toContain('GenReady is free in the WordPress.org plugin directory.');
+    expect(html).not.toContain('is coming to the WordPress.org');
+  });
 });

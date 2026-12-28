@@ -21,7 +21,7 @@ import { JsonLd } from '@/components/json-ld';
  * Flip to true when the plugin is live in the WordPress.org directory. The
  * hero and the install section then link to WP_ORG_URL and show the steps.
  */
-const WP_ORG_LIVE = false;
+const WP_ORG_LIVE = true;
 const WP_ORG_URL = 'https://wordpress.org/plugins/genready/';
 const SOURCE_URL = 'https://github.com/odb366/genready-wordpress-plugin';
 
@@ -32,7 +32,7 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.0.0). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.2.3). */
 
 const FREE_FEATURES = [
   {
@@ -79,7 +79,7 @@ const FIXES = [
 /** The readme "External services" section, per button. */
 const DATA_SENT = [
   {
-    when: '"Check this page" and "Scan again", without an account',
+    when: '"Check AI readiness" and "Scan again", without an account',
     what: 'Your site address, the page address, the plugin version and the WordPress version. GenReady then loads that public page from the internet, like a crawler.',
   },
   {
@@ -112,13 +112,13 @@ const REQUIREMENTS = [
   { label: 'WordPress', value: '6.5 or newer, tested up to 7.1' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.0.0' },
+  { label: 'Version', value: '1.2.3' },
 ] as const;
 
 const FAQS = [
   {
     q: 'Do I need a GenReady account?',
-    a: 'No. "Check this page" shows the score of any public page on your site, 3 times a day. A free account saves your site and your results. The fixes need a paid GenReady plan.',
+    a: 'No. "Check AI readiness" shows the score of any public page on your site, 3 times a day. A free account saves your site and your results. The fixes need a paid GenReady plan.',
   },
   {
     q: 'Does it change what Google may crawl?',
@@ -289,7 +289,7 @@ export default function WordPressPlugin() {
           <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeading id="free">What you get without an account</SectionHeading>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
-              Install the plugin, open Settings → GenReady and click &quot;Check this page&quot;.
+              Install the plugin, open Settings → GenReady and click &quot;Check AI readiness&quot;.
               You see the score inside WordPress.
             </p>
             <div className="grid gap-4 md:grid-cols-2">

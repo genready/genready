@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 import { CLIENT_NAME_MAX } from '@shared/ee/agency';
 import { authenticateToken } from '../../auth';
 import { removeCachedPdfsForClient } from '../../utils/pdfCache';
@@ -27,7 +28,7 @@ const uuid = z.string().uuid();
 const errName = (err: unknown): string => (err instanceof Error ? err.name : 'unknown');
 
 const nameBody = z.object({ name: z.string().trim().min(1).max(CLIENT_NAME_MAX) });
-const sitesBody = z.object({ domainIds: z.array(uuid).max(50) });
+const sitesBody = z.object({ domainIds: limitedList(z.array(uuid), 50) });
 const inviteBody = z.object({ email: z.string().trim().toLowerCase().email().max(255) });
 
 const NAME_MESSAGE = `Enter a client name of 1 to ${CLIENT_NAME_MAX} characters.`;

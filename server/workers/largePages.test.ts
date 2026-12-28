@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLargePagePlace, isLargePage, LARGE_PAGE_CHARS, LARGE_PAGE_SIZE } from './largePages';
+import {
+  createLargePagePlace,
+  isLargeMarkup,
+  isLargePage,
+  LARGE_PAGE_CHARS,
+  LARGE_PAGE_SIZE,
+} from './largePages';
 
 describe('a very large page', () => {
   it('has more than 1 MB of HTML', () => {
@@ -23,6 +29,16 @@ describe('a very large page', () => {
 
   it('is not a page without text', () => {
     expect(isLargePage('')).toBe(false);
+  });
+});
+
+describe('the HTML of a step', () => {
+  it('is large for its text or for its tags', () => {
+    expect(isLargeMarkup('')).toBe(false);
+    expect(isLargeMarkup('x'.repeat(LARGE_PAGE_CHARS))).toBe(false);
+    expect(isLargeMarkup('x'.repeat(LARGE_PAGE_CHARS + 10))).toBe(true);
+    expect(isLargeMarkup('<br>'.repeat(LARGE_PAGE_SIZE / 4))).toBe(false);
+    expect(isLargeMarkup('<br>'.repeat(LARGE_PAGE_SIZE / 3))).toBe(true);
   });
 });
 

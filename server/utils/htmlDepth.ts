@@ -77,6 +77,40 @@ function readAttributesOnce(tokenizer: AttributeReader): void {
   };
 }
 
+/** The part of the parse5 tokenizer that holds the text of the page. */
+interface TextReader {
+  state: number;
+  /** Where the character reference starts that it reads now. */
+  entityStartPos: number;
+  preprocessor: { pos: number; bufferWaterline: number; dropParsedChunk(): void };
+  write(chunk: string, isLast: boolean): void;
+}
+
+/** The state of the tokenizer inside a character reference. parse5 does not export it. */
+const IN_REFERENCE = (() => {
+  const tokenizer = new Parser().tokenizer as unknown as TextReader;
+  tokenizer.write('&', false);
+  return tokenizer.state;
+})();
+
+/**
+ * Drops the text that the parser has read, between two chunks. The tokenizer can
+ * go back to the start of a character reference, so that part stays.
+ *
+ * This uses private fields of parse5. An update of parse5 needs the tests of
+ * "a long text" in htmlDepth.test.ts: they compare the trees.
+ */
+function dropReadText(tokenizer: TextReader): void {
+  const { preprocessor: input, state, entityStartPos } = tokenizer;
+  const keepFrom = state === IN_REFERENCE ? entityStartPos : input.pos;
+  if (keepFrom <= input.bufferWaterline) return;
+  const ahead = input.pos - keepFrom;
+  input.pos = keepFrom;
+  input.dropParsedChunk();
+  input.pos = ahead;
+  tokenizer.entityStartPos = 0;
+}
+
 /** Shared by the elements without attributes: the two objects take a third of the memory of a page. */
 const NO_NAMESPACES: Record<string, string> = Object.freeze(Object.create(null));
 
@@ -114,9 +148,10 @@ export interface BoundedParse {
  * would nest deeper than maxDepth, or the work or the size gets too large
  * (then the cost stays near that of a big normal page). The parser itself
  * decides the depth, so no page shape can make it count fewer levels.
+ * A half of a character pair, which parse5 can refuse, becomes U+FFFD.
  */
 export function parseBounded(
-  html: string,
+  page: string,
   {
     maxDepth = MAX_HTML_DEPTH,
     maxWork = MAX_HTML_WORK,
@@ -124,6 +159,7 @@ export function parseBounded(
     fragment = false,
   } = {},
 ): BoundedParse {
+  const html = page.toWellFormed();
   // Element depth, cached per node. When the parser moves a node (the
   // adoption agency), the cached depths below it go stale, so every cache
   // from before the move is checked again by walking up the tree, once.
@@ -234,6 +270,7 @@ export function parseBounded(
     for (let i = 0; i < html.length || i === 0; i += CHUNK) {
       const last = i + CHUNK >= html.length;
       parser.tokenizer.write(html.slice(i, i + CHUNK), last);
+      dropReadText(parser.tokenizer as unknown as TextReader);
       // Most tokens walk the open elements; formatting tags also walk the
       // list of active formatting elements (unbounded with distinct attributes).
       work +=

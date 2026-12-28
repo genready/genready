@@ -5,8 +5,13 @@ import { dirname, resolve } from 'path';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 await build({
-  // The server, and the command line of a self-hosted copy (dist/cli.js).
-  entryPoints: [resolve(__dirname, 'server/index.ts'), resolve(__dirname, 'server/cli.ts')],
+  // The server, the command line of a self-hosted copy (dist/cli.js), and the
+  // process that the server starts for very large pages (dist/pageProcess.js).
+  entryPoints: {
+    index: resolve(__dirname, 'server/index.ts'),
+    cli: resolve(__dirname, 'server/cli.ts'),
+    pageProcess: resolve(__dirname, 'server/workers/analysis/pageProcess.entry.ts'),
+  },
   bundle: true,
   platform: 'node',
   format: 'esm',

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 import { authenticateToken, CLEAR_AUTH_COOKIE_OPTIONS } from '../../auth';
 import { requireAgencyPlan, requireOwner, requireTeamRole } from '../account';
 import { cancelInvite, createInvite, resendInvite } from '../invites';
@@ -17,7 +18,7 @@ const uuid = z.string().uuid();
 
 const inviteBody = z.object({ email: z.string().trim().toLowerCase().email().max(255) });
 // A bad id is a 400 here, never a database error.
-const activeBody = z.object({ userIds: z.array(uuid).max(50) });
+const activeBody = z.object({ userIds: limitedList(z.array(uuid), 50) });
 
 const NO_INVITE = 'This invite does not exist, has expired, or was already used.';
 

@@ -1,5 +1,6 @@
 /** The parts of scripts/stack-test.mjs that need no Docker. */
 import { BlockList, isIPv4 } from 'node:net';
+import { START_LINE } from '../server/workers/analysis/pageProcessStart.ts';
 
 /**
  * The environment for `docker compose`. A variable of the shell wins over .env,
@@ -145,3 +146,44 @@ export function doctorStates(output) {
   const lines = output.matchAll(/^ {2}(OK|missing|wrong|not checked) +([^:,\n]+)/gm);
   return Object.fromEntries([...lines].map(([, state, name]) => [name, state]));
 }
+
+/**
+ * For `node --input-type=module -e` in the folder of the app. Starts the page
+ * process as server/workers/analysis/pageProcess.ts does, and shows its answer
+ * and its place in the line when the memory is low. A scan completes without this
+ * process too, so only this check finds one that does not start.
+ */
+export const PAGE_PROCESS_SCRIPT = `
+  import { spawn } from 'node:child_process';
+  import { once } from 'node:events';
+  import { readFileSync } from 'node:fs';
+  import { setTimeout as sleep } from 'node:timers/promises';
+  import { deserialize, serialize } from 'node:v8';
+
+  const program = [process.execPath, '--max-old-space-size=600', 'dist/pageProcess.js'];
+  const child = spawn('/bin/sh', ['-c', ${JSON.stringify(START_LINE)}, ...program], {
+    env: {},
+    stdio: ['pipe', 'ignore', 'inherit', 'pipe'],
+    timeout: 60_000,
+  });
+  const closed = once(child, 'close');
+  const parts = [];
+  child.stdio[3].on('data', (part) => parts.push(part));
+  child.stdin.on('error', () => {});
+
+  // The process waits for its work, so there is time to look. First it is the shell.
+  const read = (file) => readFileSync('/proc/' + child.pid + '/' + file, 'utf8').trim();
+  let score = 'not read';
+  try {
+    while (read('cmdline').startsWith('/bin/sh')) await sleep(20);
+    score = read('oom_score_adj');
+  } catch {
+    // It ended already. The exit code below says so.
+  }
+  child.stdin.end(serialize({ step: 'toMarkdown', args: ['<h1>GenReady</h1>'] }));
+
+  const [code, signal] = await closed;
+  const answer = code === 0 ? deserialize(Buffer.concat(parts)) : undefined;
+  const text = answer?.result ?? answer?.error ?? 'no answer, exit code ' + (signal ?? code);
+  console.log(text + ', oom_score_adj ' + score);
+`;
