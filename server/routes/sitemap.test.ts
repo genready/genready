@@ -85,6 +85,7 @@ describe('llms.txt', () => {
     expect(res.text).toContain('(https://genready.ai/js-rendering)');
     expect(res.text).toContain('(https://genready.ai/ai-bot-visits)');
     expect(res.text).toContain('(https://genready.ai/site-scans)');
+    expect(res.text).toContain('(https://genready.ai/ai-visibility)');
     expect(res.text).toContain('(https://genready.ai/how-the-score-works)');
   });
 
@@ -102,6 +103,7 @@ describe('sitemap.xml', () => {
     for (const p of [
       '/pricing',
       '/site-scans',
+      '/ai-visibility',
       '/js-rendering',
       '/for-agencies',
       '/wordpress',

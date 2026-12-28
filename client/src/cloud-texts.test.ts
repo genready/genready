@@ -16,14 +16,14 @@ import { withoutPlanSentences } from '@shared/planSentences';
 const ROOT = path.resolve(import.meta.dirname);
 
 const PAGES_OF_THE_CLOUD =
-  /^(ee\/|components\/(pricing|billing|ai-bot-visits|public)\/|components\/(audience-sections|home-below-fold)\.tsx$|pages\/(ai-bot-visits|article|blog-list|bot|for-agencies|help-list|how-the-score-works|js-rendering|pricing|privacy|refund|site-scans|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
+  /^(ee\/|components\/(pricing|billing|ai-bot-visits|public)\/|components\/(audience-sections|home-below-fold)\.tsx$|pages\/(ai-bot-visits|ai-visibility|article|blog-list|bot|for-agencies|help-list|how-the-score-works|js-rendering|pricing|privacy|refund|site-scans|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
 
 const NOT_FOR_SELFHOST = 'an answer that the plan of a self-hosted copy never gets';
 const PLACEHOLDER = 'an example of an address, not a link';
 
 /** The number of texts in the file, and why a self-hosted copy does not show them. */
 const OTHER_FILES: Record<string, [number, string]> = {
-  'App.tsx': [30, 'the routes: isHiddenPage() stands before all of them'],
+  'App.tsx': [32, 'the routes: isHiddenPage() stands before all of them'],
   'components/ai-bots/ai-bots-section.tsx': [1, 'a key of the code'],
   'components/ai-bots/test-fixtures.ts': [1, PLACEHOLDER],
   'components/app-sidebar/sidebar-footer.tsx': [2, 'shown through <CloudPageLink>'],
@@ -56,7 +56,7 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'lib/app-paths.ts': [2, 'a list of addresses, not links'],
   'lib/pricing-links.ts': [1, 'used in <LockedSection> and on the pricing page'],
   'lib/public-nav.ts': [
-    17,
+    18,
     'shownLinks() and docsLink() take the links out for a copy, and Footer() picks the other footer',
   ],
   'lib/scan-error.ts': [1, 'a key of the code'],

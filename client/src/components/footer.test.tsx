@@ -31,6 +31,7 @@ describe('the footer of the cloud', () => {
     expect(groupsOf(render())).toEqual({
       Product: [
         '/site-scans',
+        '/ai-visibility',
         '/ai-bot-visits',
         '/js-rendering',
         '/wordpress',

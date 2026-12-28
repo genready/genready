@@ -17,6 +17,7 @@ const PUBLIC_PAGES = [
   'components/public/styles.ts',
   ...[
     'ai-bot-visits',
+    'ai-visibility',
     'api-docs',
     'article',
     'blog-list',

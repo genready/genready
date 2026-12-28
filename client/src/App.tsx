@@ -36,6 +36,7 @@ const Pricing = splitRoute(() => import('@/pages/pricing'));
 const ForAgencies = splitRoute(() => import('@/pages/for-agencies'));
 const WordPressPlugin = splitRoute(() => import('@/pages/wordpress'));
 const SiteScans = splitRoute(() => import('@/pages/site-scans'));
+const AiVisibility = splitRoute(() => import('@/pages/ai-visibility'));
 const JsRendering = splitRoute(() => import('@/pages/js-rendering'));
 const AiBotVisits = splitRoute(() => import('@/pages/ai-bot-visits'));
 const ApiDocs = splitRoute(() => import('@/pages/api-docs'));
@@ -57,6 +58,7 @@ export const SPLIT_ROUTES: readonly SplitRouteEntry[] = [
   { path: '/for-agencies', route: ForAgencies },
   { path: '/wordpress', route: WordPressPlugin },
   { path: '/site-scans', route: SiteScans },
+  { path: '/ai-visibility', route: AiVisibility },
   { path: '/js-rendering', route: JsRendering },
   { path: '/ai-bot-visits', route: AiBotVisits },
   { path: '/docs/api', route: ApiDocs },
@@ -191,6 +193,7 @@ function Routes() {
       <Route path="/terms" component={Terms} />
       <Route path="/pricing" component={Pricing} />
       <Route path="/site-scans" component={SiteScans} />
+      <Route path="/ai-visibility" component={AiVisibility} />
       <Route path="/js-rendering" component={JsRendering} />
       <Route path="/ai-bot-visits" component={AiBotVisits} />
       <Route path="/for-agencies" component={ForAgencies} />

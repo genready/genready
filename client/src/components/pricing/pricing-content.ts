@@ -12,6 +12,8 @@ import {
   type SoldPaidPlan,
 } from '@shared/plans';
 import { CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
+import { BRIEFS_PER_MONTH, GAP_LIST_SIZE } from '@shared/aiGaps';
+import { AI_ENGINES, MAX_TRACK_PROMPTS } from '@shared/aiTracking';
 import { formatMoney, type DisplayCurrency } from '@/lib/currency';
 
 /* ─── Plan families and sizes (all numbers come from PLANS) ─── */
@@ -63,6 +65,7 @@ export function proBullets(sites: number): string[] {
     'Ready-to-commit robots.txt, llms.txt and JSON-LD',
     'Each new site scan shows which fixes worked and which still hold',
     'Search Console history and fix before/after',
+    'AI visibility: see if AI answers name you, and where to add your site',
     'AI bot visits from Cloudflare: who came, who was refused',
     'PDF reports with score history',
     'Works with your AI agent (MCP and API)',
@@ -123,6 +126,8 @@ const perPlan = (cell: (plan: PublicPlan) => CellValue) =>
   PUBLIC_PLAN_NAMES.map((key) => cell(PLANS[key]));
 
 const paidOnly = (value: CellValue) => perPlan((p) => (p.monthlyPrice ? value : false));
+const trackingOnly = (value: CellValue) =>
+  PUBLIC_PLAN_NAMES.map((key) => (hasFeature(key, 'tracking.citations') ? value : false));
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 // Only rows that differ between plans belong here. Every plan runs the same
@@ -225,6 +230,23 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
               ? 'Search Console history and fix before/after'
               : 'Google AI totals (28 days)',
           ),
+        },
+      ],
+    },
+    {
+      category: 'AI visibility',
+      rows: [
+        {
+          label: `Questions we ask in ${AI_ENGINES.length} AI engines, 3 days a week`,
+          values: trackingOnly(`Up to ${MAX_TRACK_PROMPTS} for each site`),
+        },
+        {
+          label: 'Places where you can add your site, a new list each week',
+          values: trackingOnly(`Up to ${GAP_LIST_SIZE}`),
+        },
+        {
+          label: 'Plans for a place: post ideas, a pitch email or a page outline',
+          values: trackingOnly(`${BRIEFS_PER_MONTH} for each site in a month`),
         },
       ],
     },

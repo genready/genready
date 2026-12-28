@@ -87,6 +87,7 @@ describe('header for a signed-out visitor', () => {
     const hrefs = hrefsOf(render());
     for (const href of [
       '/site-scans',
+      '/ai-visibility',
       '/ai-bot-visits',
       '/js-rendering',
       '/wordpress',

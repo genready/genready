@@ -48,6 +48,11 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
     description:
       'Scan up to thousands of pages and get a score for each section of your site. See which section holds you back, what changed since the last scan, and what to fix first.',
   },
+  '/ai-visibility': {
+    title: 'AI Visibility | See If ChatGPT and Google AI Name You',
+    description:
+      'See how often ChatGPT, Gemini and Google AI name your brand and link to your site. Then see the places that AI answers cite, so you know where to add your site.',
+  },
   '/js-rendering': {
     title: 'Does ChatGPT See Your React Site? | JavaScript Rendering & AI Crawlers',
     description:

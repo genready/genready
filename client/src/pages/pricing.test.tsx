@@ -11,6 +11,8 @@ import {
   planDisplayName,
 } from '@shared/plans';
 import { CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
+import { BRIEFS_PER_MONTH } from '@shared/aiGaps';
+import { MAX_TRACK_PROMPTS } from '@shared/aiTracking';
 import Pricing from './pricing';
 import { comparisonData } from '@/components/pricing/pricing-content';
 
@@ -264,6 +266,21 @@ describe('Pricing page: AI bot visits', () => {
       .find((r) => r.label.startsWith('AI bots that came or were refused'));
     expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => hasFeature(k, 'analytics.aiBots')));
     expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => k !== 'free'));
+  });
+});
+
+describe('Pricing page: AI visibility', () => {
+  it('sells it on the Pro card, and Agency has everything in Pro', () => {
+    expect(card('pro')).toContain('AI visibility');
+    expect(card('free')).not.toContain('AI visibility');
+  });
+
+  it('states the limits of the code, for the plans that have the feature', () => {
+    const rows = comparisonData('USD').find((g) => g.category === 'AI visibility')!.rows;
+    const paid = PUBLIC_PLAN_NAMES.map((key) => hasFeature(key, 'tracking.citations'));
+    for (const { values } of rows) expect(values.map((value) => value !== false)).toEqual(paid);
+    expect(limits).toContain(`Up to ${MAX_TRACK_PROMPTS} for each site`);
+    expect(limits).toContain(`${BRIEFS_PER_MONTH} for each site in a month`);
   });
 });
 
