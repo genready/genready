@@ -1,3 +1,5 @@
+import type { LazyScreenshot } from '@/hooks/use-lazy-screenshot';
+
 /**
  * The screenshot half of a report hero card: a heading, then the shot itself
  * (or a shimmer placeholder while the lazy capture is in flight).
@@ -8,12 +10,11 @@
 export const SCREENSHOT_HEIGHT = 400;
 
 interface ReportScreenshotPanelProps {
-  /** Resolved screenshot URL, or null while it is still being captured. */
-  screenshotUrl: string | null;
+  screenshot: LazyScreenshot;
   /** Page the shot belongs to - used for the alt text. */
   url: string;
   heading?: string;
-  /** Print rendering drops the shimmer animation. */
+  /** On paper nothing loads: no shimmer, and a missing picture is "No screenshot". */
   printMode?: boolean;
   /**
    * Shown instead of "Capturing website preview" when the caller knows no
@@ -24,13 +25,16 @@ interface ReportScreenshotPanelProps {
 }
 
 export function ReportScreenshotPanel({
-  screenshotUrl,
+  screenshot,
   url,
   heading = 'Website Screenshot',
   printMode = false,
   emptyHint,
   height = SCREENSHOT_HEIGHT,
 }: ReportScreenshotPanelProps) {
+  if (screenshot.status === 'off') return null;
+  const isOver = printMode || screenshot.status === 'failed';
+  const hint = emptyHint ?? (isOver ? 'There is no picture of this page yet' : undefined);
   return (
     <div className="flex flex-col" data-testid="report-screenshot-panel">
       <h3 className="mb-6 text-xl font-semibold text-slate-900">{heading}</h3>
@@ -38,10 +42,10 @@ export function ReportScreenshotPanel({
         className="border border-slate-100 rounded-xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
         style={{ height: `${height}px` }}
       >
-        {screenshotUrl ? (
+        {screenshot.url ? (
           <div className="h-full flex items-center justify-center p-5">
             <img
-              src={screenshotUrl}
+              src={screenshot.url}
               alt={`Screenshot of ${url}`}
               className="max-w-full max-h-full object-contain rounded-xl border border-slate-200 shadow-lg"
               data-testid="img-screenshot"
@@ -50,7 +54,7 @@ export function ReportScreenshotPanel({
         ) : (
           <div className="h-full flex items-center justify-center p-5">
             <div className="w-full max-w-[600px] h-full max-h-[350px] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden relative">
-              {!printMode && (
+              {!hint && (
                 <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-shimmer" />
               )}
               <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-600">
@@ -68,11 +72,9 @@ export function ReportScreenshotPanel({
                   />
                 </svg>
                 <p className="text-sm font-medium">
-                  {emptyHint ? 'No screenshot' : 'Loading screenshot...'}
+                  {hint ? 'No screenshot' : 'Loading screenshot...'}
                 </p>
-                <p className="text-xs text-slate-600 mt-1">
-                  {emptyHint ?? 'Capturing website preview'}
-                </p>
+                <p className="text-xs text-slate-600 mt-1">{hint ?? 'Capturing website preview'}</p>
               </div>
             </div>
           </div>

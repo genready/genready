@@ -4,6 +4,7 @@ import { unscannedPagesText } from '@shared/scanResult';
 import { ScoreRingCluster } from '@/components/score-ring-cluster';
 import { ReportScreenshotPanel } from '@/components/report-screenshot-panel';
 import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
+import { cn } from '@/lib/utils';
 import { LearnMore } from '@/components/ui/learn-more-button';
 
 interface ReportHeaderProps {
@@ -40,7 +41,7 @@ export function ReportHeader(props: ReportHeaderProps) {
   const readiness = getReadinessDescription(overall);
   const unscanned = unscannedPagesText(props.failedPages);
 
-  const screenshotUrl = useLazyScreenshot({
+  const screenshot = useLazyScreenshot({
     reportId: props.homepageReportId,
     existingUrl: props.homepageScreenshotUrl ?? null,
     enabled: !!props.homepageReportId,
@@ -53,7 +54,9 @@ export function ReportHeader(props: ReportHeaderProps) {
       data-testid="site-health-hero"
     >
       <div className="p-8 md:p-10">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+        <div
+          className={cn('grid grid-cols-1 gap-10', screenshot.status !== 'off' && 'lg:grid-cols-2')}
+        >
           <div className="flex flex-col" data-testid="hero-scores">
             <ScoreRingCluster
               overall={overall}
@@ -79,7 +82,7 @@ export function ReportHeader(props: ReportHeaderProps) {
           </div>
 
           <ReportScreenshotPanel
-            screenshotUrl={screenshotUrl}
+            screenshot={screenshot}
             url={props.hostname}
             heading="Homepage Screenshot"
             emptyHint={

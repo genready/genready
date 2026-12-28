@@ -12,6 +12,8 @@ import { groupIssues } from '@/lib/issue-groups';
 import { COPY as SEARCH, formatCount, plural } from '@/lib/search-console';
 
 export const NOT_CONNECTED = 'Not connected';
+/** The server has no key for the part. The part itself says which key it needs. */
+export const NOT_CONFIGURED = 'Not configured';
 
 export function visibilitySentence(overview: AiVisibilityOverview, verified: boolean): string {
   if (overview.latestWeek) return headline(overview.latestWeek);

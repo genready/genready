@@ -106,7 +106,7 @@ export async function findScreenshotForContent(
  * - `createdAt`: belongs to the target row
  * - `updatedAt`: set explicitly to NOW()
  * - `url`: the target may have a different URL (same content hash)
- * - `status`: set explicitly to 'complete'
+ * - `status`: the worker sets 'complete' after it checked the crawlability again
  * - `userId`, `sessionId`: belong to the requesting user, not the source
  * - `currentStage`: transient UI state, cleared on completion
  * - `errorMessage`: should not carry over from a different report
@@ -121,6 +121,9 @@ const CLONE_EXCLUDED_COLUMNS = new Set([
   'sessionId',
   'currentStage',
   'errorMessage',
+  // The scope, the API key and the credit of the scan that asked for this row.
+  'finalScores',
+  'fromCache',
   // Per-owner state: the source row may belong to another tenant (audit run-3).
   'domainId',
   'aiPromptPositions',
@@ -136,8 +139,6 @@ function buildCloneSetClause(): string {
     // col.name is the snake_case DB column name
     assignments.push(`${(col as any).name} = s.${(col as any).name}`);
   }
-  // Always override status and updated_at
-  assignments.push("status = 'complete'");
   assignments.push('updated_at = NOW()');
   return assignments.join(', ');
 }
@@ -149,10 +150,8 @@ const CLONE_SET_SQL = buildCloneSetClause();
  * The column list is derived from the Drizzle schema at startup, so adding
  * a new column to `analysisReports` automatically includes it in the clone.
  *
- * A report cancelled while its page was fetched is left alone: the clone sets
- * status 'complete', which would undo the cancel and announce the report as
- * finished. Returning false sends the worker down the fresh path, whose next
- * cancellation check stops it.
+ * A report cancelled while its page was fetched is left alone. Returning false
+ * sends the worker down the fresh path, whose next cancellation check stops it.
  */
 export async function cloneCachedResult(sourceId: string, targetId: string): Promise<boolean> {
   try {

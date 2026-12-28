@@ -8,7 +8,7 @@ import { ReportSignupBanner } from '@/components/report-signup-banner';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { useDashboardContext } from '@/contexts/dashboard-context';
 import { useDebugTiming } from '@/hooks/use-debug-timing';
-import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
+import { useLazyScreenshot, type LazyScreenshot } from '@/hooks/use-lazy-screenshot';
 import { useReportScores } from '@/hooks/use-report-scores';
 import { useUsage } from '@/hooks/use-usage';
 import { buildHelpReportData } from '@/lib/help-report-data';
@@ -46,9 +46,9 @@ export function CompleteReport(props: CompleteReportProps) {
   const { data: usage } = useUsage();
   const scores = useReportScores(report);
   const meta = metaOf(report);
-  const screenshotUrl = useLazyScreenshot({
+  const screenshot = useLazyScreenshot({
     reportId: jobId,
-    existingUrl: props.statusScreenshotUrl,
+    existingUrl: report.screenshotUrl || props.statusScreenshotUrl,
     enabled: !readOnly,
   });
   const helpData = useMemo(() => buildHelpReportData(report), [report]);
@@ -72,7 +72,7 @@ export function CompleteReport(props: CompleteReportProps) {
   );
   const state = useReportTab(tabs);
   const contents = tabContents(view, state, {
-    screenshotUrl: report.screenshotUrl || props.statusScreenshotUrl || screenshotUrl,
+    screenshot,
     scan: actions.scan,
   });
 
@@ -98,14 +98,14 @@ export function CompleteReport(props: CompleteReportProps) {
 function tabContents(
   view: ReportView,
   state: ReportTabState,
-  { screenshotUrl, scan }: { screenshotUrl: string | null; scan: ReportActions['scan'] },
+  { screenshot, scan }: { screenshot: LazyScreenshot; scan: ReportActions['scan'] },
 ): Record<ReportTab, ReactNode> {
   const { report, scores, jobId } = view;
   return {
     summary: (
       <SummaryTab
         view={view}
-        screenshotUrl={screenshotUrl}
+        screenshot={screenshot}
         scan={scan}
         isOpen={state.tab === 'summary'}
         goTo={state.goTo}

@@ -155,6 +155,12 @@ describe('the summary of AI visibility', () => {
     expect(sentence('visibility')).toBe('Could not load AI visibility.');
   });
 
+  it('on a self-hosted copy without the key says that', async () => {
+    vi.mocked(selfHost).mockReturnValue({ address: 'http://localhost', turnstileSiteKey: null });
+    await open({ [BASE]: notFound });
+    expect(sentence('visibility')).toBe('Not configured');
+  });
+
   describe('of a free account', () => {
     beforeEach(() => {
       auth.user.plan = 'free';
@@ -180,7 +186,7 @@ describe('the summary of AI visibility', () => {
 describe('the summary of Google Search', () => {
   it.each([
     ['nobody connected it', { [SEARCH]: ok([]) }, 'Not connected'],
-    ['the server has no key', { [SEARCH]: notFound }, 'Google Search Console is not configured.'],
+    ['the server has no key', { [SEARCH]: notFound }, 'Not configured'],
     ['Google has no numbers', { [SUMMARY]: google({ ai: null }) }, 'No data yet.'],
     ['the access ended', { [SUMMARY]: google({ status: 'revoked' }) }, 'Google access ended.'],
     [

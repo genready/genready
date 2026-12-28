@@ -2029,6 +2029,23 @@ components:
         - $ref: '#/components/schemas/FixPlan'
         - type: object
           properties:
+            analyzedAt:
+              type:
+                - string
+                - 'null'
+              format: date-time
+              description: When the last full analysis of the site ended. A re-scan of chosen
+                pages does not change it. `generatedAt` is when this plan was
+                built from the stored pages.
+            accessUnverified:
+              type: boolean
+              description: '`true` when the analysis did not check what robots.txt allows, so
+                a missing finding about it is not a result. Left out when it was
+                checked.'
+            completedPages:
+              type: integer
+              description: Pages of the run that have a result.
+              example: 40
             blockedRun:
               type:
                 - object
@@ -2047,6 +2064,8 @@ components:
                 gives the reason, and the plan is from an older analysis.
                 Otherwise null."
           required:
+            - analyzedAt
+            - completedPages
             - blockedRun
       description: Ranked site-wide fixes from a site analysis, highest impact first,
         plus the same fixes as Finding objects an agent can verify.
