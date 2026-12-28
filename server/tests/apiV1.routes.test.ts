@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
@@ -108,11 +110,14 @@ vi.mock('../services/webhookService', () => ({
   getWebhookById: mockGetWebhookById,
   KNOWN_WEBHOOK_EVENTS: ['report.completed', 'report.failed', 'finding.regressed'],
 }));
-vi.mock('../services/findings/store', () => ({
-  withFindingState: async (_u: string, p: any) => p,
+const { mockWithFindingState, mockAwaitReconcile } = vi.hoisted(() => ({
+  mockWithFindingState: vi.fn(),
+  mockAwaitReconcile: vi.fn(),
 }));
+vi.mock('../services/findings/store', () => ({ withFindingState: mockWithFindingState }));
+vi.mock('../workers/pendingReconciles', () => ({ awaitReconcile: mockAwaitReconcile }));
 vi.mock('../utils/apiResponseTransformer', () => ({
-  transformReportForApi: (r: any) => ({ id: r.id, url: r.url }),
+  transformReportForApi: (r: any, scope: string) => ({ id: r.id, url: r.url, scope }),
   transformReportSummary: (r: any) => ({ id: r.id, url: r.url }),
 }));
 vi.mock('../utils/apiResponseGating', () => ({ gateApiReport: (_r: any, t: any) => t }));
@@ -204,6 +209,8 @@ beforeEach(() => {
   mockCreateReport.mockResolvedValue({ id: REPORT_ID });
   mockUpdateReport.mockResolvedValue({});
   mockGetUserReports.mockResolvedValue({ reports: [], total: 0 });
+  mockWithFindingState.mockImplementation(async (_user: string, payload: unknown) => payload);
+  mockAwaitReconcile.mockResolvedValue(true);
 });
 
 describe('POST /api/v1/analyze', () => {
@@ -313,6 +320,110 @@ describe('POST /api/v1/analyze', () => {
 
     expect(res.status).toBe(408);
     expect(second).toBeUndefined();
+  });
+
+  describe('waitForCompletion', () => {
+    const send = async (body: object) => {
+      mockGetReport.mockResolvedValue(report('https://other.com/'));
+      return request(await app())
+        .post('/api/v1/analyze')
+        .send({ url: 'https://other.com/', ...body });
+    };
+
+    it.each([
+      ['in options', { options: { waitForCompletion: true } }, 200],
+      // Version 1 of the GitHub Action sends it here.
+      ['at the top level', { waitForCompletion: true }, 200],
+      [
+        'in both places: options wins',
+        { waitForCompletion: true, options: { waitForCompletion: false } },
+        202,
+      ],
+      ['at the top level with a wrong type: ignored, as before', { waitForCompletion: 'yes' }, 202],
+      ['nowhere', {}, 202],
+    ])('%s', async (_name, body, status) => {
+      expect((await send(body)).status).toBe(status);
+    });
+
+    // The report can hold no scope, or that of a cached scan.
+    it('answers with the scope of the request', async () => {
+      const res = await send({ scope: 'content', options: { waitForCompletion: true } });
+      expect(res.body.data.scope).toBe('content');
+    });
+
+    it('rejects a wrong type in options', async () => {
+      expect((await send({ options: { waitForCompletion: 'yes' } })).status).toBe(400);
+    });
+
+    // The state says that a problem was fixed and came back. The CI check
+    // decides with it, and this answer did not have it.
+    it('answers with the finding state, after the scan is folded into it', async () => {
+      const order: string[] = [];
+      mockAwaitReconcile.mockImplementation(async (id: string) => order.push(id) > 0);
+      mockWithFindingState.mockImplementation(async (userId: string, payload: object) => {
+        order.push(userId);
+        return { ...payload, findings: [{ state: { status: 'regressed' } }] };
+      });
+
+      const res = await send({ options: { waitForCompletion: true } });
+
+      expect(res.body.data.findings).toEqual([{ state: { status: 'regressed' } }]);
+      expect(order).toEqual([REPORT_ID, 'user-1']);
+    });
+  });
+
+  // Ten waits at most. A request whose client is gone must not keep its place.
+  it('gives the waiting place back when the request ends before the wait', async () => {
+    const { requestTimeout } = await import('../middleware/requestLimits');
+    const { default: router } = await import('../routes/apiV1');
+    const server = express();
+    server.use(express.json());
+    server.use(requestTimeout(900));
+    server.use('/api/v1', router);
+    mockGetReport.mockResolvedValue(report('https://other.com/'));
+    mockAwaitReconcile.mockReturnValue(new Promise(() => {}));
+    const send = () =>
+      request(server)
+        .post('/api/v1/analyze')
+        .send({ url: 'https://other.com/', options: { waitForCompletion: true } });
+
+    const hanging = await Promise.all(Array.from({ length: 10 }, send));
+    expect(hanging.map((r) => r.status)).toEqual(Array(10).fill(408));
+
+    mockAwaitReconcile.mockResolvedValue(true);
+    expect((await send()).status).toBe(200);
+  });
+
+  // Its place is free at once, so a loop that goes on has no limit in number.
+  it('stops reading the report when the client leaves', async () => {
+    mockGetReport.mockResolvedValue(report('https://other.com/', { status: 'analyzing' }));
+    const server = (await app()).listen(0, '127.0.0.1');
+    try {
+      await once(server, 'listening');
+      const client = new AbortController();
+      const answer = fetch(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/analyze`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: 'https://other.com/',
+            options: { waitForCompletion: true },
+          }),
+          signal: client.signal,
+        },
+      ).catch(() => 'left');
+      await vi.waitFor(() => expect(mockGetReport).toHaveBeenCalled(), 3000);
+      client.abort();
+      expect(await answer).toBe('left');
+
+      const reads = mockGetReport.mock.calls.length;
+      // The next read would come after 1 second.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      expect(mockGetReport).toHaveBeenCalledTimes(reads);
+    } finally {
+      server.close();
+    }
   });
 
   it('writes the final status onto the reserved row, not a second row', async () => {
@@ -447,6 +558,19 @@ describe('GET /api/v1/reports/:id', () => {
   it('leaves an ordinary key unrestricted', async () => {
     mockGetReport.mockResolvedValue(report('https://other.com/'));
     expect((await request(await app()).get(`/api/v1/reports/${REPORT_ID}`)).status).toBe(200);
+  });
+});
+
+describe('the comparison with earlier scans', () => {
+  it('answers without a state when it does not end in 10 seconds', async () => {
+    mockGetReport.mockResolvedValue(report('https://example.com/'));
+    mockAwaitReconcile.mockResolvedValue(false);
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(mockAwaitReconcile).toHaveBeenCalledWith(REPORT_ID, 10_000);
+    expect(mockWithFindingState).not.toHaveBeenCalled();
   });
 });
 

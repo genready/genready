@@ -21,9 +21,19 @@ export function trackReconcile(jobId: string, p: Promise<unknown>): void {
   });
 }
 
-/** Resolves when the job's reconcile settled, at once when there is none. Never rejects. */
-export async function awaitReconcile(jobId: string): Promise<void> {
-  await pending.get(jobId);
+/**
+ * True when the job's reconcile settled, at once when there is none. False when
+ * it did not settle within `limitMs`. Never rejects.
+ */
+export async function awaitReconcile(jobId: string, limitMs?: number): Promise<boolean> {
+  const settled = pending.get(jobId)?.then(() => true);
+  if (!settled || limitMs === undefined) return settled ?? true;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), limitMs);
+  });
+  return Promise.race([settled, limit]).finally(() => clearTimeout(timer));
 }
 
 /** For tests: how many reconciles have not settled. */
