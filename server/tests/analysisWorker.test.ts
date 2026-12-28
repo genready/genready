@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type * as ScanStopModule from '../utils/scanStop';
 
 // ── Mock all external dependencies BEFORE importing the worker ────────────
 // vi.mock factories are hoisted — no external variable references allowed.
@@ -263,6 +264,13 @@ vi.mock('../workers/analysis/config', async (importOriginal) => ({
   AI_STAGE1_CHAR_LIMIT: 50000,
 }));
 
+// The real function keeps the fact that the server stops, for all tests after it.
+// geminiRetry.test.ts tests it.
+vi.mock('../utils/scanStop', async (importOriginal) => ({
+  ...(await importOriginal<typeof ScanStopModule>()),
+  stopAllScanWaits: vi.fn(),
+}));
+
 vi.mock('../services/webhookService', () => ({
   notifyReportCompleted: vi.fn().mockResolvedValue(undefined),
   notifyReportFailed: vi.fn().mockResolvedValue(undefined),
@@ -288,7 +296,7 @@ import {
 } from '../workers/analysisWorker';
 import { storage } from '../storage';
 import { aiService } from '../services/ai';
-import { scanStopSignal } from '../utils/scanStop';
+import { scanStopSignal, stopAllScanWaits, stopScanWaits } from '../utils/scanStop';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { db } from '../db';
 import { detectPageErrors } from '../workers/analysis/errorDetection';
@@ -1802,8 +1810,8 @@ describe('analysisWorker', () => {
       expect(hasActiveJobs()).toBe(false);
     });
 
-    // Before the next test: after the first call, the module knows that the server stops.
     it('waitForJobCompletion stops the waits of a running scan', async () => {
+      vi.mocked(stopAllScanWaits).mockImplementationOnce(() => stopScanWaits('test-job-123'));
       mStorage.getAIPrompts.mockResolvedValue([
         { id: 'p1', name: 'page_description', isActive: true },
       ]);

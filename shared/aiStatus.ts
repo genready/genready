@@ -13,8 +13,9 @@ export const AI_UNAVAILABLE_TEXT: Record<AiUnavailable, string> = {
   no_key: 'No AI text: this server has no AI key. The owner of the server can add one.',
   key_refused:
     'No AI text: the AI provider refused the key of this server. The owner of the server must check the key.',
+  // An hour: until then, a scan of an unchanged page copies this report (contentHashService.ts).
   limit_reached:
-    'No AI text: the AI key of this server reached its limit. Scan this page again later.',
+    'No AI text: the AI key of this server reached its limit. Scan this page again after an hour.',
   // No advice: some of these errors do not go away, for example a retired model.
   error: 'No AI text: the request to the AI provider failed.',
 };

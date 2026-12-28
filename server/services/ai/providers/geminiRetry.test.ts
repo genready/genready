@@ -2,7 +2,7 @@ import http from 'http';
 import type { AddressInfo } from 'net';
 import { ApiError } from '@google/genai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { stopAllScanWaits, stopScanWaits, withScanStop } from '../../../utils/scanStop';
+import { stopScanWaits, withScanStop } from '../../../utils/scanStop';
 import { GeminiProvider } from './gemini';
 
 const KEY = 'placeholder-key';
@@ -30,10 +30,10 @@ const provider = new GeminiProvider(KEY);
 (provider as unknown as { client: unknown }).client = { models: { generateContent } };
 
 /** Starts a request and notes when it ends, in seconds of the fake clock. */
-function ask() {
+function ask(from = provider) {
   const start = Date.now();
   const end = { text: '', reason: '', message: '', seconds: -1 };
-  const done = provider.generateCustomAnalysis('text', '{{content}}').then(
+  const done = from.generateCustomAnalysis('text', '{{content}}').then(
     (text) => Object.assign(end, { text }),
     (error) => Object.assign(end, { reason: error.reason, message: error.message }),
   );
@@ -164,6 +164,20 @@ describe('a scan that ends early', () => {
     expect(generateContent).toHaveBeenCalledTimes(1);
   });
 
+  it('promises no next try in the log when it was stopped during the first one', async () => {
+    generateContent.mockImplementationOnce(async () => {
+      stopScanWaits('job');
+      throw limit([PER_MINUTE], '30s');
+    });
+    let end!: ReturnType<typeof ask>;
+    await withScanStop('job', async () => {
+      end = ask();
+      await pass(0);
+    });
+    expect(end).toMatchObject({ reason: 'limit_reached', seconds: 0 });
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
   it('ends a second try that is running, but not a first one', async () => {
     generateContent.mockRejectedValueOnce(googleError(503)).mockImplementationOnce(
       ({ config }) =>
@@ -221,15 +235,30 @@ it('reads the error that the SDK makes from a real HTTP answer', async () => {
   }
 });
 
-// Last in this file: after this, the module knows that the server stops.
-it('waits for nothing in a scan that starts while the server stops', async () => {
-  generateContent.mockRejectedValue(limit([PER_MINUTE], '30s'));
-  stopAllScanWaits();
-  let end!: ReturnType<typeof ask>;
-  await withScanStop('late job', async () => {
-    end = ask();
-    await pass(0);
+describe('a server that stops', () => {
+  it('ends the waits of all scans, and a scan that starts later does not wait', async () => {
+    generateContent.mockRejectedValue(limit([PER_MINUTE], '30s'));
+    // New modules: they keep the fact that the server stops, and other tests must not see it.
+    vi.resetModules();
+    const scans = await import('../../../utils/scanStop');
+    const { GeminiProvider: Provider } = await import('./gemini');
+    const own = new Provider(KEY);
+    (own as unknown as { client: unknown }).client = { models: { generateContent } };
+
+    let running!: ReturnType<typeof ask>;
+    let late!: ReturnType<typeof ask>;
+    await scans.withScanStop('running', async () => {
+      running = ask(own);
+      await pass(5);
+      scans.stopAllScanWaits();
+      await pass(0);
+    });
+    await scans.withScanStop('late', async () => {
+      late = ask(own);
+      await pass(0);
+    });
+    expect(running).toMatchObject({ reason: 'limit_reached', seconds: 5 });
+    expect(late).toMatchObject({ reason: 'limit_reached', seconds: 0 });
+    expect(generateContent).toHaveBeenCalledTimes(2);
   });
-  expect(end).toMatchObject({ reason: 'limit_reached', seconds: 0 });
-  expect(generateContent).toHaveBeenCalledTimes(1);
 });

@@ -96,6 +96,7 @@ export async function withRetries<T>(send: (limits: TryLimits) => Promise<T>): P
       if (tryLimits.abortSignal?.aborted) throw failure;
       failure = error;
     }
+    if (stop?.aborted) throw failure;
     const base = nextWaitMs(failure);
     if (base === null) throw failure;
     const waitMs = base + Math.random() * RANDOM_MS;
