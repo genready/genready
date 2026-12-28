@@ -1,10 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import * as cheerio from 'cheerio';
 import type { AnyNode } from 'domhandler';
+import { Tokenizer } from 'parse5';
 import { expectLinearGrowth, many } from '../tests/helpers/growth';
 import { loadHtml, MAX_HTML_DEPTH, parseBounded } from './htmlDepth';
 
@@ -158,6 +159,35 @@ describe('wide pages stay fast', () => {
   it.each(wide)('%s: the same tree as cheerio.load', (_name, page) => {
     const html = page(300);
     expect(loadHtml(html).html()).toBe(cheerio.load(html).html());
+  });
+
+  const realWrite = Tokenizer.prototype.write;
+  // For dropReadText.
+  const long: [string, (n: number) => string][] = [
+    ['a long text', (n) => `<p>${deep(n, '&amp;')}</p>`],
+    ['a long text with signs', (n) => `<p>${deep(n, '&&x;&#')}</p>`],
+    ['a long attribute', (n) => `<p title="${deep(n, '&quot;a')}">x</p>`],
+    ['a long comment', (n) => `<!--${deep(n, 'a-&amp;')}--><p>x</p>`],
+    ['a long script', (n) => `<script>${deep(n, 'a&amp;<b')}</script><p>x</p>`],
+  ];
+  it.each(long)('%s: the parser drops what it has read', (_name, page) => {
+    const held: number[] = [];
+    const write = vi.spyOn(Tokenizer.prototype, 'write').mockImplementation(function (
+      this: Tokenizer,
+      ...args
+    ) {
+      held.push(this.preprocessor.html.length);
+      return realWrite.apply(this, args);
+    });
+    expect(parseBounded(page(200_000)).cut).toBeNull();
+    write.mockRestore();
+    expect(Math.max(...held)).toBeLessThan(100_000);
+  });
+  it.each(long)('%s: the same tree as cheerio.load', (_name, page) => {
+    for (const shift of ['', 'a', 'ab', 'abc', 'abcd', '\u{1F600}']) {
+      const html = shift + page(60_000);
+      expect(loadHtml(html).html() === cheerio.load(html).html()).toBe(true);
+    }
   });
 
   it('a wide fragment', () =>
