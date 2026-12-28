@@ -16,7 +16,8 @@ import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 import { trackEvent } from '@/lib/analytics';
 import { authQueryMessage } from '@/lib/auth-query-message';
 import { MarketingConsentCheckbox } from '@/components/marketing-consent-checkbox';
-import { googleAuthPath, needsFullPageLoad, postLoginPath } from '@shared/post-login';
+import { needsFullPageLoad, postLoginPath } from '@shared/post-login';
+import { startGoogleSignIn } from '@/lib/google-sign-in';
 import { CloudOnly } from '@/components/cloud-only';
 import { selfHost } from '@/lib/self-host';
 import { useSignUp, type SignUp } from '@/hooks/use-sign-up';
@@ -341,7 +342,7 @@ export default function AuthPage() {
                       className="w-full h-12 text-base"
                       onClick={() => {
                         const params = new URLSearchParams(window.location.search);
-                        window.location.href = googleAuthPath({
+                        startGoogleSignIn({
                           returnTo: params.get('returnTo'),
                           plan: params.get('plan'),
                         });
@@ -521,7 +522,7 @@ export default function AuthPage() {
                       className="w-full h-12 text-base"
                       onClick={() => {
                         const params = new URLSearchParams(window.location.search);
-                        window.location.href = googleAuthPath({
+                        startGoogleSignIn({
                           returnTo: params.get('returnTo'),
                           plan: params.get('plan'),
                           marketing: marketingConsent,
