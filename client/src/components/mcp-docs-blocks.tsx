@@ -28,7 +28,7 @@ export function CodeBlock({ code, language = '' }: { code: string; language?: st
       </pre>
       <button
         onClick={handleCopy}
-        className="absolute top-2 right-2 p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity"
+        className="absolute top-2 right-2 p-1.5 max-md:before:absolute max-md:before:-inset-[9px] max-md:before:content-[''] rounded-md bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity"
         title="Copy to clipboard"
         aria-label={copied ? 'Copied' : 'Copy code'}
       >

@@ -31,7 +31,7 @@ export function aiUsageRow(result: DetectorResult | undefined): AiUsageRow {
     return {
       checked: false,
       rawValue: 'Not checked',
-      message: 'Run a new analysis to get this check.',
+      message: 'Scan the page again to get this check.',
       problems: [],
       hasErrors: false,
     };

@@ -234,7 +234,7 @@ export function describeFitDrops(
   if (dropped.length === 0) return null;
   const labels = dropped.map((sig) => sections.find((s) => s.signature === sig)?.label ?? sig);
   const verb = labels.length === 1 ? 'was' : 'were';
-  const owner = selfHost() ? 'one analysis' : 'your plan';
+  const owner = selfHost() ? 'one site scan' : 'your plan';
   return `${labels.length} section${
     labels.length === 1 ? '' : 's'
   } ${verb} dropped because ${owner} doesn't have room for all of them: ${labels.join(', ')}.`;
@@ -244,7 +244,7 @@ export function describeFitDrops(
 export function describeOverCap(total: number, cap: number, canFit: boolean): string {
   const count = `${total.toLocaleString()} pages`;
   if (selfHost()) {
-    const text = `${count} are more than the ${cap.toLocaleString()} that one analysis can read.`;
+    const text = `${count} are more than the ${cap.toLocaleString()} that one site scan can read.`;
     return canFit ? `${text} Reduce a sample size, deselect a section, or fit them.` : text;
   }
   const text = `${count} exceeds your plan limit of ${cap.toLocaleString()}.`;
@@ -271,7 +271,7 @@ export function describeZeroSectionBudget(extraUrlCount: number, planCap: number
   const useUpVerb = isPlural ? 'use up' : 'uses up';
   const verb = extraUrlCount > planCap ? `already ${exceedVerb}` : `already ${useUpVerb} all of`;
   if (selfHost()) {
-    return `Your ${extraUrlCount} manually-added ${urlWord} ${verb} the ${planCap.toLocaleString()} pages of one analysis, leaving no room for sections. Remove some manually-added URLs.`;
+    return `Your ${extraUrlCount} manually-added ${urlWord} ${verb} the ${planCap.toLocaleString()} pages of one site scan, leaving no room for sections. Remove some manually-added URLs.`;
   }
   return `Your ${extraUrlCount} manually-added ${urlWord} ${verb} your plan's ${planCap.toLocaleString()}-page limit, leaving no room for sections. Remove some manually-added URLs, or upgrade your plan for a larger page limit.`;
 }

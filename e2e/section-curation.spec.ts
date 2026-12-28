@@ -116,11 +116,11 @@ test.describe('Section curation', () => {
     await sizeInputs.first().blur();
     await expect(sizeInputs.first()).not.toHaveValue('99999');
 
-    await page.getByRole('button', { name: 'Start analysis' }).click();
+    await page.getByRole('button', { name: 'Scan the site' }).click();
 
     // Submitting moves the run to queued, then analyzing. Both render the
-    // "Analyzing…" heading in site-analysis-runner-panel.tsx.
-    await expect(page.getByRole('heading', { name: 'Analyzing…' })).toBeVisible({
+    // "Scanning…" heading in site-analysis-runner-panel.tsx.
+    await expect(page.getByRole('heading', { name: 'Scanning…' })).toBeVisible({
       timeout: 30_000,
     });
   });

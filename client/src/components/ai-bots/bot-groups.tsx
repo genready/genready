@@ -61,7 +61,7 @@ function GroupLines({
                 onClick={() => !busy && onUndo(line.bot)}
                 aria-disabled={busy}
                 aria-label={`${COPY.undo}: ${line.bot} blocked on purpose`}
-                className={`${linkClass} font-medium aria-disabled:opacity-60`}
+                className={`${linkClass} max-md:min-h-11 max-md:min-w-11 font-medium aria-disabled:opacity-60`}
               >
                 {COPY.undo}
               </button>

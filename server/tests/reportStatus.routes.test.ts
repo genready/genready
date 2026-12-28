@@ -122,6 +122,34 @@ describe('GET /api/report/:jobId/status', () => {
     });
   });
 
+  // After a Google sign-in the scans of the browser session have no owner yet.
+  describe('isOwner of a scan from before the sign-in', () => {
+    const account = {
+      user: { id: 'u-1', role: 'user' },
+      account: { actorId: 'u-1', ownerId: 'u-1' },
+    };
+    it.each([
+      ['the same browser, signed in', account, null, 's-1', 's-1', true],
+      ['the same browser without an account', {}, null, 's-1', 's-1', false],
+      ['another browser', account, null, 's-1', 's-2', false],
+      ['no session id in the request', account, null, 's-1', undefined, false],
+      ['no session id in the report', account, null, null, 's-1', false],
+      ['an empty session id on both sides', account, null, '', '', false],
+      ['no session id on both sides', account, null, null, undefined, false],
+      ['a report of another account', account, 'owner-1', 's-1', 's-1', false],
+    ])('%s', async (_name, who, userId, sessionId, sent, isOwner) => {
+      viewer.current = who;
+      const report = { id: REPORT_ID, status: 'complete', url: 'https://example.com/' };
+      mockGetReportStatus.mockResolvedValue({ ...report, userId, sessionId });
+
+      const get = request(await app()).get(`/api/report/${REPORT_ID}/status`);
+      const res = await (sent === undefined ? get : get.set('x-session-id', sent));
+
+      // The whole answer: neither the owner nor the session id is in it.
+      expect(res.body).toEqual({ ...report, isOwner });
+    });
+  });
+
   it('tells a queued scan its place in line and when it should start', async () => {
     const createdAt = new Date('2026-11-18T12:00:00Z');
     mockGetReportStatus.mockResolvedValue({ id: REPORT_ID, status: 'queued', createdAt });

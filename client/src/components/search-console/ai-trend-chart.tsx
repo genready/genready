@@ -130,7 +130,7 @@ function RangeButtons({
           type="button"
           aria-pressed={range === r.value}
           onClick={() => onChange(r.value)}
-          className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm"
+          className="rounded-md px-2.5 py-1 text-xs max-md:min-h-11 font-medium text-slate-600 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm"
         >
           {r.label}
         </button>
@@ -331,7 +331,7 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
                   type="button"
                   data-testid="gsc-marker"
                   onClick={() => setOpenMarker(m)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-medium text-orange-900 transition-colors hover:border-orange-300 hover:bg-orange-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 max-md:min-h-11 text-xs font-medium text-orange-900 transition-colors hover:border-orange-300 hover:bg-orange-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   {formatDay(m.date)}: {plural(m.fixes.length, 'fix', 'fixes')}
                 </button>

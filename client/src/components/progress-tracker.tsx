@@ -120,7 +120,7 @@ export function ProgressTracker({ report, signedIn = false }: ProgressTrackerPro
               >
                 <Loader2 className="w-8 h-8 text-white animate-spin" />
               </m.div>
-              <h1 className="text-xl font-semibold text-slate-900 mb-1">Analyzing Your Website</h1>
+              <h1 className="text-xl font-semibold text-slate-900 mb-1">Scanning your page</h1>
               <p className="text-slate-500 text-sm">{percentage}% complete</p>
             </div>
           )}

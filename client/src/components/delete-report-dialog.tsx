@@ -15,6 +15,7 @@ import { useToast } from '@/hooks/use-toast';
 import { forgetReport } from '@/lib/my-reports';
 import { apiRequest } from '@/lib/queryClient';
 import type { AnalysisReport } from '@shared/schemas/reports';
+import { buttonVariants } from '@/components/ui/button';
 
 interface DeleteReportDialogProps {
   /** The report to delete. Null: the dialog is closed. */
@@ -56,7 +57,7 @@ export function DeleteReportDialog({ report, onClose, onDeleted }: DeleteReportD
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            className="bg-red-600 hover:bg-red-700"
+            className={buttonVariants({ variant: 'destructive' })}
             onClick={() => report && remove.mutate(report.id)}
           >
             Delete scan

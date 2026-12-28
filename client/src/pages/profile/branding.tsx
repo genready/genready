@@ -124,7 +124,7 @@ export default function ProfileBranding() {
               type="color"
               value={pickerColor}
               onChange={(e) => setBrandColor(e.target.value)}
-              className="h-9 w-9 cursor-pointer rounded border border-slate-200 p-0"
+              className="h-9 w-9 max-md:h-11 max-md:w-11 cursor-pointer rounded border border-slate-200 p-0"
               data-testid="input-brand-color"
             />
             <Input

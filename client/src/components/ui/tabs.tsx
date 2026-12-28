@@ -67,7 +67,7 @@ const TabsList = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivEl
     <div
       ref={ref}
       className={cn(
-        'tabs-list inline-flex h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground',
+        'tabs-list inline-flex h-10 max-md:h-auto items-center justify-center rounded-md bg-muted p-1 text-muted-foreground',
         className,
       )}
       {...props}
@@ -91,7 +91,7 @@ const TabsTrigger = React.forwardRef<HTMLLabelElement, TabsTriggerProps>(
       <label
         ref={ref}
         className={cn(
-          'tabs-trigger inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium text-slate-600 cursor-pointer transition-all has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow-sm',
+          'tabs-trigger inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 max-md:min-h-11 text-sm font-medium text-slate-600 cursor-pointer transition-all has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow-sm',
           className,
         )}
         {...props}

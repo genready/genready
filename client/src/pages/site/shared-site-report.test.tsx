@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
 import { Route, Switch } from 'wouter';
+import { navigate } from 'wouter/use-browser-location';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buttonByName,
@@ -148,7 +150,7 @@ const REPORT = [
 ];
 /** A request to scan, and words about the sites of the reader. */
 const NOT_FOR_A_READER =
-  /Scan the site|Scan again|Run a new analysis|Run the same kind|your sites|start a new analysis|try again/i;
+  /Scan the site|Scan again|Run a new analysis|Scan the page again|Run the same kind|your sites|start a new analysis|try again/i;
 
 const blocked = { bot: 'GPTBot', purpose: 'training', fullyBlocked: true, blockedSections: [] };
 const CHECKS = {
@@ -269,6 +271,18 @@ describe('a request of the public report that fails', () => {
     release();
     await settle();
     expect(parts()).toContain('issues');
+  });
+
+  it('another site opens without the frame, also after "Try again" on the first one', async () => {
+    const down = { status: 500, body: { message: 'Down' } };
+    await open('complete', { routes: { [`/api/domains/${DOMAIN}`]: down } });
+    await click(buttonByName('Try again'));
+    expect(publicFrame()).toBe(true);
+    stubFetch({}).mockImplementation(() => new Promise<Response>(() => {}));
+    act(() => navigate('/domains/99999999-9999-4999-8999-999999999999'));
+    await settle();
+    expect(pageText()).toBe('Loading...');
+    expect(publicFrame()).toBe(false);
   });
 
   it('the pages: says so in their place', async () => {
@@ -458,7 +472,7 @@ describe('a check that the report does not have', () => {
   it('asks the owner for a new scan', () => {
     view.real = true;
     expect(renderToString(<AiAccessMap check={undefined} />)).toContain(
-      'Run a new analysis to get this check.',
+      'Scan the site again to get this check.',
     );
   });
 });

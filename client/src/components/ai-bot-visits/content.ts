@@ -72,7 +72,7 @@ export const FAQS = [
   },
   {
     q: 'My site does not use Cloudflare. Can I see bot visits?',
-    a: 'Not yet. GenReady reads the visits from Cloudflare, so a site without it has no numbers here. Page scans and site checks work on any public site.',
+    a: 'Not yet. GenReady reads the visits from Cloudflare, so a site without it has no numbers here. Page scans and site scans work on any public site.',
   },
   {
     q: 'A page scan already has a firewall check. What is different?',

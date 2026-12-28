@@ -57,24 +57,24 @@ export function formatArchiveConfirmationCopy(domain: AdminDomainSummary): strin
  */
 export function formatResetConfirmationCopy(domain: AdminDomainSummary): string {
   const analysesPhrase =
-    domain.analysisCount === 1 ? '1 analysis run' : `${domain.analysisCount} analysis runs`;
+    domain.analysisCount === 1 ? '1 site scan' : `${domain.analysisCount} site scans`;
   return (
     `This permanently deletes ${analysesPhrase} for ${domain.hostname}, along with every page row ` +
     'those runs produced. Single-page reports generated from those pages are not deleted. ' +
-    'This also clears the weekly/monthly site-analysis frequency limit for this domain, so a fresh ' +
-    'run can start immediately after the reset.'
+    'This also clears the weekly/monthly site scan limit for this site, so a new ' +
+    'scan can start immediately after the reset.'
   );
 }
 
 /** Human-readable summary of a completed reset, built from the server's real counts. */
 export function formatResetResultCopy(result: ResetAnalysesResult): string {
   if (result.analysesDeleted === 0) {
-    return 'No analyses existed for this domain - nothing to reset.';
+    return 'No site scans existed for this site - nothing to reset.';
   }
   const analysesPhrase =
-    result.analysesDeleted === 1 ? '1 analysis run' : `${result.analysesDeleted} analysis runs`;
+    result.analysesDeleted === 1 ? '1 site scan' : `${result.analysesDeleted} site scans`;
   const pagesPhrase = result.pagesDeleted === 1 ? '1 page row' : `${result.pagesDeleted} page rows`;
-  return `Removed ${analysesPhrase} and ${pagesPhrase}. The domain is ready for a fresh analysis.`;
+  return `Removed ${analysesPhrase} and ${pagesPhrase}. The site is ready for a new site scan.`;
 }
 
 export type ResetRefusalReason = 'analysis_in_progress' | 'unknown';
@@ -94,7 +94,8 @@ export interface ResetFailure {
  */
 export function classifyResetFailure(error: unknown): ResetFailure {
   const body = error instanceof ApiError ? error.body : undefined;
-  const message = (error as Error | null)?.message ?? 'Failed to reset analyses. Please try again.';
+  const message =
+    (error as Error | null)?.message ?? 'Failed to reset the site scans. Please try again.';
 
   if (body?.reason === 'analysis_in_progress') {
     return {

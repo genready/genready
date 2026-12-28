@@ -52,7 +52,7 @@ export function SignupPromptDialog({
               <span className="font-semibold text-slate-900">{moreScans}</span> scans a day. Without
               an account, you get scores only and{' '}
               <span className="font-semibold text-slate-900">{ANON_SCANS_PER_DAY_PER_IP}</span>{' '}
-              scans a day. Looking for weekly site checks?{' '}
+              scans a day. Looking for weekly site scans?{' '}
               <Link href="/pricing" className="text-blue-600 hover:underline">
                 See plans
               </Link>

@@ -132,7 +132,7 @@ describe('GoogleSearchSection states', () => {
 
   it('says when no property matches the domain', async () => {
     await show(routes({ status: 'no_property', range }));
-    expect(pageText()).toContain('No Search Console property matches this domain.');
+    expect(pageText()).toContain('No Search Console property matches this site.');
   });
 
   it('offers Reconnect when Google access ended', async () => {
@@ -156,7 +156,7 @@ describe('GoogleSearchSection states', () => {
     });
     expect(buttonByName('Reconnect Google Search Console')).toBeDefined();
     expect(pageText()).toContain('Google access for sc-domain:example.com ended.');
-    expect(pageText()).not.toContain('No Search Console property matches this domain.');
+    expect(pageText()).not.toContain('No Search Console property matches this site.');
   });
 
   it('says when Google data could not be loaded', async () => {

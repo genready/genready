@@ -177,7 +177,7 @@ function HelpPanel({
               </span>
             </div>
             <DialogPrimitive.Close
-              className="p-1.5 rounded-md hover:bg-slate-200 transition-colors text-slate-500"
+              className="inline-flex items-center justify-center p-1.5 max-md:h-11 max-md:w-11 rounded-md hover:bg-slate-200 transition-colors text-slate-500"
               aria-label="Close help panel"
             >
               <X className="w-4 h-4" />

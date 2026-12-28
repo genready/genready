@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { API_SCOPES, API_SCOPE_IDS, DEFAULT_SCOPE_IDS, isApiScope } from '@shared/apiScopes';
 import { createApiKeyRequestSchema } from '@shared/schemas/api';
@@ -87,5 +89,25 @@ describe('createApiKeyRequestSchema', () => {
   it('still accepts a request that names no scopes', () => {
     const parsed = createApiKeyRequestSchema.parse({ name: 'agent' });
     expect(parsed.scopes).toBeUndefined();
+  });
+});
+
+describe('the MCP texts that quote a scope label', () => {
+  const files = [
+    'client/src/components/mcp-tool-reference.tsx',
+    'server/mcp/tools.ts',
+    'server/mcp/selfHostTools.ts',
+    'mcp-server/src/toolList.ts',
+  ];
+
+  // "the Start site scans (site:analyze) scope": the words before the id are the label.
+  it.each(files)('%s names each scope as the key page does', (file) => {
+    const text = readFileSync(join(__dirname, '../..', file), 'utf8');
+    const quoted = [...text.matchAll(/([^.;'"`]+) \((\w+:\w+)\)/g)];
+    expect(quoted.length).toBeGreaterThan(0);
+    for (const [, before, id] of quoted) {
+      const label = API_SCOPES.find((scope) => scope.id === id)?.label;
+      expect(before.endsWith(` ${label}`), `${before} (${id})`).toBe(true);
+    }
   });
 });

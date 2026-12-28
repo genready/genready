@@ -53,8 +53,11 @@ interface PostLoginInput {
 export function postLoginPath({ returnTo, plan, role }: PostLoginInput): string {
   if (isSafeReturnPath(returnTo)) {
     if (!plan) return returnTo;
-    const separator = returnTo.includes('?') ? '&' : '?';
-    return `${returnTo}${separator}plan=${encodeURIComponent(plan)}`;
+    // The hash is the end of an address, so the plan goes before it.
+    const hashAt = returnTo.indexOf('#');
+    const page = hashAt < 0 ? returnTo : returnTo.slice(0, hashAt);
+    const separator = page.includes('?') ? '&' : '?';
+    return `${page}${separator}plan=${encodeURIComponent(plan)}${returnTo.slice(page.length)}`;
   }
   return role === 'admin' && !selfHost() ? '/admin' : DEFAULT_POST_LOGIN_PATH;
 }

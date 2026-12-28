@@ -36,22 +36,30 @@ import type { SeedArticle } from './help-articles';
 
 export const usingGenreadyArticles: SeedArticle[] = [
   {
-    title: 'Adding and Verifying Your Domain',
+    title: 'Add and verify your site',
     slug: 'adding-and-verifying-your-domain',
     helpCategory: 'using-genready',
     helpOrder: 10,
     metricKey: 'adding-and-verifying-your-domain',
     excerpt:
-      'Prove you own a site with a DNS record, a meta tag or a file, then run site-wide analyses and track its score over time.',
+      'Add your site, prove that you own it with a DNS record, a meta tag or a file, and follow its score over time.',
     content: `
-<h2>Why verify a domain</h2>
-<p>Anyone can scan a single page. Adding and verifying a domain unlocks the features that work across a whole site: site-wide analyses that crawl many pages at once, a score history for the domain, and grouped issues that show which problems repeat across pages. Verification proves the site is yours before we crawl it on your behalf.</p>
-<p>Monitored domains are part of the paid plans. The number you can add depends on your plan; see the <a href="/pricing">pricing page</a> for current limits.</p>
+<h2>Why verify a site</h2>
+<p>Anyone can scan a single page. When you add a site, you also get what works across many pages: a site scan, a score history, and a list of the problems that repeat. Verification proves that the site is yours. After it, page scans of the site join its history and no other account can claim it. AI visibility tracking and AI bot visits also need a verified site.</p>
+<p>The number of sites that you can add depends on your plan, and site scans, AI visibility tracking and AI bot visits are part of the paid plans. See the <a href="/pricing">pricing page</a> for current limits.</p>
 
-<h2>Add the domain</h2>
+<h2>Add the site</h2>
 <ol>
-<li>Open <a href="/domains">Your sites</a> and add the domain, for example <code>example.com</code>.</li>
-<li>Pick a verification method. Each gives you a token that is unique to your account.</li>
+<li>Click <a href="/dashboard/domains">Sites</a> in the sidebar, then click <strong>Add a site</strong>.</li>
+<li>Enter the address of your site, for example <code>example.com</code>, and click <strong>Scan the site</strong>. On a Free account, GenReady adds the site and does not scan it.</li>
+<li>On a paid plan, the scan starts and GenReady finds the pages of the site. Choose which sections to scan, then click <strong>Scan the site</strong>. GenReady scans the pages only after this click.</li>
+</ol>
+
+<h2>Verify the site</h2>
+<ol>
+<li>Open the site from the <a href="/dashboard/domains">Sites</a> page.</li>
+<li>Click <strong>Verify this site</strong>.</li>
+<li>Pick a verification method: <strong>META</strong>, <strong>DNS</strong> or <strong>FILE</strong>. Each gives you a token that is unique to your account.</li>
 <li>Put the token in place, then click <strong>Verify now</strong>.</li>
 </ol>
 
@@ -66,7 +74,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 </table>
 
 <h2>If verification fails</h2>
-<p>The message "Could not verify. Double-check placement and try again." means we looked and did not find the exact token. The usual causes:</p>
+<p>When the check fails, the window says what GenReady found, for example that your homepage has no meta tag. The usual causes:</p>
 <ul>
 <li>DNS has not propagated yet. New TXT records can take from a few minutes to a few hours to become visible. Wait, then try again.</li>
 <li>The meta tag was added to a page other than the homepage, or it is injected by JavaScript after the page loads. We read the HTML your server sends, so the tag has to be in it.</li>
@@ -75,8 +83,9 @@ export const usingGenreadyArticles: SeedArticle[] = [
 </ul>
 <p>Leave the record, tag or file in place after verifying. We recheck ownership from time to time.</p>
 
-<h2>After verification</h2>
-<p>Click <strong>Analyze a full site</strong> on the domain's dashboard to crawl it. Your plan sets how many pages one analysis can cover. The dashboard then shows the site's score, which issues affect the most pages, and how the score moves between analyses.</p>
+<h2>Read the results</h2>
+<p>Your plan sets how many pages one site scan can cover. When the scan is complete, <strong>Overview</strong> shows the score of the site and how it moves between scans. <strong>Issues and fixes</strong> in the sidebar lists the problems that affect the most pages. To repeat the scan later, click <strong>Scan again</strong>.</p>
+<p>A site without a scan, for example one that you added on a Free account before you changed to a paid plan, has the button <strong>Scan the site</strong> on <strong>Overview</strong>.</p>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
@@ -98,9 +107,11 @@ export const usingGenreadyArticles: SeedArticle[] = [
 
 <h2>Set one up</h2>
 <ol>
-<li>Open <a href="/scheduled-scans">Scheduled scans</a> and click <strong>Add scheduled scan</strong>.</li>
+<li>Click <strong>Sites</strong> or <strong>Page scans</strong> in the sidebar, then click <a href="/scheduled-scans">Schedules</a>.</li>
+<li>Click <strong>Add scan</strong>.</li>
 <li>Enter the page URL.</li>
 <li>Choose a cadence: daily, weekly or monthly.</li>
+<li>Click <strong>Create</strong>.</li>
 </ol>
 <p>Scheduled scans are part of the paid plans, and each plan includes a set number of scan slots. See the <a href="/pricing">pricing page</a> for current limits.</p>
 
@@ -179,25 +190,25 @@ export const usingGenreadyArticles: SeedArticle[] = [
     helpOrder: 40,
     metricKey: 'connect-google-search-console',
     excerpt:
-      'Connect Google Search Console to see how often Google shows your site in AI answers, and to verify a domain you own.',
+      'Connect Google Search Console to see how often Google shows your site in AI answers, and to verify a site you own.',
     content: `
 <h2>What the connection does</h2>
-<p>GenReady reads clicks and impressions from your Search Console account. You see how often Google shows your site in AI answers and in web search. GenReady can also use the connection to verify a domain.</p>
+<p>GenReady reads clicks and impressions from your Search Console account. You see how often Google shows your site in AI answers and in web search. GenReady can also use the connection to verify a site.</p>
 <p>The access is read-only. GenReady cannot change anything in Search Console.</p>
 
 <h2>Connect your Google account</h2>
 <ol>
-<li>Open the <a href="/domains">Domains</a> page.</li>
-<li>Click <strong>Connect Google Search Console</strong>.</li>
+<li>Click <a href="/dashboard/domains">Sites</a> in the sidebar.</li>
+<li>In the section <strong>Google Search Console</strong>, below your sites, click <strong>Connect Google Search Console</strong>.</li>
 <li>Pick the Google account that owns your Search Console properties.</li>
 <li>On the Google screen, tick the box for Search Console data, then click <strong>Continue</strong>.</li>
 <li>Wait until Google sends you back to GenReady.</li>
 </ol>
-<p>The Domains page now lists the Search Console properties of that account. A property that matches one of your domains links to that domain automatically. A property that matches no domain stays in a separate list.</p>
+<p>The section now shows the account. A property that matches one of your sites links to that site automatically. A property that matches none of your sites is in the list <strong>Not monitored yet</strong>.</p>
 <p>If you do not tick the box, GenReady shows the error "Google did not give access to Search Console data". Click <strong>Try again</strong> in the message and tick the box on the Google screen.</p>
 
-<h2>What you see on the domain dashboard</h2>
-<p>Open a domain. The <strong>Google Search</strong> section is above the issues.</p>
+<h2>What you see on a site</h2>
+<p>Open a site and click <strong>Google Search</strong> in the sidebar.</p>
 <table>
 <thead><tr><th>Plan</th><th>What you see</th></tr></thead>
 <tbody>
@@ -205,29 +216,29 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <tr><td>Paid</td><td>The same totals, a daily chart of AI clicks, AI impressions and web clicks, and a before and after view for each fix. The view compares the 28 days before the fix with the days after it.</td></tr>
 </tbody>
 </table>
-<p>On a paid plan, GenReady stores the daily totals of each domain. After you connect Google or add a domain, GenReady loads up to 16 months of daily totals in the background. For 1 site, this takes less than 1 minute. For 50 sites, it can take up to 5 minutes. Then reload the domain dashboard to see the chart. A daily job reads the last 7 days again. See the <a href="/pricing">pricing page</a> for the plans that include this.</p>
+<p>On a paid plan, GenReady stores the daily totals of each site. After you connect Google or add a site, GenReady loads up to 16 months of daily totals in the background. For 1 site, this takes less than 1 minute. For 50 sites, it can take up to 5 minutes. Then reload the <strong>Google Search</strong> page to see the chart. A daily job reads the last 7 days again. See the <a href="/pricing">pricing page</a> for the plans that include this.</p>
 <p>The 28-day totals can be up to 12 hours old. Google reports AI data from 18 May 2026. Earlier days show no AI numbers.</p>
 
-<h2>Verify a domain through Search Console</h2>
-<p>You do not need a DNS record, a meta tag or a file. GenReady verifies a domain for you when your Google account is the Owner of a matching property.</p>
+<h2>Verify a site through Search Console</h2>
+<p>You do not need a DNS record, a meta tag or a file. GenReady verifies a site for you when your Google account is the Owner of a matching property.</p>
 <ol>
-<li>Add the domain on the <a href="/domains">Domains</a> page.</li>
+<li>Add the site: click <a href="/dashboard/domains">Sites</a> in the sidebar, then <strong>Add a site</strong>.</li>
 <li>Connect the Google account that owns the matching property.</li>
-<li>Look at the domain on the Domains page. Its status is verified.</li>
+<li>Look at the site on the <strong>Sites</strong> page. It shows <strong>Verified</strong>.</li>
 </ol>
-<p>Only the Owner permission level counts. A user with a lower level, for example Full user, cannot verify the domain. Ask the Owner of the property to connect, or use a different method. See <a href="/help/adding-and-verifying-your-domain">Adding and Verifying Your Domain</a>.</p>
+<p>Only the Owner permission level counts. A user with a lower level, for example Full user, cannot verify the site. Ask the Owner of the property to connect, or use a different method. See <a href="/help/adding-and-verifying-your-domain">Add and verify your site</a>.</p>
 <p>Keep the Google account connected and keep Owner access. GenReady checks the access again from time to time.</p>
-<p>A property that matches none of your domains appears in the list <strong>Not monitored yet</strong>. Click <strong>Add as domain</strong> to add it.</p>
+<p>A property that matches none of your sites appears in the list <strong>Not monitored yet</strong>. Click <strong>Add as a site</strong> to add it.</p>
 
 <h2>Disconnect Google</h2>
 <ol>
-<li>Open the <a href="/domains">Domains</a> page.</li>
-<li>Find the Google account in the Search Console list.</li>
+<li>Click <a href="/dashboard/domains">Sites</a> in the sidebar.</li>
+<li>Find the account in the section <strong>Google Search Console</strong>.</li>
 <li>Click <strong>Disconnect</strong>.</li>
 <li>Confirm in the dialog.</li>
 </ol>
 <p>GenReady deletes the connection, the property list and the stored daily numbers. GenReady also revokes its access at Google. If another connection of yours uses the same Google permission, GenReady keeps that permission active.</p>
-<p>Your domains and their reports stay. A domain that you verified only through this account is no longer verified. Verify it again with a different method.</p>
+<p>Your sites and their reports stay. A site that you verified only through this account is no longer verified. Verify it again with a different method.</p>
 <p>If your paid plan ends, GenReady deletes the stored daily numbers after 90 days.</p>
 
 <h2>Messages you can see</h2>
@@ -237,7 +248,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <tr><td>Google Search Console is not configured.</td><td>GenReady has no Google connection set up on its side. There is no <strong>Connect</strong> button.</td><td>You cannot fix this. Contact <a href="/support">support</a>.</td></tr>
 <tr><td>Could not load Google data. Try again later.</td><td>Google did not return the numbers.</td><td>Wait a few minutes. Reload the page.</td></tr>
 <tr><td>The <strong>Reconnect</strong> button</td><td>Google access for the account ended. You removed it at Google, or Google ended it.</td><td>Click <strong>Reconnect</strong> and allow access again.</td></tr>
-<tr><td>No Search Console property matches this domain.</td><td>The connected account has no property for this domain.</td><td>Add the site in Search Console. Or connect the account that has it.</td></tr>
+<tr><td>No Search Console property matches this site.</td><td>The connected account has no property for this site.</td><td>Add the site in Search Console. Or connect the account that has it.</td></tr>
 </tbody>
 </table>`,
   },
@@ -258,22 +269,22 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>Two kinds of scan send the email:</p>
 <ul>
 <li>A <a href="/help/scheduled-scans">scheduled scan</a> of one page.</li>
-<li>A full check of a site. Every Pro and Agency plan, at any size, includes one for each site every week.</li>
+<li>A site scan. Every Pro and Agency plan, at any size, includes one for each site every week.</li>
 </ul>
-<p>A single-page scan that you start by hand sends no email. A re-scan of a few pages sends none either. You already see the result on the screen.</p>
+<p>A page scan that you start by hand sends no email. A re-scan of a few pages sends none either. You already see the result on the screen.</p>
 
 <h2>What the email contains</h2>
 <p>The email lists only problems with the severity critical or high. A problem with a lower severity never starts an email.</p>
-<p>The email names each problem. It links to the report or to the site dashboard. A scan sends 1 email at most. If a scan finds 7 problems that came back, all 7 are in that 1 email.</p>
+<p>The email names each problem. It links to the report or to the site. A scan sends 1 email at most. If a scan finds 7 problems that came back, all 7 are in that 1 email.</p>
 <p>GenReady sends no email when the cause is a change in how GenReady scores. A new version of a rule can find a problem that the old version missed. Your site did not change, so there is no email. GenReady never sends this email for rules that an AI model judges. It also never sends it for loading speed, because the speed of a page changes from one scan to the next.</p>
 
 <h2>Turn the email off</h2>
 <p>Use one of two ways:</p>
 <ul>
 <li>Click <strong>Unsubscribe</strong> at the bottom of the email. On the page that opens, click <strong>Turn off regression alerts</strong>. You do not need to sign in.</li>
-<li>Open <a href="/profile/account">Account settings</a>. Turn off <strong>Email me when a fix stops working</strong>.</li>
+<li>Click <strong>Account</strong> at the bottom of the sidebar. The <strong>Profile</strong> page opens. In its part <a href="/profile/account">Account</a>, turn off <strong>Email me when a fix stops working</strong>.</li>
 </ul>
-<p>To turn the alerts on again, use the same switch in Account settings.</p>
+<p>To turn the alerts on again, use the same switch on the <strong>Profile</strong> page.</p>
 
 <h2>Which plans have it</h2>
 <p>Regression email alerts are part of every Pro and Agency plan, at any size. A Free account does not get the email. See the <a href="/pricing">pricing page</a> for the plans.</p>
@@ -302,9 +313,9 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>Tracking is part of the paid plans. See the <a href="/pricing">pricing page</a>.</p>
 
 <h2>Set up the tracking</h2>
-<p>Verify the domain and scan the site first. GenReady uses the text of your pages to suggest prompts. See <a href="/help/adding-and-verifying-your-domain">Adding and Verifying Your Domain</a>.</p>
+<p>Verify the site and scan it first. GenReady uses the text of your pages to suggest prompts. See <a href="/help/adding-and-verifying-your-domain">Add and verify your site</a>.</p>
 <ol>
-<li>Open the domain from the <a href="/domains">Domains</a> page. The <strong>AI visibility</strong> section is above Google Search.</li>
+<li>Click <a href="/dashboard/domains">Sites</a> in the sidebar, open your site, then click <strong>AI visibility</strong>.</li>
 <li>Click <strong>Set up tracking</strong>. The first screen says which scan GenReady reads. Open the list under the text to see its pages.</li>
 <li>Click <strong>Suggest prompts</strong>. This can take up to 2 minutes.</li>
 <li><strong>Prompts:</strong> read the prompts. Change or delete the ones that your customers would not ask. Add the ones that are missing. Click <strong>Next</strong>.</li>
@@ -313,14 +324,14 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <li>Click <strong>Start tracking</strong>.</li>
 </ol>
 <p>GenReady suggests ${SETUP_PROMPTS} prompts. You can track up to ${MAX_TRACK_PROMPTS} prompts for each site, so you have ${MAX_TRACK_PROMPTS - SETUP_PROMPTS} places for prompts of your own.</p>
-<p>Your plan can start tracking on the number of its sites + 2 new sites in 30 days. A site that you delete and add again counts as a new site. When you reach the limit, GenReady saves your prompts, and the section shows the day when tracking of the site starts. On that day it starts without a click from you.</p>
+<p>Your plan can start tracking on the number of its sites + 2 new sites in 30 days. A site that you delete and add again counts as a new site. When you reach the limit, GenReady saves your prompts, and the page shows the day when tracking of the site starts. On that day it starts without a click from you.</p>
 
 <h3>The Search Console box</h3>
-<p>If a connected Google account has a property for the domain, you see the box <strong>Use my Search Console queries to suggest prompts</strong>. It is not ticked. If you tick it, GenReady sends your top 100 search queries of the last 28 days to an AI model, so the prompts are closer to what people search for. GenReady does not store the list. Without the box, GenReady uses only your site: its address and name, and the addresses and text of up to 10 pages.</p>
+<p>If a connected Google account has a property for the site, you see the box <strong>Use my Search Console queries to suggest prompts</strong>. It is not ticked. If you tick it, GenReady sends your top 100 search queries of the last 28 days to an AI model, so the prompts are closer to what people search for. GenReady does not store the list. Without the box, GenReady uses only your site: its address and name, and the addresses and text of up to 10 pages.</p>
 <p>The prompts you save stay when you disconnect Google. The <a href="/privacy#ai-visibility">privacy policy</a> says what we send and to whom.</p>
 
 <h2>When GenReady checks</h2>
-<p>The first check runs on the day the tracking starts. After that, each site has 3 check days a week: Monday, Wednesday and Friday, or Tuesday, Thursday and Saturday. GenReady picks the days for you, and the section shows the next one. On a check day, GenReady asks each prompt once in each engine. While a check runs, the section shows how many answers are in and about how long the rest takes. You can close the page.</p>
+<p>The first check runs on the day the tracking starts. After that, each site has 3 check days a week: Monday, Wednesday and Friday, or Tuesday, Thursday and Saturday. GenReady picks the days for you, and the page shows the next one. On a check day, GenReady asks each prompt once in each engine. While a check runs, the page shows how many answers are in and about how long the rest takes. You can close the page.</p>
 <p>A week starts on Monday, and all days are in UTC. GenReady does not make up for a missed check day, so that week has fewer answers.</p>
 
 <h2>Read the number and the range</h2>
@@ -345,14 +356,14 @@ export const usingGenreadyArticles: SeedArticle[] = [
 
 <h2>Change your prompts</h2>
 <ol>
-<li>Click <strong>Edit prompts</strong> in the AI visibility section.</li>
+<li>Click <strong>Edit prompts</strong> on the <strong>AI visibility</strong> page of your site.</li>
 <li>Add, change or delete prompts. Click <strong>Brand</strong> or <strong>Country</strong> at the top to change the brand names or the country.</li>
 <li>Click <strong>Save prompts</strong>.</li>
 </ol>
 <p>GenReady asks the new prompts on the next check day. A prompt that you change counts as a new prompt, and earlier weeks keep the numbers of the old one. New brand names count from the next answers. Many changes at once make 2 weeks hard to compare, so change a few prompts at a time.</p>
 
 <h2>Where to add your site</h2>
-<p>The section <strong>Where to add your site</strong> lists the places that AI cites for your prompts, where your brand is missing. It also lists new Reddit and X threads and page ideas (see below). Use it to decide where to work next. The list is on the domain page under the AI visibility numbers. It shows when the tracking is active.</p>
+<p>The section <strong>Where to add your site</strong> lists the places that AI cites for your prompts, where your brand is missing. It also lists new Reddit and X threads and page ideas (see below). Use it to decide where to work next. The list is on the <strong>AI visibility</strong> page of your site, under the numbers. It shows when the tracking is active.</p>
 <p>GenReady builds the list again each week. It reads the answers of the last 4 weeks and keeps up to ${GAP_LIST_SIZE} places. If your site is new, the list can be empty for the first week.</p>
 
 <h3>The 3 tabs</h3>
@@ -436,9 +447,9 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <h2>The free snapshot</h2>
 <p>A Free account gets 1 snapshot. GenReady asks ${SNAPSHOT_PROMPTS} prompts one time in the 4 engines and shows how many answers name your brand. The prompts do not contain your brand name, and they never use Search Console data. The engines answer as if the person is in the United States.</p>
 <ol>
-<li>Add your site on the <a href="/domains">Domains</a> page. You do not need to verify it.</li>
-<li>Scan a page of the site.</li>
-<li>Open the domain. The snapshot starts by itself.</li>
+<li>Click <a href="/dashboard/domains">Sites</a> in the sidebar, then <strong>Add a site</strong>. You do not need to verify it.</li>
+<li>Click <strong>Page scans</strong> and scan a page of the site.</li>
+<li>Open the site and click <strong>AI visibility</strong>. The snapshot starts by itself.</li>
 </ol>
 <p>The card says "Your AI snapshot is in the queue" until the result is ready. GenReady starts a limited number of snapshots each day, so this can take more than 1 day. If another account had a snapshot of the same site in the last 30 days, you see that result. In the same way, another account that adds your site can see yours: the prompts and the counts, not who you are.</p>
 
@@ -462,22 +473,22 @@ export const usingGenreadyArticles: SeedArticle[] = [
     excerpt:
       'Connect Cloudflare to see which AI bots visit your site and which ones it refuses. Then fix the rule or the server that refuses them.',
     content: `
-<h2>What the section shows</h2>
-<p>The section <strong>AI bot visits</strong> is on the page of your site, below Google Search. It shows which AI bots your site refuses, how often each bot read a page, and which pages to fix first.</p>
+<h2>What the page shows</h2>
+<p>Each site has a page <strong>AI bot visits</strong>. Click <a href="/dashboard/domains">Sites</a> in the sidebar, open your site, then click <strong>AI bot visits</strong>. It shows which AI bots your site refuses, how often each bot read a page, and which pages to fix first.</p>
 <p>GenReady reads the visits from Cloudflare. The numbers are for the last ${SCREEN_DAYS} days. The warning about a refused bot is for the last ${WARNING_DAYS} days. All days are in UTC.</p>
 
 <h2>What you need</h2>
 <ul>
 <li>Your site uses the Cloudflare proxy. In Cloudflare, its DNS record is set to "Proxied".</li>
-<li>The site is verified in GenReady. See <a href="/help/adding-and-verifying-your-domain">Adding and Verifying Your Domain</a>.</li>
+<li>The site is verified in GenReady. See <a href="/help/adding-and-verifying-your-domain">Add and verify your site</a>.</li>
 <li>Your plan includes AI bot visits. See the <a href="/pricing">pricing page</a>.</li>
 <li>You are the owner of the GenReady account. Team members see the numbers, but they cannot connect Cloudflare.</li>
 </ul>
 
 <h2>Connect Cloudflare</h2>
 <ol>
-<li>Open the site from the <a href="/domains">Domains</a> page.</li>
-<li>Find the section <strong>AI bot visits</strong>.</li>
+<li>Open the site from the <a href="/dashboard/domains">Sites</a> page.</li>
+<li>Click <strong>AI bot visits</strong> in the sidebar.</li>
 <li>Click <strong>Connect Cloudflare</strong>.</li>
 <li>Approve the access on the Cloudflare screen.</li>
 <li>Wait until Cloudflare sends you back to GenReady.</li>
@@ -604,7 +615,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 
 <h2>Disconnect Cloudflare</h2>
 <ol>
-<li>Open the <a href="/domains">Domains</a> page.</li>
+<li>Click <a href="/dashboard/domains">Sites</a> in the sidebar.</li>
 <li>Find the account in the section <strong>Cloudflare</strong>.</li>
 <li>Click <strong>Disconnect</strong>.</li>
 <li>Confirm in the dialog.</li>
@@ -649,7 +660,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <h2>Add a colleague to your team</h2>
 <p>Only the account owner can do this.</p>
 <ol>
-<li>Open Profile Settings, then Team.</li>
+<li>Click <strong>Account</strong> at the bottom of the sidebar, then <strong>Team</strong>.</li>
 <li>Type the email address of your colleague.</li>
 <li>Select Send invite.</li>
 </ol>
@@ -662,10 +673,10 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>GenReady refuses the accept in these cases:</p>
 <ul>
 <li>The account already belongs to a team, or has a team or clients of its own.</li>
-<li>The account has sites that are not archived.</li>
+<li>The account has sites. A deleted site does not count.</li>
 <li>The account has a paid plan or a subscription.</li>
 </ul>
-<p>In these cases, ask your colleague to archive their sites or cancel the plan first, or invite a different email address.</p>
+<p>In these cases, ask your colleague to delete their sites or cancel the plan first, or invite a different email address.</p>
 <p>A seat is used by you, each active colleague and each open invite. When all seats are in use, the Send invite button is off. Remove a colleague or cancel an open invite to free a seat.</p>
 <h3>What a colleague can do</h3>
 <p>A colleague works on all sites in your account: scans, results, reports, clients and client reports. They cannot:</p>
@@ -678,7 +689,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <h2>Make a client</h2>
 <p>The owner and colleagues can do this.</p>
 <ol>
-<li>Open Clients. The link is in the left sidebar, and each site in the site list links to its client.</li>
+<li>Click <a href="/dashboard/domains">Sites</a> in the sidebar, then <strong>Clients</strong>. On the <strong>Sites</strong> page, a site that has a client also links to it.</li>
 <li>Under Add a client, type the client name (up to 120 characters) and select Add client. Two clients cannot have the same name.</li>
 <li>On the client card, select Choose sites, tick the sites of this client and save. A site belongs to one client at most.</li>
 </ol>
@@ -707,7 +718,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 </ul>
 <p>A site with no AI visibility tracking shows the score, the issues and your work only.</p>
 <p>Paused sites are left out. A client with many sites takes longer to build.</p>
-<p>The report uses the name, logo and color from Profile Settings, then Branding. Set them first. Without a brand name, the report uses your account name.</p>
+<p>The report uses the name, logo and color from the Branding page. To set them first, click <strong>Account</strong> at the bottom of the sidebar, then <strong>Branding</strong>. Without a brand name, the report uses your account name.</p>
 <p>The limit is 10 PDF exports an hour for each person. It counts every PDF, not only client reports.</p>
 <h3>From the API</h3>
 <p>An Agency API key with the <code>domain:read</code> scope can call:</p>
@@ -733,7 +744,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <li>See your billing, your plan, other clients or other sites.</li>
 <li>Use the normal GenReady app. Their login opens the portal only.</li>
 </ul>
-<p>If a site is paused or archived, or you take it out of the client, the client no longer sees it.</p>
+<p>If a site is paused or deleted, or you take it out of the client, the client no longer sees it.</p>
 <h2>Remove access</h2>
 <p><strong>A colleague.</strong> Open Team, find the person and select Remove, then Remove member. They are signed out now. Their API keys and app connections stop working. They keep a free account of their own.</p>
 <p><strong>A client login.</strong> Open Clients, find the person in the client card and select Remove, then Remove client user. You can invite them again later. A client can also leave the portal themselves.</p>

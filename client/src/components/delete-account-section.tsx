@@ -194,8 +194,8 @@ function DeleteAccountCard({ email, hasPassword }: DeleteAccountCardProps) {
                 </AlertDialogCancel>
                 <Button
                   type="submit"
+                  variant="destructive"
                   disabled={!ready || deleteMutation.isPending}
-                  className="bg-red-600 text-white hover:bg-red-700"
                   data-testid="button-confirm-delete-account"
                 >
                   {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

@@ -150,7 +150,7 @@ function ShareButtons({
           href={`https://twitter.com/intent/tweet?text=${text}&url=${encoded}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#1DA1F2] transition-colors"
+          className="inline-flex max-md:h-11 max-md:w-11 items-center justify-center p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#1DA1F2] transition-colors"
           title="Share on X / Twitter"
         >
           <Twitter className="w-3.5 h-3.5" />
@@ -159,14 +159,14 @@ function ShareButtons({
           href={`https://www.linkedin.com/sharing/share-offsite/?url=${encoded}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#0077B5] transition-colors"
+          className="inline-flex max-md:h-11 max-md:w-11 items-center justify-center p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-[#0077B5] transition-colors"
           title="Share on LinkedIn"
         >
           <Linkedin className="w-3.5 h-3.5" />
         </a>
         <button
           onClick={copyLink}
-          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-emerald-600 transition-colors"
+          className="inline-flex max-md:h-11 max-md:w-11 items-center justify-center p-1.5 rounded-md hover:bg-slate-100 text-slate-500 hover:text-emerald-600 transition-colors"
           title="Copy link"
         >
           {copied ? (
@@ -187,7 +187,7 @@ function ShareButtons({
         href={`https://twitter.com/intent/tweet?text=${text}&url=${encoded}`}
         target="_blank"
         rel="noopener noreferrer"
-        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#1DA1F2] hover:text-[#1DA1F2] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}
+        className={`flex items-center gap-2 px-4 py-2 max-md:min-h-11 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#1DA1F2] hover:text-[#1DA1F2] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}
       >
         <Twitter className="w-4 h-4" /> Share on X
       </a>
@@ -195,13 +195,13 @@ function ShareButtons({
         href={`https://www.linkedin.com/sharing/share-offsite/?url=${encoded}`}
         target="_blank"
         rel="noopener noreferrer"
-        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#0077B5] hover:text-[#0077B5] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}
+        className={`flex items-center gap-2 px-4 py-2 max-md:min-h-11 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-[#0077B5] hover:text-[#0077B5] ${dark ? 'hover:bg-white/10' : 'hover:bg-blue-50'}`}
       >
         <Linkedin className="w-4 h-4" /> LinkedIn
       </a>
       <button
         onClick={copyLink}
-        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-emerald-400 ${dark ? 'hover:text-emerald-400 hover:bg-white/10' : 'hover:text-emerald-600 hover:bg-emerald-50'}`}
+        className={`flex items-center gap-2 px-4 py-2 max-md:min-h-11 rounded-lg border text-sm font-medium transition-all ${btnBase} hover:border-emerald-400 ${dark ? 'hover:text-emerald-400 hover:bg-white/10' : 'hover:text-emerald-600 hover:bg-emerald-50'}`}
       >
         {copied ? (
           <>
@@ -586,7 +586,7 @@ export default function ArticlePage() {
                 {headings.length > 1 && (
                   <button
                     onClick={() => setTocOpen((v) => !v)}
-                    className="lg:hidden flex items-center gap-2 text-sm font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 mb-6 w-full"
+                    className="lg:hidden flex items-center gap-2 text-sm font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 max-md:min-h-11 mb-6 w-full"
                   >
                     <List className="w-4 h-4" />
                     {tocOpen ? 'Hide' : 'Show'} table of contents
@@ -656,14 +656,14 @@ export default function ArticlePage() {
                       <button
                         type="button"
                         onClick={() => sendFeedback(true)}
-                        className="flex items-center gap-2 px-5 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 transition-all"
+                        className="flex items-center gap-2 px-5 py-2 max-md:min-h-11 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 transition-all"
                       >
                         <ThumbsUp className="w-4 h-4" /> Yes, helpful
                       </button>
                       <button
                         type="button"
                         onClick={() => sendFeedback(false)}
-                        className="flex items-center gap-2 px-5 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700 transition-all"
+                        className="flex items-center gap-2 px-5 py-2 max-md:min-h-11 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700 transition-all"
                       >
                         <ThumbsDown className="w-4 h-4" /> Not really
                       </button>
@@ -826,7 +826,7 @@ function SectionArticleList({
               <Link
                 href={`/help/${a.slug}`}
                 aria-current={current ? 'page' : undefined}
-                className={`block rounded px-2 py-1.5 -mx-2 text-xs leading-snug transition-colors ${
+                className={`block max-md:flex max-md:min-h-11 max-md:items-center rounded px-2 py-1.5 -mx-2 text-xs leading-snug transition-colors ${
                   current
                     ? 'bg-blue-50 text-blue-700 font-semibold'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -893,7 +893,7 @@ function TocList({ headings, activeId }: { headings: Heading[]; activeId: string
           <button
             key={id}
             onClick={() => scrollTo(id)}
-            className={`block w-full text-left text-xs py-1.5 rounded transition-colors
+            className={`block w-full text-left text-xs py-1.5 max-md:min-h-11 rounded transition-colors
               ${level === 3 ? 'pl-4' : 'pl-0'}
               ${active ? 'text-blue-600 font-semibold' : 'text-slate-600 hover:text-slate-900'}`}
           >

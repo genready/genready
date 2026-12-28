@@ -123,7 +123,7 @@ export function ScheduleSection({ url }: { url: string }) {
               key={c}
               type="button"
               onClick={() => setCadence(c)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium border-2 transition-colors capitalize ${
+              className={`px-4 py-2 max-md:min-h-11 rounded-lg text-sm font-medium border-2 transition-colors capitalize ${
                 cadence === c
                   ? 'border-blue-600 bg-blue-50 text-blue-700'
                   : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
@@ -142,6 +142,7 @@ export function ScheduleSection({ url }: { url: string }) {
           </div>
         )}
         <Button
+          variant="outline"
           onClick={async () => {
             try {
               await create.mutateAsync({ url, cadence, emailNotify });

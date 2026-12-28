@@ -41,7 +41,7 @@ export function DomainFixFilesView({
           ))}
           {data.llms.reason === 'no_run' && (
             <p className="border-t border-slate-100 pt-5 text-sm text-slate-600">
-              Run a site analysis to build your llms.txt.
+              Scan the site to build your llms.txt.
             </p>
           )}
         </>

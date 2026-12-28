@@ -83,7 +83,7 @@ function BotsSentence({ site }: SentenceProps) {
 }
 
 const fromScan = ({ running }: ReadySite) =>
-  running ? 'The site scan is not complete yet.' : 'Run a site scan to see this.';
+  running ? 'The site scan is not complete yet.' : 'Scan the site to see this.';
 
 function IssuesSentence({ site }: SentenceProps) {
   const { report } = site;

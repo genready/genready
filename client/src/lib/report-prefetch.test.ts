@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { prefetchReport, reportIdFromPath, reportStatusPollInterval } from './report-prefetch';
 
@@ -95,5 +95,21 @@ describe('prefetchReport', () => {
       }),
     ).resolves.toBeUndefined();
     expect(qc.getQueryState(['/api/report', 'r1'])).toBeUndefined();
+  });
+});
+
+// The page asks the same question later. Without the session id the early answer
+// said that a scan from before the sign-in belongs to nobody.
+describe('the early request of the page', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sends the session id of the browser with the status', async () => {
+    const fetch = vi.fn(async (_input: string, _init?: RequestInit) =>
+      Response.json({ status: 'complete' }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    await prefetchReport(client(), 'r1');
+    const status = fetch.mock.calls.find(([input]) => input === '/api/report/r1/status');
+    expect(new Headers(status?.[1]?.headers).get('x-session-id')).toBeTruthy();
   });
 });

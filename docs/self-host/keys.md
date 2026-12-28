@@ -160,7 +160,7 @@ It uses the same Google client as [Google sign-in](#google-sign-in). If you do n
    ```
 
 4. Start GenReady again.
-5. Open http://localhost:3030/domains and click "Connect Google Search Console". On the Google screen, tick the box for Search Console data.
+5. Open http://localhost:3030/dashboard/domains and click "Connect Google Search Console". On the Google screen, tick the box for Search Console data.
 
 You see "Connected." and the number of sites that GenReady linked. A site gets its numbers when it is in your GenReady and in your Search Console account.
 
@@ -246,7 +246,7 @@ GenReady calculates with a price for 1,000 records and for 1,000 searches. Set y
    ```
 
 6. Start GenReady again.
-7. Open http://localhost:3030/domains and click "Connect Cloudflare".
+7. Open http://localhost:3030/dashboard/domains and click "Connect Cloudflare".
 
 GenReady reads the visits every night. It cannot change anything in Cloudflare. To find out if a bot is real, it also downloads the public lists of IP addresses from the companies that run the bots.
 

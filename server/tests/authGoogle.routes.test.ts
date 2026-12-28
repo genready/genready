@@ -122,6 +122,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('the way back after Google', () => {
+  // It travels in a cookie: with its hash, and never to another site.
+  it.each([
+    ['/clients#client-1', '/clients#client-1'],
+    ['//evil.com#client-1', '/dashboard'],
+    ['/\\evil.com#client-1', '/dashboard'],
+  ])('%s opens %s', async (returnTo, target) => {
+    h.profile = profile({ email_verified: true });
+    h.claimWithGoogle.mockResolvedValue({ ...unclaimed, googleId: 'g-123', claimedAt: new Date() });
+    const app = await makeApp();
+    const start = await request(app).get(`/auth/google?returnTo=${encodeURIComponent(returnTo)}`);
+    const cookies = ([] as string[])
+      .concat(start.headers['set-cookie'])
+      .map((c) => c.split(';')[0]);
+    const state = cookies.find((c) => c.startsWith('g-oauth-state='))!.split('=')[1];
+    const res = await request(app)
+      .get(`/auth/google/callback?code=x&state=${state}`)
+      .set('Cookie', cookies.join('; '));
+    expect(res.headers.location).toBe(target);
+  });
+});
+
 describe('Google sign-in for an account the plugin made', () => {
   it('claims it when Google says the email is verified, signs in, and sends no welcome email', async () => {
     h.profile = profile({ email_verified: true });

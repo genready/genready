@@ -58,7 +58,7 @@ describe('SiteAnalysisRunnerPanel', () => {
 
   it('shows a button to the site report when the run is complete', () => {
     const html = render('complete');
-    expect(html).toContain('Analysis complete');
+    expect(html).toContain('Scan complete');
     expect(html).toMatch(/<a href="\/dashboard\/domains\/d-1"[^>]*>View site report/);
   });
 
@@ -72,7 +72,7 @@ describe('SiteAnalysisRunnerPanel', () => {
 
   it('says how many pages could not be scanned', () => {
     const html = render('complete', false, { completedPages: 9, failedPages: 1 });
-    expect(html.replace(/<!-- -->/g, '')).toContain('9 / 10 pages analyzed');
+    expect(html.replace(/<!-- -->/g, '')).toContain('9 / 10 pages scanned');
     expect(html).toContain('1 page could not be scanned.');
     expect(render('complete')).not.toContain('could not be scanned');
   });

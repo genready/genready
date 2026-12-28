@@ -52,7 +52,7 @@ export const SCOPE_CONSENT_TEXT: Record<string, string> = {
   'report:read': 'Read reports it has generated, including the fix checklist.',
   'report:list': 'List the reports on your account.',
   'usage:read': 'See your plan and how many credits are left.',
-  'domain:read': 'Read your monitored domains and their site-wide fix plans.',
+  'domain:read': 'Read your monitored sites and their site-wide fix plans.',
   'domain:write': 'Add this site to your account and verify it.',
   'site:analyze':
     'Scan a whole site on its own, once a week for each site, up to your plan limit, without asking again.',
