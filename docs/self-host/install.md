@@ -128,7 +128,7 @@ It lists what works, what is missing and what to do next. The list has no passwo
 
 ## Add a free Gemini key
 
-You can skip this part. A scan without a key gives you a real report. With a key from Google Gemini, the report also has a short description of the page, written by AI, and GenReady is better at finding the page type (for example, article or product page). The key changes the score by 1% at most.
+You can skip this part. A scan without a key gives you a real report. With a key from Google Gemini, the report also has a short description of the page, written by AI, and GenReady is better at finding the page type (for example, article or product page). The key can change the score, because the page type decides which checks count. In our test of 22 pages, the score of 20 pages changed by 2 points or less. The other two changed by 6 and 9 points.
 
 With a key, GenReady sends text from the pages you scan to Google. On the free tier, Google may use that text to improve its products. Do not use a free key for pages with private content.
 

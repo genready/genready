@@ -199,7 +199,8 @@ function ContentPart() {
       />
       <p className={TEXT}>
         Factuality and Freshness do not count for a homepage, a product page and other pages that
-        are not articles. The other groups then count more.
+        are not articles. The other groups then count more. If a page does not make its type clear,
+        an AI model can choose the type, and this can change the score.
       </p>
       <p className={TEXT}>
         Three more things change the content score. On an article, the name of an author, with a

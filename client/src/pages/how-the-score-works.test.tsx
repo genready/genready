@@ -52,6 +52,11 @@ describe('the page "How the score works"', () => {
     });
   });
 
+  it('names both things that an AI model decides', () => {
+    expect(text).toContain('an AI model can choose the type, and this can change the score');
+    expect(text).toContain('An AI model says if the tone fits');
+  });
+
   it('has one h1, no skipped heading level and links to its sources', () => {
     const levels = $('h1,h2,h3')
       .toArray()

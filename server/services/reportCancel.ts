@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
+import { stopScanWaits } from '../utils/scanStop';
 
 /** Statuses an analysis can still be stopped in. */
 export const CANCELLABLE_STATUSES = [
@@ -59,7 +60,9 @@ export async function cancelReport(id: string, caller: Caller): Promise<CancelOu
     )
     .returning({ id: analysisReports.id });
 
-  return cancelled.length
-    ? { kind: 'cancelled' }
-    : { kind: 'not_cancellable', status: 'already cancelled or completed' };
+  if (!cancelled.length) {
+    return { kind: 'not_cancellable', status: 'already cancelled or completed' };
+  }
+  stopScanWaits(id);
+  return { kind: 'cancelled' };
 }

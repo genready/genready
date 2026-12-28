@@ -1,10 +1,14 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, type GenerateContentParameters } from '@google/genai';
 import { AI_TIMEOUT_MS, BaseAIProvider, stripCodeFence } from './base';
+import { withRetries } from './geminiRetry';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
 import { noKeyError, toRequestError } from '../unavailable';
 
-/** `GEMINI_MODEL` overrides it. */
-const DEFAULT_MODEL = 'gemini-3.8-flash';
+/**
+ * `GEMINI_MODEL` overrides it. A flash-lite model, because the free plan gives
+ * the bigger models only a few requests per day.
+ */
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 
 export function geminiModel(): string {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
@@ -33,6 +37,15 @@ export class GeminiProvider extends BaseAIProvider {
     return !!this.apiKey;
   }
 
+  private generate(request: GenerateContentParameters) {
+    return withRetries(({ timeout, abortSignal }) =>
+      this.client.models.generateContent({
+        ...request,
+        config: { ...request.config, httpOptions: { timeout }, abortSignal },
+      }),
+    );
+  }
+
   async analyzeContent(input: AIAnalysisInput): Promise<AIAnalysisResult> {
     if (!this.isConfigured()) {
       throw noKeyError();
@@ -41,7 +54,7 @@ export class GeminiProvider extends BaseAIProvider {
     try {
       const prompt = this.generateAnalysisPrompt(input);
 
-      const response = await this.client.models.generateContent({
+      const response = await this.generate({
         model: this.model,
         config: {
           systemInstruction:
@@ -115,7 +128,7 @@ export class GeminiProvider extends BaseAIProvider {
       // Replace placeholders in the prompt with actual content
       const finalPrompt = prompt.replace('{{content}}', () => textContent);
 
-      const response = await this.client.models.generateContent({
+      const response = await this.generate({
         model: this.model,
         config: {
           systemInstruction:

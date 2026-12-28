@@ -27,7 +27,7 @@ body:
       label: Version
       description: |
         For your own copy, this command shows it: `docker compose exec app node -p "require('./package.json').version"`. For a clone, `git rev-parse --short HEAD`. Leave it empty for GenReady Cloud.
-      placeholder: 0.1.0
+      placeholder: 0.1.1
   - type: textarea
     id: steps
     attributes:
