@@ -125,6 +125,14 @@ describe('a self-hosted copy with a screenshot service', () => {
     await openSiteReport({ [SETTINGS]: settings(true), [CAPTURE]: answer('/shot.png') });
     expect(picture()).toBe('/shot.png');
   });
+
+  it('gets the picture also when the settings do not load', async () => {
+    await openSiteReport({
+      [SETTINGS]: { status: 500, body: { message: 'Down' } },
+      [CAPTURE]: answer('/shot.png'),
+    });
+    expect(picture()).toBe('/shot.png');
+  });
 });
 
 describe('the cloud', () => {
@@ -144,6 +152,29 @@ describe('the cloud', () => {
     expect(captures()).toBe(6);
     expect(pageText()).toContain('No screenshot');
     expect(pageText()).not.toMatch(LOADS);
+  });
+
+  it('shows a picture that comes after the last try', async () => {
+    const streams: { onmessage?: (event: { data: string }) => void; close: () => void }[] = [];
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        close = vi.fn();
+        constructor() {
+          streams.push(this);
+        }
+      },
+    );
+    await openSiteReport({ [CAPTURE]: answer(null) });
+    await waitForLastTry();
+    expect(pageText()).toContain('No screenshot');
+
+    expect(streams).toHaveLength(1);
+    expect(streams[0].close).not.toHaveBeenCalled();
+    const data = JSON.stringify({ type: 'screenshot', screenshotUrl: '/late.png' });
+    act(() => streams[0].onmessage?.({ data }));
+    expect(picture()).toBe('/late.png');
+    expect(pageText()).not.toContain('No screenshot');
   });
 
   it('never prints that a picture loads', async () => {
