@@ -400,6 +400,7 @@ describe('pages with too much markup', () => {
   const list = (count: number) => page({ body: `<p>${BODY_WORDS}</p>${'<p>a</p>'.repeat(count)}` });
 
   // More than one limit gives this message, so it must not name one of them as the reason.
+  // Big pages, and the coverage run on a slow computer needs 10 times longer.
   it.each([
     ['elements', list(150_000)],
     [
@@ -410,14 +411,18 @@ describe('pages with too much markup', () => {
     ],
     ['comments', page({ body: 'a<!---->'.repeat(400_000) })],
     ['tags that stay open', page({ body: '<span>'.repeat(900) + '</x>'.repeat(1_100_000) })],
-  ])('fails a page with more than we read, and says so: %s', (_, html) => {
-    const { shouldFail, errorMessage, errorDetails } = detectPageErrors(200, html, 480, 3_000);
-    expect(shouldFail).toBe(true);
-    expect(errorMessage).toBe('This page has too much markup, so we cannot analyze it.');
-    expect(errorDetails?.[0]).toBe(
-      'We read elements, attributes and comments only up to a limit. Most pages have fewer than 4,000 elements and stay far below it',
-    );
-  });
+  ])(
+    'fails a page with more than we read, and says so: %s',
+    (_, html) => {
+      const { shouldFail, errorMessage, errorDetails } = detectPageErrors(200, html, 480, 3_000);
+      expect(shouldFail).toBe(true);
+      expect(errorMessage).toBe('This page has too much markup, so we cannot analyze it.');
+      expect(errorDetails?.[0]).toBe(
+        'We read elements, attributes and comments only up to a limit. Most pages have fewer than 4,000 elements and stay far below it',
+      );
+    },
+    60_000,
+  );
 
   it('accepts a page with 20,000 elements, each with a class, an id and a text', () => {
     const cards = Array.from(

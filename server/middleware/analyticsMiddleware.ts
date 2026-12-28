@@ -4,6 +4,7 @@ import { getClientIp } from './securityMiddleware';
 import { trackEvent } from '../services/analyticsService';
 import { recordedAddress } from '@shared/pageAddress';
 import { redactSecretPath } from '@shared/redactSecretPath';
+import { isPublicFile } from './publicFile';
 
 const STATIC_EXTENSIONS =
   /\.(png|jpg|jpeg|gif|svg|webp|ico|css|js|mjs|woff|woff2|ttf|eot|map|txt|xml|webmanifest)$/i;
@@ -11,6 +12,8 @@ const STATIC_EXTENSIONS =
 function shouldSkipPath(path: string): boolean {
   if (!path.startsWith('/api/')) return true;
   if (path === '/api/events') return true;
+  // The request record keeps the address of the caller. A public file is no visit.
+  if (isPublicFile(path)) return true;
   if (path === '/health' || path === '/_health' || path === '/api/health') return true;
   if (STATIC_EXTENSIONS.test(path)) return true;
   if (
