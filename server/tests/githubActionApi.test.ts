@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 // The client of the GitHub Action, with a fake fetch and a fake clock.
 import { checkDomain, checkUrl } from '../../integrations/github-action/api.js';
 import { analyzeBodySchema } from '../routes/analyzeBody';
+import { crawlerRefused, formatErrorMessage } from '../workers/analysis/errorDetection';
 
 const API = 'https://genready.ai/api/v1';
 const ID = '22222222-2222-4222-8222-222222222222';
@@ -291,6 +292,35 @@ describe('checkUrl', () => {
   ])('knows an older copy by its first answer: %s', async (_name, first, isOldServer) => {
     const api = fakeApi({ analyze: [first], status: [completed], report: [report()] });
     expect((await api.checkUrl()).isOldServer).toBe(isOldServer);
+  });
+
+  // The text that the worker stores for a site that refused our crawler.
+  describe('a scan that the site refused', () => {
+    const { errorMessage, errorDetails } = crawlerRefused({
+      status: 403,
+      requestedUrl: 'https://example.com/',
+      finalUrl: 'https://example.com/',
+      isSignedIn: true,
+    });
+    const stored = formatErrorMessage(errorMessage, errorDetails);
+
+    it.each([
+      ['in the first answer', { analyze: [refused(500, 'ANALYSIS_FAILED', stored)] }],
+      [
+        'after a wait',
+        {
+          analyze: [accepted],
+          status: [ok({ reportId: ID, status: 'failed' })],
+          report: [refused(422, 'ANALYSIS_FAILED', stored)],
+        },
+      ],
+    ])('gives the reason and what the owner can do: %s', async (_name, answers) => {
+      await expect(fakeApi(answers).checkUrl()).rejects.toMatchObject({
+        message: `GenReady could not scan the page: ${errorMessage} This is not a regression, but nothing was checked.`,
+        setup: false,
+      });
+      expect(errorMessage).toMatch(/refused our crawler.*403.*add it to your sites/);
+    });
   });
 
   it('does not follow a redirect, and says where it goes', async () => {
