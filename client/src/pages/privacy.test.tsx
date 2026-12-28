@@ -61,6 +61,10 @@ describe('Privacy policy: WordPress plugin', () => {
       'If nobody sets the password within 30 days, we delete the account and its data.',
     );
     expect(section).toContain('the titles, addresses and types of published pages and posts');
+    // LlmsTxtFix::site_input(), JsonLdFix::preview() and wp_facts() of the plugin.
+    expect(section).toContain('the site title and tagline');
+    expect(section).toContain('the ID of the GenReady report');
+    expect(section).toContain('If the home page shows the latest posts, it sends the site title');
     expect(section).toContain('sets no cookies');
   });
 

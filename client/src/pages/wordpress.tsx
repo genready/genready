@@ -21,7 +21,7 @@ import { JsonLd } from '@/components/json-ld';
  * Flip to true when the plugin is live in the WordPress.org directory. The
  * hero and the install section then link to WP_ORG_URL and show the steps.
  */
-const WP_ORG_LIVE = false;
+const WP_ORG_LIVE = true;
 const WP_ORG_URL = 'https://wordpress.org/plugins/genready/';
 const SOURCE_URL = 'https://github.com/odb366/genready-wordpress-plugin';
 
@@ -100,7 +100,7 @@ const DATA_SENT = [
   },
   {
     when: 'Fix previews',
-    what: 'For robots.txt, your current robots.txt. For llms.txt, your current llms.txt and the titles, addresses and types of your public pages and posts. For JSON-LD, the title, author display name, dates and type of that one post or page.',
+    what: 'For robots.txt, your current robots.txt. For llms.txt, your current llms.txt, your site title and tagline, and the titles, addresses and types of your public pages and posts. If you change the site summary in the plugin, it sends your text in place of the tagline. For JSON-LD, the ID of your GenReady report, and the title, author display name and dates of that one post or page. If your home page shows your latest posts, it sends your site title and no post details.',
   },
   {
     when: '"Check the live file"',
@@ -109,6 +109,10 @@ const DATA_SENT = [
   {
     when: '"Use an API key"',
     what: 'The API key you paste.',
+  },
+  {
+    when: '"Disconnect", if you used "Connect to GenReady"',
+    what: 'A request to end the connection, with its token. The plugin sends the same request when you delete it.',
   },
   {
     when: '"Turn on" in the "AI bots" tab',

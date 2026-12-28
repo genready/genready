@@ -215,8 +215,11 @@ export default function Privacy() {
               account for that address, add the site, move the earlier results into the account and
               email a link to set a password. If nobody sets the password within 30 days, we delete
               the account and its data. When the administrator asks for a fix, the plugin also sends
-              the current robots.txt or llms.txt, the titles, addresses and types of published pages
-              and posts, or the title, author name and dates of one post. If the administrator
+              what the fix needs. For robots.txt, that is the current robots.txt. For llms.txt, it
+              is the current llms.txt, the site title and tagline, and the titles, addresses and
+              types of published pages and posts. For JSON-LD, it is the ID of the GenReady report
+              and the title, author name and dates of one post or page. If the home page shows the
+              latest posts, it sends the site title and no post details. If the administrator
               agrees, it sends their email address to fill in the sign-in form. The plugin sets no
               cookies and sends no data about site visitors.
             </p>

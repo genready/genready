@@ -51,6 +51,23 @@ describe('WordPress page', () => {
     expect(sent).toContain('It does not receive your site address, your counts');
   });
 
+  // LlmsTxtFix::site_input(), JsonLdFix::preview() and wp_facts(), OAuth::revoke() of the plugin.
+  it('names all that a fix preview and a disconnect send', () => {
+    const sent = part('What the plugin sends, and when', 'For agencies');
+    expect(sent).toContain('your current llms.txt, your site title and tagline, and the titles');
+    expect(sent).toContain('the ID of your GenReady report');
+    expect(sent).toContain('If your home page shows your latest posts, it sends your site title');
+    expect(sent).toContain('dates of that one post or page');
+    expect(sent).toContain('A request to end the connection');
+  });
+
+  it('links to the plugin in the WordPress.org directory and shows the install steps', () => {
+    expect(html).toContain('href="https://wordpress.org/plugins/genready/"');
+    expect(text).toContain('GenReady is free in the WordPress.org plugin directory.');
+    expect(text).toContain('Click Install, then Activate.');
+    expect(text).not.toContain('is coming to');
+  });
+
   it('says what deactivate and delete do with the bot counts, also in the structured data', () => {
     const jsonLd = html.slice(html.indexOf('FAQPage'), html.indexOf('BreadcrumbList'));
     for (const answers of [text.slice(text.indexOf('Questions people ask')), jsonLd]) {
