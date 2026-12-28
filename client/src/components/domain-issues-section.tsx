@@ -18,7 +18,10 @@ interface Props {
   failed: boolean;
   onRetry: () => void;
   domainId: string;
-  /** A link viewer of a public report: no re-scan buttons. */
+  /**
+   * A link viewer of a public report: no re-scan buttons. That page has an h2 for
+   * the part, so the headings here are one level lower.
+   */
   readOnly?: boolean;
 }
 
@@ -31,6 +34,8 @@ export function DomainIssuesSection({ issues, failed, onRetry, domainId, readOnl
   // the list a full screen out of reach - and nobody is reading three fixes
   // simultaneously. Opening a card closes whichever one was open.
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const Title = readOnly ? 'h3' : 'h2';
+  const GroupTitle = readOnly ? 'h4' : 'h3';
 
   if (!issues) {
     return failed ? (
@@ -77,19 +82,19 @@ export function DomainIssuesSection({ issues, failed, onRetry, domainId, readOnl
 
   return (
     <div>
-      <h2 id="issues-heading" className="text-lg font-semibold mb-4">
+      <Title id="issues-heading" className="text-lg font-semibold mb-4">
         Issues found - {issues.length}
-      </h2>
+      </Title>
       <div className="space-y-6">
         {groups.map((group) => (
           <section key={group.key} aria-labelledby={`issues-${group.key}-heading`}>
             <div className="flex items-baseline gap-2 mb-2">
-              <h3
+              <GroupTitle
                 id={`issues-${group.key}-heading`}
                 className="text-sm font-semibold uppercase tracking-wide text-slate-700"
               >
                 {group.label}
-              </h3>
+              </GroupTitle>
               <span className="text-sm text-slate-600">
                 {group.issues.length} {group.issues.length === 1 ? 'issue' : 'issues'}
               </span>

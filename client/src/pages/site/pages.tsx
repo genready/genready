@@ -4,7 +4,15 @@ import { RankedPagesTable } from '@/components/ranked-pages-table';
 import { SectionGrades } from '@/components/section-grades';
 import type { ReadySite } from './use-site';
 
-export function PagesPart({ site: { pages, pagesFailed, reloadPages } }: { site: ReadySite }) {
+interface PagesPartProps {
+  site: ReadySite;
+  /** The shared report: the part is under an h2 of the page, so its headings are h3. */
+  readOnly?: boolean;
+}
+
+export function PagesPart({ site, readOnly = false }: PagesPartProps) {
+  const { pages, pagesFailed, reloadPages } = site;
+  const Title = readOnly ? 'h3' : 'h2';
   if (pagesFailed) return <LoadError onRetry={reloadPages}>Could not load the pages.</LoadError>;
   if (!pages) return <p className="text-sm text-slate-600">Loading the pages...</p>;
   if (pages.length === 0) {
@@ -13,12 +21,13 @@ export function PagesPart({ site: { pages, pagesFailed, reloadPages } }: { site:
   return (
     <div className="space-y-8">
       <section aria-labelledby="ranked-pages-heading">
-        <h2 id="ranked-pages-heading" className="mb-3 text-lg font-semibold">
+        <Title id="ranked-pages-heading" className="mb-3 text-lg font-semibold">
           Lowest scores first
-        </h2>
+        </Title>
         <RankedPagesTable pages={pages} />
       </section>
       <SectionGrades
+        headingAs={Title}
         pages={pages.map(({ url, pageType, report }) => ({
           url,
           pageType,
