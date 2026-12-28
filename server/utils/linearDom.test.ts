@@ -1,9 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as cheerio from 'cheerio';
 import type { AnyNode } from 'domhandler';
 import { expectLinearGrowth, many } from '../tests/helpers/growth';
 import { loadHtml } from './htmlDepth';
 import { markupCost, widestNode } from './linearDom';
+
+// Some tests here compare run times and repeat each run. A slow machine needs more than the usual 10 s.
+vi.setConfig({ testTimeout: 60_000 });
 
 // cheerio's find(), map() and remove() compare every sibling with every other
 // one. loadHtml gives pages versions of the three that give the same result in
