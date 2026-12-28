@@ -23,3 +23,17 @@ export function reportListOwnerCondition(
   if (userId) return eq(analysisReports.userId, userId);
   return ownerlessInSession;
 }
+
+/**
+ * The same rule for one report and the person who asks: true for the account of
+ * the report, and for a signed-in person whose browser session made a scan that
+ * has no owner. It chooses the address of a report, it gives no access.
+ */
+export function isReportOfViewer(
+  report: { userId: string | null; sessionId: string | null },
+  viewer: { ownerId?: string; sessionId?: string },
+): boolean {
+  if (!viewer.ownerId) return false;
+  if (report.userId) return report.userId === viewer.ownerId;
+  return Boolean(report.sessionId) && report.sessionId === viewer.sessionId;
+}

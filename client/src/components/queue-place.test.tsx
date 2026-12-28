@@ -102,7 +102,7 @@ describe('ProgressTracker with a queue', () => {
     } as never;
     const html = render(<ProgressTracker report={report} />);
     expect(html).toContain("You're in the queue");
-    expect(html).not.toContain('Analyzing Your Website');
+    expect(html).not.toContain('Scanning your page');
     expect(html).not.toContain('% complete');
   });
 
@@ -113,7 +113,7 @@ describe('ProgressTracker with a queue', () => {
     } as never;
     const html = render(<ProgressTracker report={report} />);
     expect(html).not.toContain('in the queue');
-    expect(html).toContain('Analyzing Your Website');
+    expect(html).toContain('Scanning your page');
   });
 
   it('hides the queue view when the status has no queue field', () => {

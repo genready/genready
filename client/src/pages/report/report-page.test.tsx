@@ -387,7 +387,7 @@ describe('a scan that runs or failed', () => {
   it('shows the progress without tabs', async () => {
     await openReport({ user: pro, inApp: true, report: { status: 'processing' } });
     expect(tabNames()).toEqual([]);
-    expect(pageText()).toContain('Analyzing Your Website');
+    expect(pageText()).toContain('Scanning your page');
   });
 
   it.each([
@@ -409,12 +409,12 @@ describe('a scan that runs or failed', () => {
       expect(asked()).toBe(1);
       await pass(3000);
       expect(asked()).toBe(2);
-      expect(pageText()).toContain('Analyzing Your Website');
+      expect(pageText()).toContain('Scanning your page');
 
       setRoutes(reportRoutes({ isOwner: true, status }));
       await pass(3000);
       isShown();
-      expect(pageText()).not.toContain('Analyzing Your Website');
+      expect(pageText()).not.toContain('Scanning your page');
       expect(asked()).toBe(3);
       await pass(12_000);
       expect(asked()).toBe(3);

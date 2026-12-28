@@ -102,7 +102,7 @@ function PathTreeRow({ node, depth, excludedPaths, includedPaths, onToggle }: Pa
             /{node.name}
           </span>
         </label>
-        <span className="text-xs text-gray-500 shrink-0">{node.subtreeCount}</span>
+        <span className="text-xs text-gray-500 shrink-0 max-md:pl-2">{node.subtreeCount}</span>
       </div>
       {hasChildren && expanded && (
         <div>
