@@ -10,7 +10,7 @@ import {
   type Reply,
   type Routes,
 } from '@/components/search-console/test-utils';
-import { useSiteAnalysis } from './use-domains';
+import { useRescan, useSiteAnalysis } from './use-domains';
 
 const RUN = '/api/site-analyses/r1';
 const answer = (status: string): Reply => ({
@@ -98,5 +98,48 @@ describe('how often a site scan is asked for', () => {
     const failed = asked();
     await wait(30);
     expect(asked()).toBe(failed);
+  });
+});
+
+describe('how often a re-scan is asked for', () => {
+  const RESCAN = `${RUN}/rescan`;
+  const rescan = (status: string): Reply => ({ body: { status, domainId: 'd1', pages: [] } });
+  function RescanProbe() {
+    const { data, isError } = useRescan('r1');
+    return <p>{`${data?.status ?? 'nothing'} ${isError ? 'error' : 'ok'}`}</p>;
+  }
+  async function openRescan(first: Reply) {
+    routes = { [RESCAN]: first };
+    fetch = stubFetch(routes);
+    await render(<RescanProbe />);
+  }
+
+  it('less often after a failed request, until an answer comes', async () => {
+    await openRescan(rescan('analyzing'));
+    routes[RESCAN] = down;
+    await wait(3);
+    expect(document.body.textContent).toBe('analyzing error');
+    const failed = asked();
+    await wait(4);
+    expect(asked()).toBe(failed);
+    routes[RESCAN] = rescan('analyzing');
+    await wait(1);
+    expect(document.body.textContent).toBe('analyzing ok');
+  });
+
+  it('no more when it is gone', async () => {
+    await openRescan(rescan('analyzing'));
+    routes[RESCAN] = gone;
+    await wait(3);
+    const failed = asked();
+    await wait(30);
+    expect(asked()).toBe(failed);
+  });
+
+  it('goes on after a first request that fails: the page has no "Try again"', async () => {
+    await openRescan(down);
+    routes[RESCAN] = rescan('analyzing');
+    await wait(5);
+    expect(document.body.textContent).toBe('analyzing ok');
   });
 });

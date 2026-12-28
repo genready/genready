@@ -50,7 +50,7 @@ export function SitePicker({ sites, limit, value, onChange, exact = true }: Site
             <li key={site.id}>
               <label
                 htmlFor={id}
-                className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm text-slate-800 hover:bg-slate-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+                className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 max-md:min-h-11 text-sm text-slate-800 hover:bg-slate-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
               >
                 <input
                   id={id}

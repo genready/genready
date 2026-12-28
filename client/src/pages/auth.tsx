@@ -335,6 +335,7 @@ export default function AuthPage() {
                 {signUp.google && (
                   <>
                     <Button
+                      variant="outline"
                       className="w-full h-12 text-base"
                       onClick={() => {
                         const params = new URLSearchParams(window.location.search);
@@ -459,7 +460,6 @@ export default function AuthPage() {
 
                   <Button
                     type="submit"
-                    variant="outline"
                     className="w-full"
                     disabled={loginMutation.isPending}
                     data-testid="button-login"
@@ -515,6 +515,7 @@ export default function AuthPage() {
                 {signUp.google && (
                   <>
                     <Button
+                      variant="outline"
                       className="w-full h-12 text-base"
                       onClick={() => {
                         const params = new URLSearchParams(window.location.search);
@@ -671,7 +672,6 @@ export default function AuthPage() {
 
                   <Button
                     type="submit"
-                    variant="outline"
                     className="w-full"
                     disabled={registerMutation.isPending}
                     data-testid="button-register"

@@ -67,7 +67,7 @@ function CountryField({ value, error, onChange }: CountryFieldProps) {
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? 'aiv-country-error aiv-country-hint' : 'aiv-country-hint'}
-        className={`mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 focus-visible:ring-2 focus-visible:ring-blue-500 aria-[invalid]:border-red-500 dark:border-slate-600 dark:bg-slate-800 ${strongText}`}
+        className={`mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 max-md:min-h-11 focus-visible:ring-2 focus-visible:ring-blue-500 aria-[invalid]:border-red-500 dark:border-slate-600 dark:bg-slate-800 ${strongText}`}
       >
         {options.map(({ code, name }) => (
           <option key={code} value={code}>

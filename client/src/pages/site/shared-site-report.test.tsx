@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
 import { Route, Switch } from 'wouter';
+import { navigate } from 'wouter/use-browser-location';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buttonByName,
@@ -269,6 +271,18 @@ describe('a request of the public report that fails', () => {
     release();
     await settle();
     expect(parts()).toContain('issues');
+  });
+
+  it('another site opens without the frame, also after "Try again" on the first one', async () => {
+    const down = { status: 500, body: { message: 'Down' } };
+    await open('complete', { routes: { [`/api/domains/${DOMAIN}`]: down } });
+    await click(buttonByName('Try again'));
+    expect(publicFrame()).toBe(true);
+    stubFetch({}).mockImplementation(() => new Promise<Response>(() => {}));
+    act(() => navigate('/domains/99999999-9999-4999-8999-999999999999'));
+    await settle();
+    expect(pageText()).toBe('Loading...');
+    expect(publicFrame()).toBe(false);
   });
 
   it('the pages: says so in their place', async () => {

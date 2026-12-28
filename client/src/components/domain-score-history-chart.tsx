@@ -183,7 +183,7 @@ export function DomainScoreHistoryChart({
                 type="button"
                 onClick={() => toggleLine(key)}
                 aria-pressed={!isHidden}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 max-md:min-h-11 rounded-full text-xs font-medium border transition-all ${
                   isHidden
                     ? 'border-slate-200 bg-white text-slate-500 line-through'
                     : 'border-slate-300 bg-white text-slate-800'

@@ -84,7 +84,13 @@ export function useStartTargetedAnalysis(domainId: string) {
   });
 }
 
-/** The re-scan page's data, polled until the re-scan finishes. */
+const RESCAN_POLL_MS = 2500;
+const POLL_MS = 2000;
+const POLL_AFTER_ERROR_MS = 5000;
+
+const isGone = (error: Error | null) => error instanceof ApiError && error.status === 404;
+
+/** The re-scan page's data, polled until the re-scan finishes or is gone. */
 export function useRescan(id: string | undefined) {
   const qc = useQueryClient();
   return useQuery({
@@ -98,9 +104,12 @@ export function useRescan(id: string | undefined) {
       return view;
     },
     enabled: !!id,
-    refetchInterval: (query) => {
-      const status = query.state?.data?.status;
-      return status === 'complete' || status === 'failed' || status === 'paused' ? false : 2500;
+    refetchInterval: ({ state: { data, error } }) => {
+      const status = data?.status;
+      if (status === 'complete' || status === 'failed' || status === 'paused') return false;
+      if (!error) return RESCAN_POLL_MS;
+      // The page has no "Try again", so it asks again also when the first request fails.
+      return isGone(error) ? false : POLL_AFTER_ERROR_MS;
     },
   });
 }
@@ -129,9 +138,6 @@ export function useDomainScoreHistory(domainId: string | undefined, watermark?: 
   });
 }
 
-const POLL_MS = 2000;
-const POLL_AFTER_ERROR_MS = 5000;
-
 interface SiteAnalysisOptions {
   /**
    * Ask again also when the first request fails. For a caller that knows that the
@@ -157,8 +163,7 @@ export function useSiteAnalysis(
       const status = data?.siteAnalysis?.status;
       if (status === 'complete' || status === 'failed') return false;
       if (!error) return POLL_MS;
-      const gone = error instanceof ApiError && error.status === 404;
-      return gone || (!data && !keepTrying) ? false : POLL_AFTER_ERROR_MS;
+      return isGone(error) || (!data && !keepTrying) ? false : POLL_AFTER_ERROR_MS;
     },
   });
   // The domains list carries each domain's latest site score (sidebar), and

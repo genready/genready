@@ -51,7 +51,7 @@ export function BrandNamesField({ names, input, error, onInput, onChange }: Bran
           }}
           aria-invalid={message ? true : undefined}
           aria-describedby={message ? 'aiv-brand-error aiv-brand-hint' : 'aiv-brand-hint'}
-          className={`min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 focus-visible:ring-2 focus-visible:ring-blue-500 aria-[invalid]:border-red-500 dark:border-slate-600 dark:bg-slate-800 ${strongText}`}
+          className={`min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 max-md:min-h-11 focus-visible:ring-2 focus-visible:ring-blue-500 aria-[invalid]:border-red-500 dark:border-slate-600 dark:bg-slate-800 ${strongText}`}
         />
         <button type="button" onClick={add} className={secondaryButton}>
           {COPY.addName}
