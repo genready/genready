@@ -6,11 +6,11 @@ permissions:
   contents: read
 jobs:
   key:
-    name: ${{ matrix.model }}
+    name: The default model
     strategy:
       fail-fast: false
       matrix:
-        model: [gemini-3.5-flash-lite, gemini-3.1-flash-lite]
+        model: ['']
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

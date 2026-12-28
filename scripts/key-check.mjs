@@ -127,6 +127,10 @@ try {
   console.log(
     `\nprompts done: ${count(logs, /Completed prompt/g)}, HTTP 429 lines: ${count(logs, /HTTP 429/g)}`,
   );
+  const waits = logs.match(/next try is in [\d.]+ s/g) ?? [];
+  console.log(
+    `waits before a new try: ${waits.length}: ${waits.map((w) => w.replace(/[^\d.]/g, '')).join(', ')}`,
+  );
   console.log(`limits that Google named:\n${limits(logs).join('\n') || 'none'}`);
   const stats = await copy.sql(
     "select coalesce(ai_prompt_results->'ai_status'->>'reason', 'has AI text'), count(*) from analysis_reports group by 1",
