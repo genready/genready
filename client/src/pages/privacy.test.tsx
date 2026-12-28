@@ -83,6 +83,8 @@ describe('Privacy policy: WordPress plugin', () => {
       'We do not receive the site address, the counts or any data about site visitors.',
       'We leave these downloads out of our product analytics (section 2.5).',
       'Our web server writes them to its normal access log',
+      'We delete each entry after 30 days at the latest.',
+      'the browser of the administrator loads the image from GenReady, so we receive the IP address of the administrator',
     ]) {
       expect(text).toContain(part);
     }
@@ -93,6 +95,15 @@ describe('Privacy policy: WordPress plugin', () => {
     expect(retention).toContain(
       'If nobody sets the password of an account that the WordPress plugin created within 30 days, we delete the account and all its data.',
     );
+  });
+
+  // Caddy: a new log file each day, deletion of files after 23 days (roll_keep_for 552h).
+  it('gives the limit of the access log in Data retention', () => {
+    const retention = html
+      .slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights'))
+      .replace(/\s+/g, ' ');
+    expect(retention).toContain('The access log of our web server');
+    expect(retention).toContain('We delete each entry after 30 days at the latest.');
   });
 });
 

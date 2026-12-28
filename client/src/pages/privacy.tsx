@@ -220,7 +220,9 @@ export default function Privacy() {
               types of published pages and posts. For JSON-LD, it is the ID of the GenReady report
               and the title, author name and dates of one post or page. If the home page shows the
               latest posts, it sends the site title and no post details. If the administrator
-              agrees, it sends their email address to fill in the sign-in form. The plugin sets no
+              agrees, it sends their email address to fill in the sign-in form. When the plugin
+              shows a screenshot of a page, the browser of the administrator loads the image from
+              GenReady, so we receive the IP address of the administrator. The plugin sets no
               cookies and sends no data about site visitors.
             </p>
             <p>
@@ -238,7 +240,7 @@ export default function Privacy() {
               counts or any data about site visitors. We leave these downloads out of our product
               analytics (section 2.5). Our web server writes them to its normal access log, like
               every request to genready.ai: the time, the IP address, the file and the plugin
-              version. It deletes old log files automatically.
+              version. We delete each entry after 30 days at the latest.
             </p>
 
             <h3 id="marketing-email">2.8 Marketing email</h3>
@@ -787,6 +789,11 @@ export default function Privacy() {
             <p>
               Security logs (IP-based rate limiting data) are retained for up to 90 days and then
               automatically purged.
+            </p>
+            <p>
+              The access log of our web server contains each request to genready.ai: the time, the
+              IP address, the address of the page or file, and the name of the browser or program.
+              We delete each entry after 30 days at the latest.
             </p>
 
             <h2>8. Your rights</h2>
