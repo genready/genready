@@ -81,7 +81,7 @@ export function SiteMenu({ menu, onAddSite }: SiteMenuProps) {
       <DropdownMenuItem
         className={cn(menuItemClass, 'shrink-0')}
         onSelect={() => {
-          // The dialog opens when the menu is gone: two at once would fight for the focus.
+          // The dialog opens when the menu is gone. This entry could not take the focus back.
           wantsNewSite.current = true;
         }}
       >

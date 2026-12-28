@@ -13,6 +13,7 @@ import {
   stubFetch,
   type Routes,
 } from '@/components/search-console/test-utils';
+import { aiSnapshotQuery } from './use-ai-visibility';
 import { useHiddenSiteParts, useSitePartsThatAreOff } from './use-hidden-site-parts';
 import { SITE_PARTS } from '@/lib/app-paths';
 
@@ -85,12 +86,24 @@ describe('useSitePartsThatAreOff', () => {
     expect(seen.at(-1)).toEqual([]);
   });
 
-  it('asks a free account only what its plan has', async () => {
+  // The request starts the one free snapshot of the account.
+  it('never asks for the snapshot of a free account', async () => {
     auth.plan = 'free';
     const fetch = stubFetch({ ...ALL_ON, [SNAPSHOT]: notFound, [CLOUDFLARE]: cloudflareOff });
     await open('7');
-    expect(seen.at(-1)).toEqual(['visibility', 'bots']);
-    expect(requestedPaths(fetch).sort()).toEqual([CLOUDFLARE, SNAPSHOT, SEARCH].sort());
+    expect(seen.at(-1)).toEqual(['bots']);
+    expect(requestedPaths(fetch).sort()).toEqual([CLOUDFLARE, SEARCH].sort());
+  });
+
+  it('uses the answer that the section of a free account got', async () => {
+    auth.plan = 'free';
+    const fetch = stubFetch({ ...ALL_ON, [SNAPSHOT]: notFound });
+    await open('7');
+    expect(seen.at(-1)).toEqual([]);
+    await client.fetchQuery(aiSnapshotQuery('7')).catch(() => {});
+    await settle();
+    expect(seen.at(-1)).toEqual(['visibility']);
+    expect(requestedPaths(fetch).filter((path) => path === SNAPSHOT)).toHaveLength(1);
   });
 
   it('sends nothing without a site', async () => {

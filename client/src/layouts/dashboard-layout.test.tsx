@@ -38,10 +38,10 @@ const DATA: Routes = {
 const PHONE = 390;
 const DESKTOP = 1440;
 
-async function open(path: string, width = DESKTOP) {
+async function open(path: string, width = DESKTOP, routes: Routes = {}) {
   vi.stubGlobal('innerWidth', width);
   window.history.pushState({}, '', path);
-  stubFetch(DATA);
+  stubFetch({ ...DATA, ...routes });
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: Infinity, queryFn: getQueryFn({ on401: 'returnNull' }) },
@@ -56,6 +56,28 @@ async function open(path: string, width = DESKTOP) {
 async function go(path: string) {
   await act(async () => window.history.pushState({}, '', path));
   await settle();
+}
+async function pressEscape() {
+  await act(async () => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+  });
+  await settle();
+}
+const picker = () =>
+  [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('example.com'),
+  ) as HTMLElement;
+async function addSiteFromPicker() {
+  picker().focus();
+  await act(async () => {
+    picker().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  const add = [...document.querySelectorAll('[role="menuitem"]')].find((el) =>
+    el.textContent?.includes('Add a site'),
+  );
+  await click(add);
 }
 const main = () => document.querySelector('main') as HTMLElement;
 const drawer = () => document.querySelector('[role="dialog"]');
@@ -139,6 +161,22 @@ describe('the line under the page', () => {
   });
 });
 
+describe('"Add a site" in the site picker', () => {
+  it.each([
+    ['the dialog', 'pro3', 'Analyze a full site'],
+    ['the site limit', 'free', 'You have reached your site limit'],
+  ])('opens %s, and Escape goes back to the picker', async (_name, plan, title) => {
+    const usage = { body: { plan, scansToday: 0, dailyCap: null } };
+    await open('/dashboard/domains/7', DESKTOP, { '/api/usage': usage });
+    await addSiteFromPicker();
+    await vi.waitFor(() => expect(pageText()).toContain(title));
+    expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true);
+    await pressEscape();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(picker());
+  });
+});
+
 describe('on a phone', () => {
   const openDrawer = async () => {
     await open('/dashboard/domains', PHONE);
@@ -196,19 +234,14 @@ describe('on a phone', () => {
 
   it('opens the dialog to add a site after the drawer has closed', async () => {
     await open('/dashboard/domains/7', PHONE);
+    buttonByName('Menu')?.focus();
     await click(buttonByName('Menu'));
-    const picker = [...document.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('example.com'),
-    ) as HTMLElement;
-    picker.focus();
-    await act(async () => {
-      picker.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    });
-    const add = [...document.querySelectorAll('[role="menuitem"]')].find((el) =>
-      el.textContent?.includes('Add a site'),
-    );
-    await click(add);
+    await addSiteFromPicker();
     await vi.waitFor(() => expect(pageText()).toContain('Analyze a full site'));
     expect(pageText()).not.toContain('Help and docs');
+    expect(document.activeElement).toBe(document.querySelector('[placeholder="example.com"]'));
+    await pressEscape();
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(buttonByName('Menu'));
   });
 });

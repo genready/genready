@@ -65,7 +65,9 @@ export function useSitePartsThatAreOff(siteId: string | undefined): ReadonlySet<
   const tracks = hasAiTracking(user, isAdmin);
 
   const trackingOff = useIsOff(aiVisibilityQuery(id, '12w'), ask && tracks, isUnavailable);
-  const snapshotOff = useIsOff(aiSnapshotQuery(id), ask && !tracks, isUnavailable);
+  // Never ask here: this request starts the one free snapshot of the account. The
+  // menu only reads the answer that the section got.
+  const snapshotOff = useIsOff(aiSnapshotQuery(id), false, isUnavailable);
   const searchOff = useIsOff(searchConsoleConnectionsQuery, ask, isDisabled);
   const visitsOff = useIsOff(aiBotsQuery(id), ask && bots === 'full', isCloudflareDisabled);
   // Without the plan, the list of connections tells if the server has the feature.

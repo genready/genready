@@ -8,6 +8,7 @@ import { appBreadcrumb, appNav, type AppNav, type BreadcrumbItem } from '@/lib/a
 import { reportIdIn, siteIdIn, type SitePart } from '@/lib/app-paths';
 import type { Domain } from '@/lib/api-domains';
 import { apiRequest } from '@/lib/queryClient';
+import { isReportFinished } from '@/lib/report-prefetch';
 
 type CachedReport = { url: string; domainId: string | null };
 
@@ -32,24 +33,36 @@ function useScanCount(): number | undefined {
   }).data;
 }
 
-/** The report page loads the report. This reads the same cache entry and never sends a request. */
-function useCachedReport(id: string | undefined): CachedReport | undefined {
-  return useQuery<CachedReport>({ queryKey: ['/api/report', id], enabled: false }).data;
+/**
+ * The report page loads the status and then the report. This reads the same
+ * cache entries and never sends a request. `loading`: a finished report is on
+ * its way, or its status is. A running scan and a failed load are not loading.
+ */
+function useCachedReport(id: string | undefined): { report?: CachedReport; loading: boolean } {
+  const status = useQuery<{ status?: string }>({
+    queryKey: ['/api/report/status', id],
+    enabled: false,
+  });
+  const report = useQuery<CachedReport>({ queryKey: ['/api/report', id], enabled: false });
+  const onItsWay = status.data ? isReportFinished(status.data) : !status.error;
+  return { report: report.data, loading: !report.data && !report.error && onItsWay };
 }
 
 /** What the sidebar, the phone bar and the breadcrumb show for the open page. */
 export function useAppMenu(): AppMenu {
   const [location] = useLocation();
   const { account, hasCmsAccess, isAdmin } = useAuth();
-  const sites = useDomainsList().data?.domains;
+  const { data: siteList, isError: sitesFailed } = useDomainsList();
+  const sites = siteList?.domains;
   const scanCount = useScanCount();
   const reportId = reportIdIn(location);
-  const report = useCachedReport(reportId);
+  const { report, loading } = useCachedReport(reportId);
 
-  // Null: the page belongs to no site. Undefined: the report or the list still loads.
+  // Null: the page belongs to no known site. Undefined: the report or the list still loads.
   let pageSite: string | null | undefined;
   if (!reportId) pageSite = siteIdIn(location) ?? null;
-  else if (report && sites) pageSite = sites.find((s) => s.id === report.domainId)?.id ?? null;
+  else if (loading || (report && !sites && !sitesFailed)) pageSite = undefined;
+  else pageSite = sites?.find((s) => s.id === report?.domainId)?.id ?? null;
   const siteId = useLastKnown(pageSite) ?? undefined;
 
   const hiddenParts = useHiddenSiteParts(siteId);

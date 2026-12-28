@@ -190,13 +190,54 @@ describe('an open report', () => {
     },
   );
 
-  it('keeps the menu of the site while the report loads', async () => {
+  const STATUS = ['/api/report/status', 'a'];
+  const REPORT = ['/api/report', 'a'];
+  const fail = (queryKey: string[]) =>
+    client
+      .fetchQuery({ queryKey, queryFn: () => Promise.reject(new Error('404')) })
+      .catch(() => {});
+  async function openFromSite() {
     await open('/dashboard/domains/7/pages');
     await act(async () => window.history.pushState({}, '', '/dashboard/report/a'));
+  }
+
+  it('keeps the menu of the site while a finished report loads', async () => {
+    await openFromSite();
     expect(link('Pages')?.getAttribute('aria-current')).toBe('page');
-    client.setQueryData(['/api/report', 'a'], report(null));
+    client.setQueryData(STATUS, { status: 'complete' });
+    await settle();
+    expect(link('Pages')?.getAttribute('aria-current')).toBe('page');
+    client.setQueryData(REPORT, report(null));
     await settle();
     expect(link('Overview')).toBeUndefined();
+  });
+
+  it('names no site during a scan, and its own site after it', async () => {
+    await openFromSite();
+    client.setQueryData(STATUS, { status: 'processing' });
+    await settle();
+    expect(button('example.com')).toBeUndefined();
+    expect(link('Page scans 12')?.getAttribute('aria-current')).toBe('page');
+    client.setQueryData(STATUS, { status: 'complete' });
+    client.setQueryData(REPORT, report('8'));
+    await settle();
+    expect(button('example.org')).toBeDefined();
+  });
+
+  it('names no site when the status does not load', async () => {
+    await openFromSite();
+    await fail(STATUS);
+    await settle();
+    expect(button('example.com')).toBeUndefined();
+    expect(link('Page scans 12')?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('names no site when the report of a finished scan does not load', async () => {
+    await openFromSite();
+    client.setQueryData(STATUS, { status: 'complete' });
+    await fail(REPORT);
+    await settle();
+    expect(button('example.com')).toBeUndefined();
   });
 });
 

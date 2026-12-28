@@ -6,7 +6,9 @@ import { describeAddDomainError } from '../lib/add-domain-errors';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { describeSiteRunError } from '@/lib/site-run-errors';
+import { useFocusReturn } from '@/hooks/use-focus-return';
 import { CloudOnly } from '@/components/cloud-only';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 interface Props {
   open: boolean;
@@ -20,8 +22,7 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
   const [startingAnalysis, setStartingAnalysis] = useState(false);
   const { user } = useAuth();
   const { toast } = useToast();
-
-  if (!open) return null;
+  const focusReturn = useFocusReturn();
 
   const busy = creating || startingAnalysis;
 
@@ -69,22 +70,20 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
     : null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      {/* Announced as a dialog, and Escape closes it, like the other dialogs. */}
-      <div
-        className="bg-white rounded-xl p-6 max-w-md w-full shadow-xl"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="add-domain-title"
-        onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && !busy && onClose()}>
+      <DialogContent
+        className="block max-w-md bg-white"
+        {...focusReturn}
+        // A click beside the dialog must not throw the address away.
+        onInteractOutside={(event) => event.preventDefault()}
       >
-        <h2 id="add-domain-title" className="text-xl font-semibold mb-1">
+        <DialogTitle className="mb-1 pr-6 text-xl leading-7 tracking-normal">
           Analyze a full site
-        </h2>
-        <p className="text-sm text-gray-500 mb-4">
+        </DialogTitle>
+        <DialogDescription className="mb-4 text-gray-500">
           We'll find your site's pages right away, then you choose which ones to analyze. You can
           verify that you own the site later.
-        </p>
+        </DialogDescription>
         <input
           className="w-full border border-gray-300 rounded-lg px-3 py-2 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="example.com"
@@ -124,7 +123,7 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
             {creating ? 'Adding site…' : startingAnalysis ? 'Starting analysis…' : 'Analyze site'}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

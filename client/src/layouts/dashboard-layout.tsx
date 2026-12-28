@@ -136,7 +136,7 @@ function PhoneBar({ menu, onAddSite }: PhoneBarProps) {
           <AppSidebar
             menu={menu}
             onAddSite={() => {
-              // Two dialogs at once would fight for the focus.
+              // The dialog opens when the drawer is gone, and gives the focus back to Menu.
               wantsNewSite.current = true;
               setOpen(false);
             }}
