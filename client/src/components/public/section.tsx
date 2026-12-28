@@ -1,15 +1,61 @@
 import type { ReactNode } from 'react';
+import { Check } from 'lucide-react';
 import { Link } from 'wouter';
+import { PLANS } from '@shared/plans';
+import { Button } from '@/components/ui/button';
 import { TRIAL_BUTTON, TRIAL_TERMS } from '@/components/pricing/pricing-content';
 import { UrlInputForm } from '@/components/url-input-form';
 import type { useScanLauncher } from '@/hooks/use-scan-launcher';
+import { soldPlanNames } from '@/lib/ai-bots';
 import { EXAMPLE_LABEL } from './example-label';
-import { FOCUS_RING, H2, WRAP } from './styles';
+import { FOCUS_RING, H2, TEXT_LINK, WRAP } from './styles';
 
 const TONES = {
   white: 'border-y border-slate-200 bg-white',
   ground: 'bg-slate-50',
 } as const;
+
+/** The opening of a page about a paid feature: the trial first, then a free scan of one page. */
+export function ProductHero({ title, lead }: { title: string; lead: string }) {
+  return (
+    <section aria-labelledby="hero-title" className="bg-white py-14 md:py-20">
+      <div className={WRAP}>
+        <h1
+          id="hero-title"
+          className="max-w-[20ch] text-4xl [text-wrap:balance] font-bold leading-[1.08] tracking-tight text-slate-900 md:text-5xl lg:text-[3.6rem]"
+        >
+          {title}
+        </h1>
+        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-600 md:text-xl">{lead}</p>
+        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
+          <Button asChild size="lg" className="text-base">
+            <Link href="/pricing">{TRIAL_BUTTON}</Link>
+          </Button>
+          <a href="#scan" className={TEXT_LINK}>
+            Scan one page for free
+          </a>
+        </div>
+        <p className="mt-6 max-w-2xl text-sm text-slate-600">
+          {`Part of the ${soldPlanNames()} plans, from $${PLANS.pro1.monthlyPrice} a month. ${TRIAL_TERMS}`}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** Three or more facts with a check mark. */
+export function FactList({ items }: { items: readonly string[] }) {
+  return (
+    <ul className="space-y-3">
+      {items.map((item) => (
+        <li key={item} data-fact className="flex gap-3 leading-relaxed text-slate-700">
+          <Check aria-hidden className="mt-1 h-4 w-4 shrink-0 text-emerald-700" />
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** One part of a public page: the title labels it, and a link can point to the title. */
 export function PublicSection({

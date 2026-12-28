@@ -29,6 +29,7 @@ const PUBLIC_PAGES = [
     'pricing',
     'privacy',
     'refund',
+    'site-scans',
     'support',
     'terms',
     'wordpress',

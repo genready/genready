@@ -8,6 +8,7 @@ export interface NavLink {
 }
 
 export const PRODUCT_LINKS: readonly NavLink[] = [
+  { href: '/site-scans', label: 'Page and site scans' },
   { href: '/ai-bot-visits', label: 'AI bot visits' },
   { href: '/js-rendering', label: 'JavaScript rendering check' },
   { href: '/wordpress', label: 'WordPress plugin' },

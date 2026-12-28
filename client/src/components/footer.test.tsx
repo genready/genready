@@ -30,6 +30,7 @@ describe('the footer of the cloud', () => {
   it('has four groups of public pages', () => {
     expect(groupsOf(render())).toEqual({
       Product: [
+        '/site-scans',
         '/ai-bot-visits',
         '/js-rendering',
         '/wordpress',

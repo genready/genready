@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { staticPageMeta } from '@shared/pageMeta';
+import { BASE_URL, staticPageMeta } from '@shared/pageMeta';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
 import { JsonLd } from '@/components/json-ld';
@@ -42,7 +42,7 @@ export function ProductPage({
       {
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'GenReady', item: 'https://genready.ai' },
+          { '@type': 'ListItem', position: 1, name: 'GenReady', item: BASE_URL },
           { '@type': 'ListItem', position: 2, name, item: meta.canonical },
         ],
       },
