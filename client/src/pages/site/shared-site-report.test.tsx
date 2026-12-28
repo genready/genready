@@ -16,10 +16,7 @@ import {
 import { DOMAIN } from '@/components/ai-visibility/test-fixtures';
 import { mdSiteFix } from '@shared/content/markdownForAgents';
 import { renderToString } from 'react-dom/server';
-import { AgentStandardsCard } from '@/components/agent-standards-card';
 import { AiAccessMap } from '@/components/ai-access-map';
-import { LlmsCoverageCard } from '@/components/llms-coverage-card';
-import { SectionGrades } from '@/components/section-grades';
 import SharedSiteReport from './shared-site-report';
 import {
   h1,
@@ -148,7 +145,9 @@ const REPORT = [
   'standards',
   'schema',
 ];
-const OWNER_WORDS = /\byour\b|Scan the site|Scan again|Run a new analysis|so do this last/i;
+/** A request to scan, and words about the sites of the reader. */
+const NOT_FOR_A_READER =
+  /Scan the site|Scan again|Run a new analysis|Run the same kind|your sites/i;
 
 const blocked = { bot: 'GPTBot', purpose: 'training', fullyBlocked: true, blockedSections: [] };
 const CHECKS = {
@@ -325,7 +324,7 @@ describe('the shared report of a site', () => {
     expect(h1()).toEqual(['Site not found']);
     expect(publicFrame()).toBe(true);
     expect(linkByName('Go to the home page')?.getAttribute('href')).toBe('/');
-    expect(pageText()).not.toMatch(OWNER_WORDS);
+    expect(pageText()).not.toMatch(NOT_FOR_A_READER);
   });
 
   it('on a site that is not there, offers a signed-in person their sites', async () => {
@@ -390,41 +389,52 @@ describe('the shared report of a site', () => {
     expect(found.filter(([level]) => level === 2)).toHaveLength(4);
   });
 
-  it('shows no empty trend or history, and no words for the owner', async () => {
+  it('shows no empty trend or history, no request to scan and no way to own sites', async () => {
     showRealParts();
     await open('complete', { routes: history(1) });
     expect(pageText()).not.toMatch(/Score History|Issue trends|Change vs|compare with/);
-    expect(pageText()).not.toMatch(OWNER_WORDS);
+    expect(pageText()).not.toMatch(NOT_FOR_A_READER);
     expect(pageText()).toContain('This report does not have this check.');
-    expect(pageText()).toContain('Average score for each part of this site');
+    expect(document.querySelector('a[href^="/dashboard"]')).toBeNull();
   });
 
-  it('words the results of the checks and the trend for a reader', async () => {
+  it('words the trend for a reader, with no request to scan', async () => {
     showRealParts();
     await open('complete', { routes: history(2), scan: { siteChecks: CHECKS } });
-    expect(pageText()).toContain('citing the pages of this site');
     expect(pageText()).toContain('2 more issues than the run before');
-    expect(pageText()).toContain('No llms.txt found.');
-    expect(pageText()).toContain('Served on 0 of 8 pages.');
-    expect(pageText()).not.toMatch(OWNER_WORDS);
+    expect(pageText()).not.toMatch(NOT_FOR_A_READER);
+  });
+
+  it('keeps the findings and the advice about the site, also where they say "your"', async () => {
+    showRealParts();
+    const llmsTxt = {
+      present: true,
+      status: 'warn',
+      listedCount: 2,
+      matchedCount: 2,
+      topPagesMissing: [],
+      staleEntries: [],
+      conformance: { level: 'malformed', findings: [{ code: 'h1', message: 'No H1 heading.' }] },
+      discovery: { describedByLink: false },
+    };
+    await open('complete', { scan: { siteChecks: { ...CHECKS, llmsTxt } } });
+    expect(pageText()).toContain('No H1 heading.');
+    expect(pageText()).toContain('the address of your llms.txt');
+    expect(pageText()).toContain(mdSiteFix({ state: 'none' }));
+    expect(pageText()).toContain('citing your pages');
+    cleanup();
+    showRealParts();
+    await open('complete', { scan: { siteChecks: CHECKS } });
+    expect(pageText()).toContain('so do this last.');
   });
 });
 
-// The same components show the site to its owner, with the texts for the owner.
-describe('the texts of the parts for the owner', () => {
-  it('stay as they were', () => {
-    showRealParts();
-    const owner = renderToString(
-      <>
-        <AiAccessMap check={undefined} />
-        <LlmsCoverageCard check={CHECKS.llmsTxt as never} />
-        <AgentStandardsCard check={CHECKS.agentStandards as never} />
-        <SectionGrades pages={['a', 'b', 'c'].map((p) => ({ url: `/docs/${p}`, overall: 80 }))} />
-      </>,
+// The same components show the site to its owner.
+describe('a check that the report does not have', () => {
+  it('asks the owner for a new scan', () => {
+    view.real = true;
+    expect(renderToString(<AiAccessMap check={undefined} />)).toContain(
+      'Run a new analysis to get this check.',
     );
-    expect(owner).toContain('Run a new analysis to get this check.');
-    expect(owner).toContain('so do this last.');
-    expect(owner).toContain('Send a markdown version of your pages');
-    expect(owner).toContain('each part of your site');
   });
 });

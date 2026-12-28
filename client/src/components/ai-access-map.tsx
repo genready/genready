@@ -44,7 +44,6 @@ export function AiAccessMap({
   readOnly = false,
 }: {
   check: AiAccessMapResult | CheckError | undefined;
-  /** A reader of a shared report: the pages are not theirs. */
   readOnly?: boolean;
 }) {
   const resolved = check && !isCheckError(check) ? check : null;
@@ -119,7 +118,7 @@ export function AiAccessMap({
             <div>
               <p className="text-sm text-slate-600 mb-2">
                 robots.txt keeps these crawlers out. That is a choice about AI training. It does not
-                stop AI search from citing {readOnly ? 'the pages of this site' : 'your pages'}.
+                stop AI search from citing your pages.
               </p>
               <BotList bots={training} badge="bg-slate-50 text-slate-600 border border-slate-200" />
             </div>

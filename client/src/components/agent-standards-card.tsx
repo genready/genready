@@ -12,20 +12,14 @@ function MoreLine({ total, shown }: { total: number; shown: number }) {
   return total > shown ? <li className="text-slate-500">and {total - shown} more</li> : null;
 }
 
-function MarkdownCoverageBlock({
-  entry,
-  readOnly,
-}: {
-  entry: AgentStandardEntry;
-  readOnly: boolean;
-}) {
+function MarkdownCoverageBlock({ entry }: { entry: AgentStandardEntry }) {
   const c = entry.coverage!;
   return (
     <div className="ml-6 mt-1 space-y-1 text-xs text-slate-600" data-testid="markdown-coverage">
       {mdCoverageSummary(c).map((line) => (
         <p key={line}>{line}</p>
       ))}
-      {!readOnly && entry.fix && <p className="text-slate-700">{entry.fix}</p>}
+      {entry.fix && <p className="text-slate-700">{entry.fix}</p>}
       {(c.failingPagesTotal > 0 || c.varyMissingTotal > 0) && (
         <details>
           <summary className="cursor-pointer font-medium text-slate-700">Show the pages</summary>
@@ -66,7 +60,6 @@ export function AgentStandardsCard({
   readOnly = false,
 }: {
   check: AgentStandardsResult | CheckError | undefined;
-  /** A reader of a shared report: no fix text, which speaks to the owner. */
   readOnly?: boolean;
 }) {
   return (
@@ -100,7 +93,7 @@ export function AgentStandardsCard({
                   <span className="text-slate-900">{s.label}</span>
                   <span className="sr-only">{s.detected ? 'Detected' : 'Not detected'}</span>
                 </div>
-                {s.coverage && <MarkdownCoverageBlock entry={s} readOnly={readOnly} />}
+                {s.coverage && <MarkdownCoverageBlock entry={s} />}
               </li>
             ))}
           </ul>

@@ -6,7 +6,7 @@ import type { ReadySite } from './use-site';
 
 interface PagesPartProps {
   site: ReadySite;
-  /** The shared report: under an h2 of the page, so the headings are h3, and worded for a reader. */
+  /** The shared report: under an h2 of the page, so its headings are h3. */
   readOnly?: boolean;
 }
 
@@ -28,7 +28,6 @@ export function PagesPart({ site, readOnly = false }: PagesPartProps) {
       </section>
       <SectionGrades
         headingAs={Title}
-        readOnly={readOnly}
         pages={pages.map(({ url, pageType, report }) => ({
           url,
           pageType,

@@ -31,7 +31,6 @@ export function LlmsCoverageCard({
   readOnly = false,
 }: {
   check: LlmsTxtCoverageResult | CheckError | undefined;
-  /** A reader of a shared report: no advice to the owner of the file. */
   readOnly?: boolean;
 }) {
   return (
@@ -43,8 +42,8 @@ export function LlmsCoverageCard({
       )}
       {check && !isCheckError(check) && !check.present && (
         <p className="text-sm text-slate-600 mt-2">
-          No llms.txt found. Some coding agents and tools read this file. Google Search ignores it
-          {readOnly ? '.' : ', so do this last.'}
+          No llms.txt found. Some coding agents and tools read this file. Google Search ignores it,
+          so do this last.
         </p>
       )}
       {check && !isCheckError(check) && check.present && (
@@ -78,7 +77,7 @@ export function LlmsCoverageCard({
               {check.staleEntries.length} listed pages no longer resolve
             </div>
           )}
-          {!readOnly && check.conformance && check.conformance.findings.length > 0 && (
+          {check.conformance && check.conformance.findings.length > 0 && (
             <ul className="list-disc pl-5 space-y-1 text-slate-600">
               {check.conformance.findings.slice(0, 3).map((f) => (
                 <li key={f.code}>{f.message}</li>
@@ -87,8 +86,8 @@ export function LlmsCoverageCard({
           )}
           {check.discovery && !check.discovery.describedByLink && (
             <div className="text-slate-500 text-xs">
-              No rel=&quot;describedby&quot; link, so a tool has to know the address of{' '}
-              {readOnly ? 'the' : 'your'} llms.txt.
+              No rel=&quot;describedby&quot; link, so a tool has to know the address of your
+              llms.txt.
             </div>
           )}
           {check.fullVariantPresent && (
