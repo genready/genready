@@ -344,6 +344,7 @@ router.post(
       // Synchronous mode: wait for completion (capped concurrency — see syncWaitSlots)
       if (waitForCompletion && syncWaitSlots.tryAcquire()) {
         // Also when the client is gone or the request timed out while a read hangs.
+        // Only `res` says that the client is gone: `req` is closed after its body.
         let isWaiting = true;
         const endWait = () => {
           if (isWaiting) syncWaitSlots.release();
@@ -357,16 +358,10 @@ router.post(
           let pollIntervalMs = 500; // start fast, back off exponentially
           const startTime = Date.now();
 
-          // Track client disconnection to stop polling early
-          let clientDisconnected = false;
-          req.on('close', () => {
-            clientDisconnected = true;
-          });
-
-          while (Date.now() - startTime < maxWaitMs && !clientDisconnected && !res.headersSent) {
+          while (Date.now() - startTime < maxWaitMs && isWaiting && !res.headersSent) {
             await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
             pollIntervalMs = Math.min(pollIntervalMs * 2, 2_000); // 500 → 1000 → 2000 → 2000...
-            if (clientDisconnected) break;
+            if (!isWaiting) break;
 
             const currentReport = await storage.getAnalysisReport(report.id, {
               userId: req.account!.ownerId,

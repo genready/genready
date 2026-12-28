@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
@@ -390,6 +392,38 @@ describe('POST /api/v1/analyze', () => {
 
     mockAwaitReconcile.mockResolvedValue(true);
     expect((await send()).status).toBe(200);
+  });
+
+  // Its place is free at once, so a loop that goes on has no limit in number.
+  it('stops reading the report when the client leaves', async () => {
+    mockGetReport.mockResolvedValue(report('https://other.com/', { status: 'analyzing' }));
+    const server = (await app()).listen(0, '127.0.0.1');
+    try {
+      await once(server, 'listening');
+      const client = new AbortController();
+      const answer = fetch(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/analyze`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: 'https://other.com/',
+            options: { waitForCompletion: true },
+          }),
+          signal: client.signal,
+        },
+      ).catch(() => 'left');
+      await vi.waitFor(() => expect(mockGetReport).toHaveBeenCalled(), 3000);
+      client.abort();
+      expect(await answer).toBe('left');
+
+      const reads = mockGetReport.mock.calls.length;
+      // The next read would come after 1 second.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      expect(mockGetReport).toHaveBeenCalledTimes(reads);
+    } finally {
+      server.close();
+    }
   });
 
   it('writes the final status onto the reserved row, not a second row', async () => {
