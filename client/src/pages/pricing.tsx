@@ -227,7 +227,7 @@ export default function Pricing() {
 
         {/* ── Pricing Cards ── */}
         <section className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 pb-12">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch max-w-page mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
             <FreeCard signedIn={!!user} />
             {(['pro', 'agency'] as const).map((family) => (
               <PaidCard

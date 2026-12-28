@@ -13,8 +13,6 @@ import { pagePath } from '@/lib/page-path';
 import { bodyText, divider, quietText, secondaryButton, strongText } from '../ai-visibility/styles';
 import { ScanButton } from './scan-button';
 
-const linkButton = `${secondaryButton} hover:text-slate-700 dark:hover:text-slate-200`;
-
 interface RowProps {
   page: AiBotPage;
   /** The list of open issues. Missing when there is none: no report yet, or the public page. */
@@ -32,7 +30,7 @@ function RowAction({ page, path, issuesHref }: RowProps & { path: string }) {
         href={appReportPath(page.reportId)}
         data-button
         aria-label={label}
-        className={linkButton}
+        className={secondaryButton}
       >
         {COPY.open}
       </Link>
@@ -41,7 +39,7 @@ function RowAction({ page, path, issuesHref }: RowProps & { path: string }) {
   // The list has nothing about a page that only gave an error.
   if (page.problem.kind === 'status' || !issuesHref) return null;
   return (
-    <Link href={issuesHref} data-button aria-label={label} className={linkButton}>
+    <Link href={issuesHref} data-button aria-label={label} className={secondaryButton}>
       {COPY.open}
     </Link>
   );

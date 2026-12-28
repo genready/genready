@@ -249,7 +249,7 @@ export default function ForAgencies() {
                   v: AGENCY50.monitoredDomains,
                   l: `client sites on the largest ${AGENCY50.label} plan`,
                 },
-                { v: 'Weekly', l: 'site scan of every site' },
+                { v: 'Weekly', l: 'scan of every site' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-blue-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
@@ -375,7 +375,7 @@ export default function ForAgencies() {
               </div>
 
               <div className="relative rounded-xl border-2 border-blue-300 bg-gradient-to-br from-blue-50/60 to-white p-7 shadow-md">
-                <span className="absolute -top-3 left-7 rounded-full bg-blue-600 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+                <span className="absolute -top-3 left-7 rounded-full bg-primary px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
                   For client work
                 </span>
                 <h3 className="text-xl font-bold text-slate-900">

@@ -138,7 +138,7 @@ function ListenLabel({ answers }: { answers: number }) {
     >
       <span
         aria-hidden
-        className={`h-1.5 w-1.5 rounded-full ${fresh ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-blue-600 dark:bg-blue-400'}`}
+        className={`h-1.5 w-1.5 rounded-full ${fresh ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-primary dark:bg-blue-400'}`}
       />
       {fresh ? COPY.newThisWeek : COPY.aiCitesThread}
     </span>

@@ -62,7 +62,7 @@ const choiceClass = (selected: boolean) =>
     'rounded-md border px-3 py-2 text-left text-sm transition-colors',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
     selected
-      ? 'border-primary bg-primary/5 text-slate-900 ring-1 ring-primary'
+      ? 'border-primary bg-blue-50 text-slate-900 ring-1 ring-primary'
       : 'border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50',
   );
 

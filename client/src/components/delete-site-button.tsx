@@ -18,7 +18,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { SITES_PATH } from '@/lib/app-paths';
 import { useDeleteDomain } from '../hooks/use-domains';
@@ -83,7 +83,7 @@ export function DeleteSiteButton({ domainId, hostname }: DeleteSiteButtonProps) 
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            className="bg-red-600 hover:bg-red-700"
+            className={buttonVariants({ variant: 'destructive' })}
             onClick={confirm}
             data-testid="button-confirm-delete-site"
           >

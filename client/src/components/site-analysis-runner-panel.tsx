@@ -152,7 +152,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
           <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
             <div
               className={`h-full transition-all duration-300 ease-out ${
-                isPaused ? 'bg-amber-500' : 'bg-blue-600'
+                isPaused ? 'bg-amber-500' : 'bg-primary'
               }`}
               style={{ width: `${pct}%` }}
             />
@@ -177,13 +177,12 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
         </div>
         {pages.length > 0 && <RankedPagesTable pages={pages} />}
         <div className="mt-6 flex justify-end">
-          <Link
-            href={sitePath(siteAnalysis.domainId)}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-          >
-            View site report
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
+          <Button asChild>
+            <Link href={sitePath(siteAnalysis.domainId)}>
+              View site report
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
         </div>
       </div>
     );

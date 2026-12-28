@@ -23,6 +23,7 @@ import { useUpdateDomainClientName } from '../hooks/use-domains';
 import type { User } from '../hooks/use-auth';
 import type { Domain } from '../lib/api-domains';
 import { hasFeature } from '@shared/plans';
+import { Button } from '@/components/ui/button';
 
 export const CLIENT_NAME_MAX_LENGTH = 120;
 
@@ -70,7 +71,7 @@ export function PdfClientNameFields({ value, onChange }: PdfClientNameFieldsProp
         autoComplete="organization"
         onChange={(e) => onChange(e.target.value)}
         aria-describedby="pdf-client-name-hint"
-        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 max-md:min-h-11 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
         data-testid="input-client-name"
       />
       <p id="pdf-client-name-hint" className="text-xs text-slate-600">
@@ -160,26 +161,17 @@ function PdfDownloadForm(props: DomainPdfDownloadDialogProps) {
       )}
 
       <DialogFooter className="gap-2 sm:gap-0">
-        <button
-          type="button"
-          onClick={() => onOpenChange(false)}
-          className="px-3 py-2 text-sm font-medium text-slate-700 rounded-lg hover:bg-slate-100"
-        >
+        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
           Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={update.isPending}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-          data-testid="button-confirm-pdf-download"
-        >
+        </Button>
+        <Button type="submit" disabled={update.isPending} data-testid="button-confirm-pdf-download">
           {update.isPending ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            <Loader2 className="animate-spin" aria-hidden />
           ) : (
-            <Download className="h-4 w-4" aria-hidden />
+            <Download aria-hidden />
           )}
           Download PDF
-        </button>
+        </Button>
       </DialogFooter>
     </form>
   );

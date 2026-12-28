@@ -11,6 +11,7 @@ import {
   type ExtCategory,
   type PathTreeNode,
 } from '../lib/url-filter-utils';
+import { Button } from '@/components/ui/button';
 
 interface Props {
   discovered: ClassifiedUrl[];
@@ -369,13 +370,12 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
           {selectedCount + extraUrls.length} page
           {selectedCount + extraUrls.length === 1 ? '' : 's'} selected
         </div>
-        <button
-          className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+        <Button
           disabled={submitting || selectedCount + extraUrls.length === 0}
           onClick={handleSubmit}
         >
           {submitting ? 'Starting the scan...' : 'Scan the site'}
-        </button>
+        </Button>
       </div>
     </div>
   );

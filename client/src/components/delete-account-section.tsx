@@ -10,7 +10,7 @@ import {
 } from '@/lib/delete-account';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -195,7 +195,7 @@ function DeleteAccountCard({ email, hasPassword }: DeleteAccountCardProps) {
                 <Button
                   type="submit"
                   disabled={!ready || deleteMutation.isPending}
-                  className="bg-red-600 text-white hover:bg-red-700"
+                  className={buttonVariants({ variant: 'destructive' })}
                   data-testid="button-confirm-delete-account"
                 >
                   {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

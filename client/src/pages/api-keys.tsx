@@ -4,7 +4,7 @@ import { apiRequest } from '@/lib/queryClient';
 import { ownText } from '@shared/planSentences';
 import { AppPage } from '@/components/app-page';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
@@ -63,6 +63,7 @@ import { DEFAULT_DIALOG_WEBHOOK_EVENTS } from '@shared/webhookEvents';
 import { WebhookEventPicker } from '@/components/webhook-events';
 import { BASE_URL } from '@shared/pageMeta';
 import { CloudOnly } from '@/components/cloud-only';
+import { wholeTicks } from '@/lib/whole-ticks';
 
 interface ApiKeyItem {
   id: string;
@@ -895,7 +896,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                       <div>
                         <Label>API Key</Label>
                         <select
-                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          className="w-full rounded-md border border-input bg-background px-3 py-2 max-md:min-h-11 text-sm"
                           value={selectedKeyId || ''}
                           onChange={(e) => setSelectedKeyId(e.target.value || null)}
                         >
@@ -1027,7 +1028,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                           <AlertDialogFooter>
                             <AlertDialogCancel>Cancel</AlertDialogCancel>
                             <AlertDialogAction
-                              className="bg-red-600 hover:bg-red-700"
+                              className={buttonVariants({ variant: 'destructive' })}
                               onClick={() => deleteMutation.mutate(webhook.id)}
                             >
                               Delete
@@ -1217,7 +1218,7 @@ function KeyRow({
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                 <AlertDialogAction
-                  className="bg-red-600 hover:bg-red-700"
+                  className={buttonVariants({ variant: 'destructive' })}
                   onClick={() => onRevoke(apiKey.id)}
                 >
                   Revoke Key
@@ -1249,13 +1250,13 @@ function UsageChart({
         className="text-slate-400"
       >
         {/* Y-axis gridlines */}
-        {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-          const y = chartHeight - frac * chartHeight + 10;
+        {wholeTicks(maxValue).map((tick) => {
+          const y = chartHeight - (tick / maxValue) * chartHeight + 10;
           return (
-            <g key={frac}>
+            <g key={tick}>
               <line x1={30} y1={y} x2="100%" y2={y} stroke="currentColor" strokeOpacity={0.15} />
               <text x={26} y={y + 3} textAnchor="end" fontSize={9} fill="currentColor">
-                {Math.round(maxValue * frac)}
+                {tick}
               </text>
             </g>
           );

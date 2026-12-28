@@ -14,7 +14,7 @@ interface SetupStepsProps {
 const circleBase =
   'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums';
 const circle = {
-  done: `${circleBase} bg-blue-600 text-white`,
+  done: `${circleBase} bg-primary text-white`,
   current: `${circleBase} border-2 border-blue-600 bg-white text-blue-700 dark:bg-slate-900 dark:text-blue-300`,
   todo: `${circleBase} border border-slate-300 text-slate-500 dark:border-slate-600 dark:text-slate-400`,
 } as const;
@@ -52,7 +52,7 @@ export function SetupSteps({ labels, step, reached, onGo }: SetupStepsProps) {
                 type="button"
                 aria-label={label}
                 onClick={() => onGo(i)}
-                className="flex items-center gap-2 rounded-md py-1 pr-1 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="flex items-center gap-2 rounded-md py-1 pr-1 max-md:min-h-11 max-md:min-w-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 {content}
               </button>
@@ -63,7 +63,7 @@ export function SetupSteps({ labels, step, reached, onGo }: SetupStepsProps) {
               <span
                 aria-hidden
                 className={`h-0.5 min-w-[1rem] flex-1 rounded-full ${
-                  i < step ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'
+                  i < step ? 'bg-primary' : 'bg-slate-200 dark:bg-slate-700'
                 }`}
               />
             )}

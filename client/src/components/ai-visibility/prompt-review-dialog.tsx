@@ -241,12 +241,7 @@ export function PromptReviewDialog(props: PromptReviewDialogProps) {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{COPY.keepOpen}</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={onClose}
-                className="bg-blue-600 text-white hover:bg-blue-700"
-              >
-                {COPY.closeAnyway}
-              </AlertDialogAction>
+              <AlertDialogAction onClick={onClose}>{COPY.closeAnyway}</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

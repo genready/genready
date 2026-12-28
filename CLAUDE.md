@@ -12,7 +12,14 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - `shared/` — types/schemas shared between server and client. `pageMeta.ts` is the single source of page titles and canonicals
 - `mcp-server/` — MCP server exposing the analyzer to agents
 - `scripts/` — ops and build tooling (prerender, watchdog, seeds)
-- `e2e/` — Playwright specs. `ssr` and `accessibility` run against production after each deploy (`.github/workflows/post-deploy-smoke.yml`). The others need a login or a report ID and run by hand. The domain specs read the site `hdrobots.com` in the e2e test database (`e2e/fixtures.ts`). Run them against a local server on that database, never against production. The `server/tests/*.db.test.ts` files need `WP_DB_TESTS=1` and the e2e test database. CI runs them after the unit tests when the `E2E_DATABASE_URL` secret is set
+- `e2e/` — Playwright specs. `ssr` and `accessibility` run against production after each deploy (`.github/workflows/post-deploy-smoke.yml`). The others need a login or a report ID and run by hand. The domain specs start at `/dashboard/domains` and open the site `hdrobots.com` of the e2e test database (`openFixtureDomain` in `e2e/fixtures.ts`). Run them against a local server on that database, never against production. The `server/tests/*.db.test.ts` files need `WP_DB_TESTS=1` and the e2e test database. CI runs them after the unit tests when the `E2E_DATABASE_URL` secret is set
+
+## App routes
+
+- The signed-in app has one layout, `client/src/layouts/dashboard-layout.tsx`, with flat routes: an absolute path for each page, no nested router. `client/src/lib/app-paths.ts` has the paths and the list of prefixes that go to this layout (`usesAppLayout`). A new page needs its route there, and its path in `shared/appRoutes.ts`.
+- Two pages of the app also have a public address with the public header, for people who do not own the item: `/report/:id` (app: `/dashboard/report/:id`) and `/domains/:id` (app: `/dashboard/domains/:id`). The public address sends the owner to the app and keeps the query.
+- Each part of a site has its own address, `/dashboard/domains/:id/:part` (`shared/siteParts.ts`). Each tab of a page report has `?tab=` (`client/src/lib/report-tabs.ts`).
+- The texts say "site". Addresses, API fields and table names say "domain".
 
 ## Commands
 
