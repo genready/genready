@@ -9,6 +9,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 import { apiError, apiRateLimited, apiResponse, zodIssueDetails } from '../utils/apiResponse';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
 import { errorKind, errorText } from '../utils/logSafeError';
@@ -204,7 +205,7 @@ const accountBody = z.object({
   siteUrl: httpUrl,
   proofId: z.string().regex(/^[a-f0-9]{32}$/, 'proofId must be 32 hex characters'),
   proofHash: z.string().regex(/^[a-f0-9]{64}$/, 'proofHash must be 64 hex characters'),
-  scanTokens: z.array(z.string().regex(SCAN_TOKEN_RE)).max(10).default([]),
+  scanTokens: limitedList(z.array(z.string().regex(SCAN_TOKEN_RE)), 10).default([]),
 });
 
 export interface WpAccountInput {

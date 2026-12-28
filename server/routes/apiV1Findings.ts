@@ -13,6 +13,7 @@
  */
 import { Router, type Response } from 'express';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 import { storedApiKeyId } from '../services/apiKeyService';
 import { apiResponse, apiError } from '../utils/apiResponse';
@@ -63,7 +64,7 @@ const verifyRequestSchema = z
     reportId: z.string().uuid().optional(),
     domainId: z.string().uuid().optional(),
     siteAnalysisId: z.string().uuid().optional(),
-    findingIds: z.array(z.string().min(1).max(200)).max(100).optional(),
+    findingIds: limitedList(z.array(z.string().min(1).max(200)), 100).optional(),
   })
   .refine(
     (body) => [body.reportId, body.domainId, body.siteAnalysisId].filter(Boolean).length === 1,

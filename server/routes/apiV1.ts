@@ -37,6 +37,7 @@ import { apiUsageLog } from '@shared/schemas/api';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 import { gateApiReport } from '../utils/apiResponseGating';
 import { nextDay } from '../services/billingWindow';
 import { createSlotCounter } from '../utils/slotCounter';
@@ -843,15 +844,20 @@ async function webhookOutOfReach(
 }
 
 const webhookEventEnum = z.enum(KNOWN_WEBHOOK_EVENTS);
+/** As in routes/webhooks.ts. */
+const MAX_EVENTS = 20;
+const TOO_MANY_EVENTS = `Pick at most ${MAX_EVENTS} events`;
 
 const webhookCreateSchema = z.object({
   url: z.string().min(1, 'URL is required').max(2048),
-  events: z.array(webhookEventEnum).min(1).default(['report.completed']),
+  events: limitedList(z.array(webhookEventEnum).min(1), MAX_EVENTS, TOO_MANY_EVENTS).default([
+    'report.completed',
+  ]),
 });
 
 const webhookUpdateSchema = z.object({
   url: z.string().min(1).max(2048).optional(),
-  events: z.array(webhookEventEnum).min(1).optional(),
+  events: limitedList(z.array(webhookEventEnum).min(1), MAX_EVENTS, TOO_MANY_EVENTS).optional(),
   active: z.boolean().optional(),
 });
 

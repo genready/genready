@@ -7,6 +7,7 @@
 import { Router, type Response } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 import { effectiveSiteLimit } from '@shared/plans';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { requireOwner } from '../ee/account';
@@ -17,7 +18,7 @@ import { resolveEffectivePlan } from '../services/usageService';
 const MAX_PICK_IDS = 200;
 
 export const pickBodySchema = z.object({
-  keepDomainIds: z.array(z.string().min(1).max(64)).max(MAX_PICK_IDS),
+  keepDomainIds: limitedList(z.array(z.string().min(1).max(64)), MAX_PICK_IDS),
 });
 
 /**
