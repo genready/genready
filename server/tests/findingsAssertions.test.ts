@@ -112,13 +112,13 @@ describe('page assertions', () => {
     ).toBe(false);
   });
 
-  it('alt_text_coverage measures images that carry alt text', () => {
+  it('alt_text_coverage measures images that have alt text or are decorative', () => {
     const half = resources({
       pages: {
         [PAGE]: {
           status: 200,
           finalUrl: PAGE,
-          html: '<img src="a.png" alt="A"><img src="b.png"><img src="c.png" alt=""><img src="d.png" alt="D">',
+          html: '<img src="a.png" alt="A"><img src="b.png"><img src="c.png"><img src="d.png" alt="D">',
         },
       },
     });

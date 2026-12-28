@@ -280,9 +280,10 @@ export const RULES: Record<string, Rule> = {
     fixType: 'config',
     verifyMode: 'assert',
   }),
+  // Version 2: an empty alt text is right for a decorative image, and no fault.
   'crawl.images.alt_missing': rule({
     id: 'crawl.images.alt_missing',
-    version: 1,
+    version: 2,
     metric: 'Image Descriptions',
     problem: 'Images without descriptions (alt text)',
     category: 'crawlability',

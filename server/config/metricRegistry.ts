@@ -227,7 +227,7 @@ const METRICS: MetricDefinition[] = [
     key: 'alt_text',
     displayName: 'Image Descriptions',
     description:
-      'Measures how many images have an alt text. It tells people who cannot see the image, and software that reads only text, what the image shows.',
+      'Measures how many images have an alt text or are correctly marked as decorative. An alt text tells people who cannot see the image, and software that reads only text, what the image shows.',
     category: 'crawlability',
     maxPoints: 3,
   },

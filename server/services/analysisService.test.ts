@@ -93,7 +93,18 @@ describe('performDeterministicAnalysis', () => {
   it('measures alt text coverage over the images on the page', async () => {
     const html = page('<img src="a.png" alt="An anvil"><img src="b.png" alt=" "><img src="c.png">');
     const result = await performDeterministicAnalysis(URL, html, TEXT);
-    expect(result.structural_analysis.multimedia_analysis.alt_text_coverage).toBeCloseTo(33.33, 1);
+    // The blank alt text marks a decorative image, so only c.png is at fault.
+    expect(result.structural_analysis.multimedia_analysis.alt_text_coverage).toBeCloseTo(66.67, 1);
+  });
+
+  it('gives full coverage to a page with two decorative logos next to text in a link', async () => {
+    const logo = '<a href="/"><img src="/logo.svg" alt=""><span>GenReady</span></a>';
+    const result = await performDeterministicAnalysis(URL, page(logo + logo), TEXT);
+    expect(result.structural_analysis.multimedia_analysis).toMatchObject({
+      image_count: 2,
+      alt_text_coverage: 100,
+    });
+    expect(analyzeCrawlability.mock.calls[0][2]).toMatchObject({ altTextCoverage: 100 });
   });
 
   it('checks the heading order', async () => {
