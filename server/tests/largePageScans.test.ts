@@ -175,15 +175,19 @@ const start = (id: string) => {
   return startAnalysisWorker(id);
 };
 const status = (id: string) => rows.get(id)!.status;
-const isRunning = (id: string) => vi.waitFor(() => expect([...state.running.keys()]).toContain(id));
+/** Most time for something that must happen. It is long, because a busy computer can be slow. */
+const WAIT = { timeout: 30_000 };
+vi.setConfig({ testTimeout: 90_000, hookTimeout: 60_000 });
+const isRunning = (id: string) =>
+  vi.waitFor(() => expect([...state.running.keys()]).toContain(id), WAIT);
 const becomes = (id: string, value: string) =>
-  vi.waitFor(() => expect(status(id)).toBe(value), { timeout: 30_000 });
+  vi.waitFor(() => expect(status(id)).toBe(value), WAIT);
 const end = (id: string) => state.running.get(id)!.end();
 /** Time for work that must not happen. */
 const later = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 beforeEach(async () => {
-  await vi.waitFor(() => expect(hasActiveJobs()).toBe(false));
+  await vi.waitFor(() => expect(hasActiveJobs()).toBe(false), WAIT);
   rows.clear();
   Object.assign(state, { pages: {}, rendered: {}, mostLarge: 0, downloads: [], statuses: [] });
   state.longestWait = 600_000;
@@ -276,7 +280,7 @@ describe('scans of very large pages', () => {
     await isRunning('large1');
     add('large2');
     const started = startAnalysisWorker('large2');
-    await vi.waitFor(() => expect(state.downloads).toContain('large2'));
+    await vi.waitFor(() => expect(state.downloads).toContain('large2'), WAIT);
     rows.get('large2')!.status = 'cancelled';
     await started;
     await later();
@@ -337,7 +341,7 @@ describe('scans of very large pages', () => {
     let write!: () => void;
     state.queueWrites = new Promise((resolve) => (write = resolve));
     await start('largeOver');
-    await vi.waitFor(() => expect(state.downloads).toContain('largeOver'));
+    await vi.waitFor(() => expect(state.downloads).toContain('largeOver'), WAIT);
     await later();
     // The others end before it is back in the line, so none of them starts it.
     for (const id of ['large1', 'a', 'b']) end(id);
@@ -396,7 +400,7 @@ describe('very large pages of a site scan', () => {
     state.longestWait = 400;
     add('largeCancelled');
     const page = runAnalysisJobAndWait('largeCancelled');
-    await vi.waitFor(() => expect(state.downloads).toContain('largeCancelled'));
+    await vi.waitFor(() => expect(state.downloads).toContain('largeCancelled'), WAIT);
     await later();
     rows.get('largeCancelled')!.status = 'cancelled';
     await page;
