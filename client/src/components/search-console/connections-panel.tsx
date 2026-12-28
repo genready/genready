@@ -67,7 +67,7 @@ function useCallbackToast(): void {
 }
 
 const buttonBase =
-  'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50';
+  'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 max-md:min-h-11 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50';
 
 const SECONDARY =
   'border border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50';

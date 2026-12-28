@@ -6,7 +6,7 @@ import { openFixtureDomain } from './fixtures';
  *
  * The hero is the surface that has to keep matching the single-URL report
  * (design doc § 4.6): rings on the left, homepage screenshot on the right,
- * identity bar above. Structural drift there is easy to introduce and hard to
+ * the head of the page above. Structural drift there is easy to introduce and hard to
  * see in a diff, so this spec pins both the layout relationships and the
  * pixels.
  *

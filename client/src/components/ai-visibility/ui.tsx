@@ -1,5 +1,6 @@
 /** The frame, the messages and the shared classes of the AI visibility section. */
 import type { ReactNode } from 'react';
+import { SectionCard } from '@/components/ui/card';
 import { COPY, safeHttpUrl, urlLabel } from '@/lib/ai-visibility';
 import { bodyText, divider, linkClass, secondaryButton, strongText } from './styles';
 
@@ -9,19 +10,11 @@ export * from './styles';
 export const seriesColors =
   '[--aiv-named:#1a73e8] [--aiv-cited:#00796b] [--aiv-fix:#e8710a] [--aiv-change:#64748b] dark:[--aiv-named:#4f8ff0] dark:[--aiv-cited:#14a08d] dark:[--aiv-change:#94a3b8]';
 
+/** The h1 of the page (pages/site/site-frame.tsx). */
 export const HEADING_ID = 'ai-visibility-heading';
 
 export function Shell({ children }: { children: ReactNode }) {
-  return (
-    <section aria-labelledby={HEADING_ID}>
-      <h2 id={HEADING_ID} tabIndex={-1} className="mb-3 text-lg font-semibold focus:outline-none">
-        {COPY.title}
-      </h2>
-      <div className="overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-200/50 dark:bg-card dark:shadow-none">
-        {children}
-      </div>
-    </section>
-  );
+  return <SectionCard headingId={HEADING_ID}>{children}</SectionCard>;
 }
 
 /** One part of the card. The parts after the first have a line above them. */

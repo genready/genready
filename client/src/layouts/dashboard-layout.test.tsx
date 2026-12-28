@@ -18,7 +18,7 @@ import DashboardLayout from './dashboard-layout';
 
 // Only the frame matters here. The pages are short, the sidebar is real.
 vi.mock('@/pages/domains', () => ({ default: () => <h1>All my sites</h1> }));
-vi.mock('@/pages/domain-dashboard', () => ({ default: () => <h1>One site</h1> }));
+vi.mock('@/pages/site/site-page', () => ({ default: () => <h1>One site</h1> }));
 vi.mock('@/pages/site-analysis-progress', () => ({ default: () => <h1>Progress</h1> }));
 vi.mock('@/pages/api-keys', () => ({ default: () => <h1>Keys</h1> }));
 vi.mock('@shared/selfHost', async (original) => ({

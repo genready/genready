@@ -11,11 +11,16 @@ import {
   type AiEngine,
   type PromptGroup,
 } from '@shared/aiTracking';
-import type { RunProgress, RunResult, SetupSource, WeekView } from '@shared/aiVisibilityTypes';
+import type {
+  AiVisibilityOverview,
+  RunProgress,
+  RunResult,
+  SetupSource,
+  WeekView,
+} from '@shared/aiVisibilityTypes';
 import { formatCount, formatDay, plural } from './search-console';
 
 export const COPY = {
-  title: 'AI visibility',
   loading: 'Loading AI visibility...',
   loadError: 'Could not load AI visibility.',
   retry: 'Try again',
@@ -24,7 +29,7 @@ export const COPY = {
   intro:
     'See how often ChatGPT, Gemini and Google AI name your brand and link to your site. GenReady asks them your prompts 3 times a week.',
   setUp: 'Set up tracking',
-  verifyFirst: 'Verify this domain to track it',
+  verifyFirst: 'Verify this site to track it',
   waitingForCapacity: 'Tracking starts when capacity is available',
   startLimit: (limit: number, day: string) =>
     `Your plan starts tracking on up to ${limit} new sites in 30 days. This site starts on ${formatDay(day, false)}.`,
@@ -97,6 +102,9 @@ export const COPY = {
   snapshotQueued: 'Your AI snapshot is in the queue',
   snapshotQueuedText:
     'GenReady will ask 4 AI engines about your site. The result shows here when it is ready.',
+  noSnapshot: 'This site has no AI snapshot',
+  noSnapshotText:
+    'GenReady makes one snapshot for each account, for the first site that has a finished page scan. If you have no snapshot yet, scan a page of this site and come back.',
   upgradeTitle: 'Track your brand in AI answers',
   upgradeText: `Paid plans ask up to ${MAX_TRACK_PROMPTS} prompts 3 times a week and show how often AI names and cites your site.`,
   seePlans: 'See plans',
@@ -320,6 +328,18 @@ export function nextCheckLine(isoDay: string): string {
     timeZone: 'UTC',
   });
   return `Next check: ${weekday}`;
+}
+
+/** When the next answers come, or why none come. */
+export function statusLine(overview: AiVisibilityOverview, verified: boolean): string | null {
+  if (!verified) return COPY.verifyFirst;
+  if (overview.state === 'draft') {
+    const { startLimit } = overview;
+    if (startLimit) return COPY.startLimit(startLimit.limit, startLimit.nextStart);
+    return overview.capacity === 'waiting' ? COPY.waitingForCapacity : COPY.startsSoon;
+  }
+  if (overview.capacity === 'delayed') return COPY.nextCheckDelayed;
+  return overview.nextCheck ? nextCheckLine(overview.nextCheck) : null;
 }
 
 // --- Names and links ----------------------------------------------------------------

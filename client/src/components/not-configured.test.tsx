@@ -38,11 +38,7 @@ const PANELS: [string, Reply, ReactElement][] = [
   ['Google Search, switched off', disabled, <GoogleSearchSection key="c" {...site} />],
   ['the Google accounts', notFound, <ConnectionsPanel key="d" />],
   ['the Google accounts, switched off', disabled, <ConnectionsPanel key="e" />],
-  [
-    'AI bot visits',
-    cloudflareDisabled,
-    <AiBotsSection key="f" {...site} hasIssues={false} onVerify={() => {}} />,
-  ],
+  ['AI bot visits', cloudflareDisabled, <AiBotsSection key="f" {...site} onVerify={() => {}} />],
   ['the Cloudflare accounts', cloudflareDisabled, <CloudflareConnections key="g" sites={[]} />],
 ];
 

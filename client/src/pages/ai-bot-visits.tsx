@@ -347,12 +347,7 @@ function FixFirst() {
         <div className="mt-8">
           <ExampleCard>
             <div className="px-5 py-5 sm:px-6">
-              <FixFirstTable
-                pages={EXAMPLE.pages}
-                estimated={false}
-                hasIssues={false}
-                hasActions={false}
-              />
+              <FixFirstTable pages={EXAMPLE.pages} estimated={false} hasActions={false} />
             </div>
           </ExampleCard>
           <div className="mt-3">

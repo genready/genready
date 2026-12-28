@@ -71,7 +71,10 @@ export function useStartSiteAnalysis(domainId: string) {
 }
 
 export function useStartTargetedAnalysis(domainId: string) {
+  const qc = useQueryClient();
   return useMutation({
+    // The re-scan is the newest run of the site now, and its pages show it.
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['domain', domainId] }),
     mutationFn: ({ urls, issue }: { urls: string[]; issue?: RescanIssue }) =>
       domainsApi.startTargetedAnalysis(domainId, urls, issue),
   });

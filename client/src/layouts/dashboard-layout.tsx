@@ -4,23 +4,20 @@ import { DashboardContext } from '@/contexts/dashboard-context';
 import { AppSidebar } from '@/components/app-sidebar/app-sidebar';
 import { Breadcrumb } from '@/components/breadcrumb';
 import { AuthGuard } from '@/components/auth-guard';
-import { RedirectKeepQuery } from '@/components/redirect-keep-query';
 import { SelfHostFooter } from '@/components/self-host-footer';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useAddSite } from '@/hooks/use-add-site';
 import { useAppMenu, type AppMenu } from '@/hooks/use-app-menu';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { sitePath } from '@/lib/app-paths';
 import { ReportRoute } from '@/lib/report-route';
 import { selfHost } from '@/lib/self-host';
 import DomainsPage from '@/pages/domains';
-import DomainDashboardPage from '@/pages/domain-dashboard';
 import NotFound from '@/pages/not-found';
 import PageScansPage from '@/pages/page-scans';
+import SitePage from '@/pages/site/site-page';
 import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
 import StartPage from '@/pages/start';
-import { isSitePartName } from '@shared/siteParts';
 import { Menu } from 'lucide-react';
 
 const Profile = lazy(() => import('@/pages/profile'));
@@ -40,13 +37,8 @@ function AppRoutes() {
         <Route path="/dashboard/report/:jobId" component={ReportRoute} />
         <Route path="/dashboard/domains" component={DomainsPage} />
         <Route path="/dashboard/domains/:id/analyze" component={SiteAnalysisProgressPage} />
-        <Route path="/dashboard/domains/:id/:part">
-          {({ id, part }) =>
-            // The parts have no page of their own yet: Overview shows all of them.
-            isSitePartName(part) ? <RedirectKeepQuery to={sitePath(id)} /> : <NotFound />
-          }
-        </Route>
-        <Route path="/dashboard/domains/:id" component={DomainDashboardPage} />
+        <Route path="/dashboard/domains/:id/:part" component={SitePage} />
+        <Route path="/dashboard/domains/:id" component={SitePage} />
         <Route path="/profile" component={Profile} />
         <Route path="/profile/:section" component={Profile} />
         <Route path="/settings/team" component={Team} />

@@ -13,25 +13,34 @@ interface AppPageProps {
 }
 
 /**
- * A page of the app without a head of its own: the title and the width. The
- * left edge is the one of the breadcrumb in layouts/dashboard-layout.tsx.
+ * The width and the edges of a page. The left edge is the one of the
+ * breadcrumb in layouts/dashboard-layout.tsx.
  */
-export function AppPage({ title, intro, action, narrow = false, children }: AppPageProps) {
+export function PageWidth({ narrow = false, children }: Pick<AppPageProps, 'narrow' | 'children'>) {
   return (
     <div className="mx-auto w-full max-w-page">
       <div className={cn('px-4 pb-10 pt-5 sm:px-6 md:pt-7 lg:px-8', narrow && 'max-w-read')}>
-        <div
-          data-testid="page-head"
-          className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
-        >
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-            {intro && <p className="mt-1 max-w-2xl text-slate-600">{intro}</p>}
-          </div>
-          {action}
-        </div>
         {children}
       </div>
     </div>
+  );
+}
+
+/** A page of the app without a head of its own: the title and the width. */
+export function AppPage({ title, intro, action, narrow = false, children }: AppPageProps) {
+  return (
+    <PageWidth narrow={narrow}>
+      <div
+        data-testid="page-head"
+        className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3"
+      >
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
+          {intro && <p className="mt-1 max-w-2xl text-slate-600">{intro}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </PageWidth>
   );
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeAddDomainError } from './add-domain-errors';
-import { deleteSiteCopy } from '@/components/domain-site-menu';
+import { deleteSiteCopy } from '@/components/delete-site-button';
 import {
   describeFitDrops,
   describeOverCap,

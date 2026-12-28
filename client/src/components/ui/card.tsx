@@ -52,4 +52,22 @@ const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
 );
 CardFooter.displayName = 'CardFooter';
 
-export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent };
+interface SectionCardProps {
+  /** The id of the heading that names the card. It stands in the head of the page. */
+  headingId: string;
+  /** A short note above the card, such as the days of the numbers. */
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/** The one card of a page that has its title in the head. */
+function SectionCard({ headingId, aside, children }: SectionCardProps) {
+  return (
+    <section aria-labelledby={headingId}>
+      {aside && <p className="mb-2 text-sm text-slate-600">{aside}</p>}
+      <Card className="overflow-hidden">{children}</Card>
+    </section>
+  );
+}
+
+export { Card, SectionCard, CardHeader, CardFooter, CardTitle, CardDescription, CardContent };

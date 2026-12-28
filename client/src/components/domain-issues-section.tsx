@@ -5,6 +5,7 @@ import type { AggregatedIssue } from '../lib/api-domains';
 import { IssueCard } from './issue-card';
 import { useToast } from '../hooks/use-toast';
 import { siteScanPath } from '@/lib/app-paths';
+import { groupIssues } from '@/lib/issue-groups';
 import { describeSiteRunError } from '../lib/site-run-errors';
 
 interface Props {
@@ -65,19 +66,7 @@ export function DomainIssuesSection({ issues, isLoading, domainId, readOnly }: P
     );
   }
 
-  // Crawlability leads. An access problem gates the score outright (a
-  // firewall or a robots.txt block caps a page at 10), so fixing one moves
-  // the number further than any amount of content work, and content fixes on
-  // a page nothing can reach do not count at all.
-  const groups = [
-    { key: 'crawlability' as const, label: 'Crawlability' },
-    { key: 'content' as const, label: 'Content' },
-  ]
-    .map((group) => ({
-      ...group,
-      issues: list.filter((issue) => issue.category === group.key),
-    }))
-    .filter((group) => group.issues.length > 0);
+  const groups = groupIssues(list);
 
   return (
     <div>

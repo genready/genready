@@ -1,6 +1,5 @@
 /**
- * "Google Search" on the domain dashboard, above the issues section: the
- * 28-day Google AI totals, then the daily chart (paid) or an upgrade card
+ * "Google Search" of a site (pages/site): the 28-day Google AI totals, then the daily chart (paid) or an upgrade card
  * (free), then the pages with traffic and open issues.
  *
  * The free plan never requests the daily series. Owner-only: the routes
@@ -10,6 +9,8 @@
 import type { ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { hasFeature } from '@shared/plans';
+import { Button } from '@/components/ui/button';
+import { SectionCard } from '@/components/ui/card';
 import { useAuth } from '@/hooks/use-auth';
 import {
   isDisabled,
@@ -17,6 +18,7 @@ import {
   useSearchConsoleConnections,
   useSearchConsoleSummary,
 } from '@/hooks/use-search-console';
+import { sitePath } from '@/lib/app-paths';
 import { COPY, formatCount, propertyNote, startGoogleConnect } from '@/lib/search-console';
 import type { SearchConsoleSummary } from '@shared/searchConsoleTypes';
 import { ConnectButton, NotConfiguredText } from './connections-panel';
@@ -29,17 +31,11 @@ interface GoogleSearchSectionProps {
   hostname: string;
 }
 
+/** The h1 of the page (pages/site/site-frame.tsx). */
+export const HEADING_ID = 'google-search-heading';
+
 function Shell({ children }: { children: ReactNode }) {
-  return (
-    <section aria-labelledby="google-search-heading">
-      <h2 id="google-search-heading" className="mb-3 text-lg font-semibold">
-        Google Search
-      </h2>
-      <div className="overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-200/50">
-        {children}
-      </div>
-    </section>
-  );
+  return <SectionCard headingId={HEADING_ID}>{children}</SectionCard>;
 }
 
 function Message({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -156,15 +152,14 @@ export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionP
         <Message
           action={
             isMember ? undefined : (
-              <button
+              <Button
                 type="button"
                 onClick={startGoogleConnect}
                 aria-label="Reconnect Google Search Console"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+                <RefreshCw aria-hidden />
                 Reconnect
-              </button>
+              </Button>
             )
           }
         >
@@ -190,6 +185,7 @@ export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionP
         <div className="border-t border-slate-100 px-5 py-5 sm:px-6">
           <SearchConsolePagesTable
             pages={summary.pages ?? []}
+            issuesHref={sitePath(domainId, 'issues')}
             noFindings={summary.noFindings === true}
           />
         </div>

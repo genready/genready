@@ -9,6 +9,7 @@ import { PageTypeCurationTable } from './page-type-curation-table';
 import { SectionCurationTable } from './section-curation-table';
 import { RankedPagesTable } from './ranked-pages-table';
 import { SiteDiscoveryProgress } from './site-discovery-progress';
+import { Button } from './ui/button';
 import { RescanPanel } from './rescan-panel';
 import { Link } from 'wouter';
 import { ArrowRight, Pause, Play } from 'lucide-react';
@@ -125,25 +126,15 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
         <div className="flex items-center justify-between mb-1">
           <h2 className="text-xl font-semibold">{isPaused ? 'Paused' : 'Analyzing…'}</h2>
           {isPaused ? (
-            <button
-              type="button"
-              onClick={() => resumeRun()}
-              disabled={resuming}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-            >
-              <Play className="h-4 w-4" />
+            <Button type="button" onClick={() => resumeRun()} disabled={resuming}>
+              <Play aria-hidden />
               {resuming ? 'Resuming…' : 'Resume'}
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              onClick={() => pauseRun()}
-              disabled={pausing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border border-gray-300 rounded-lg hover:border-gray-400 disabled:opacity-50"
-            >
-              <Pause className="h-4 w-4" />
+            <Button type="button" variant="outline" onClick={() => pauseRun()} disabled={pausing}>
+              <Pause aria-hidden />
               {pausing ? 'Pausing…' : 'Pause'}
-            </button>
+            </Button>
           )}
         </div>
         <div className="text-gray-600 text-sm">
