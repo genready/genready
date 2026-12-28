@@ -62,10 +62,10 @@ test.describe('no account', () => {
       const button = page.getByTestId('product-menu-button');
       await button.focus();
       await page.keyboard.press('Enter');
-      const first = page.getByRole('menuitem', { name: 'AI bot visits' });
+      const first = page.getByRole('menuitem', { name: 'Page and site scans' });
       await expect(first).toBeFocused();
       await page.keyboard.press('ArrowDown');
-      await expect(page.getByRole('menuitem', { name: /JavaScript/ })).toBeFocused();
+      await expect(page.getByRole('menuitem', { name: 'AI visibility' })).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(first).toBeHidden();
       await expect(button).toBeFocused();

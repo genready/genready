@@ -46,7 +46,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
   '/site-scans': {
     title: 'Site Scans | Is Your Whole Site Ready for AI?',
     description:
-      'Scan up to thousands of pages and get a score for each section of your site. See which section holds you back, what changed since the last scan, and what to fix first.',
+      'Scan your whole site and get a score for each section. See which section holds you back, what changed since the last scan, and what to fix first.',
   },
   '/ai-visibility': {
     title: 'AI Visibility | See If ChatGPT and Google AI Name You',
