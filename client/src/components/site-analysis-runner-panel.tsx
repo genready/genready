@@ -9,6 +9,8 @@ import { PageTypeCurationTable } from './page-type-curation-table';
 import { SectionCurationTable } from './section-curation-table';
 import { RankedPagesTable } from './ranked-pages-table';
 import { SiteDiscoveryProgress } from './site-discovery-progress';
+import { LoadError } from './load-error';
+import { Button } from './ui/button';
 import { RescanPanel } from './rescan-panel';
 import { Link } from 'wouter';
 import { ArrowRight, Pause, Play } from 'lucide-react';
@@ -30,7 +32,7 @@ interface Props {
 }
 
 export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, planCap }: Props) {
-  const { data, isLoading } = useSiteAnalysis(siteAnalysisId);
+  const { data, isError, refetch } = useSiteAnalysis(siteAnalysisId);
   const { mutate: curate, isPending } = useCurateSiteAnalysis(siteAnalysisId);
   const { mutate: curateSections, isPending: curatingSections } = useCurateSections(siteAnalysisId);
   const { mutate: pauseRun, isPending: pausing } = usePauseSiteAnalysis(siteAnalysisId);
@@ -40,8 +42,12 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
     curateSections({ sections: selections, extraUrls });
   }
 
-  if (isLoading || !data) {
-    return <div className="py-8 text-sm text-gray-500">Loading site analysis...</div>;
+  if (!data) {
+    return isError ? (
+      <LoadError onRetry={() => void refetch()}>Could not load this site scan.</LoadError>
+    ) : (
+      <div className="py-8 text-sm text-gray-500">Loading site scan...</div>
+    );
   }
 
   const { siteAnalysis, pages } = data;
@@ -63,7 +69,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
   if (siteAnalysis.status === 'failed') {
     return (
       <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-xl">
-        <div className="text-red-700 font-medium">Analysis failed</div>
+        <div className="text-red-700 font-medium">Scan failed</div>
         <div className="text-red-600 text-sm mt-1">{siteAnalysis.errorMessage}</div>
       </div>
     );
@@ -96,7 +102,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
             Found {siteAnalysis.discoveredUrls.length} pages
           </h2>
           <p className="text-gray-600 mb-5 text-sm">
-            Choose which pages to analyze. Utility pages (contact, privacy, etc.) are excluded by
+            Choose which pages to scan. Utility pages (contact, privacy, etc.) are excluded by
             default.
           </p>
           <PageTypeCurationTable
@@ -123,27 +129,17 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
     return (
       <div>
         <div className="flex items-center justify-between mb-1">
-          <h2 className="text-xl font-semibold">{isPaused ? 'Paused' : 'Analyzing…'}</h2>
+          <h2 className="text-xl font-semibold">{isPaused ? 'Paused' : 'Scanning…'}</h2>
           {isPaused ? (
-            <button
-              type="button"
-              onClick={() => resumeRun()}
-              disabled={resuming}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-            >
-              <Play className="h-4 w-4" />
+            <Button type="button" onClick={() => resumeRun()} disabled={resuming}>
+              <Play aria-hidden />
               {resuming ? 'Resuming…' : 'Resume'}
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              onClick={() => pauseRun()}
-              disabled={pausing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border border-gray-300 rounded-lg hover:border-gray-400 disabled:opacity-50"
-            >
-              <Pause className="h-4 w-4" />
+            <Button type="button" variant="outline" onClick={() => pauseRun()} disabled={pausing}>
+              <Pause aria-hidden />
               {pausing ? 'Pausing…' : 'Pause'}
-            </button>
+            </Button>
           )}
         </div>
         <div className="text-gray-600 text-sm">
@@ -156,7 +152,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
           <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
             <div
               className={`h-full transition-all duration-300 ease-out ${
-                isPaused ? 'bg-amber-500' : 'bg-blue-600'
+                isPaused ? 'bg-amber-500' : 'bg-primary'
               }`}
               style={{ width: `${pct}%` }}
             />
@@ -174,20 +170,19 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
     const unscanned = unscannedPagesText(siteAnalysis.failedPages);
     return (
       <div>
-        <h2 className="text-xl font-semibold mb-1">Analysis complete</h2>
+        <h2 className="text-xl font-semibold mb-1">Scan complete</h2>
         <div className="text-gray-600 mb-5 text-sm">
-          {done} / {total} pages analyzed
+          {done} / {total} pages scanned
           {unscanned && <div>{unscanned}</div>}
         </div>
         {pages.length > 0 && <RankedPagesTable pages={pages} />}
         <div className="mt-6 flex justify-end">
-          <Link
-            href={sitePath(siteAnalysis.domainId)}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-          >
-            View site report
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
+          <Button asChild>
+            <Link href={sitePath(siteAnalysis.domainId)}>
+              View site report
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
         </div>
       </div>
     );

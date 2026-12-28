@@ -60,7 +60,7 @@ function Result({ prompt, engine, onOpen }: ResultProps) {
       onClick={() =>
         onOpen({ runId: run.runId, runDate: run.runDate, engine, prompt: prompt.text })
       }
-      className={`${layout} -mx-1.5 rounded-md px-1.5 underline decoration-slate-300 underline-offset-4 transition-colors hover:bg-slate-100 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:decoration-slate-500 dark:hover:bg-slate-700`}
+      className={`${layout} -mx-1.5 rounded-md px-1.5 max-md:min-h-11 max-md:items-center underline decoration-slate-300 underline-offset-4 transition-colors hover:bg-slate-100 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:decoration-slate-500 dark:hover:bg-slate-700`}
     >
       {content}
     </button>
@@ -85,7 +85,7 @@ function PromptLine({ prompt, onOpen }: Omit<ResultProps, 'engine'>) {
         <td
           key={engine}
           role="cell"
-          className="flex min-w-0 items-start justify-between gap-2 sm:block sm:py-1 lg:table-cell lg:py-1.5 lg:pr-3 lg:align-top"
+          className="flex min-w-0 items-start justify-between gap-2 max-sm:min-h-11 max-sm:items-center sm:block sm:py-1 lg:table-cell lg:py-1.5 lg:pr-3 lg:align-top"
         >
           <span
             className={`block shrink-0 py-1 text-sm sm:py-0 lg:hidden ${quietText}`}

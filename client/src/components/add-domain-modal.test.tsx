@@ -72,7 +72,7 @@ describe('AddDomainModal', () => {
     expect(onAdded).toHaveBeenCalledWith('d1', null);
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({
-        description: expect.stringContaining('one analysis per site each week'),
+        description: expect.stringContaining('one site scan per site each week'),
       }),
     );
   });

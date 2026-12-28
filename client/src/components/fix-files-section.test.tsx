@@ -212,6 +212,8 @@ describe('FixFilesSection', () => {
     );
     expect(html).toContain('aria-label="Copy robots.txt"');
     expect(html).toContain('aria-label="Download robots.txt"');
+    // One row for each file: none of the buttons is the main one of the view.
+    expect(html).not.toContain('bg-primary');
     expect(html).toContain('tabindex="0"');
     expect(html).toContain('aria-label="robots.txt contents"');
   });
@@ -238,7 +240,7 @@ describe('DomainFixFilesView', () => {
       llms: { available: false, reason: 'no_run', domainId: 'd1' },
     };
     const html = render(<DomainFixFilesView data={data} isLoading={false} isError={false} />);
-    expect(html).toContain('Run a site analysis to build your llms.txt.');
+    expect(html).toContain('Scan the site to build your llms.txt.');
     expect(html).toContain('data-testid="fix-file-content-robots_txt"');
   });
 });

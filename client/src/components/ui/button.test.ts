@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cn } from '@/lib/utils';
+import { amberButton, primaryButton, secondaryButton } from '@/components/ai-visibility/styles';
 import { buttonVariants } from './button';
 
 const classes = (className: string) => cn(className).split(' ');
@@ -13,6 +14,14 @@ describe('the height of a button', () => {
     const list = classes(buttonVariants({ size }));
     expect(list).toContain('max-md:min-h-11');
     expect(list).toContain(height);
+  });
+
+  it.each([
+    ['main', primaryButton],
+    ['outline', secondaryButton],
+    ['amber', amberButton],
+  ])('is 44 px on a phone for the %s button of AI visibility too', (_name, button) => {
+    expect(classes(button)).toContain('max-md:min-h-11');
   });
 
   it('is 44 px wide on a phone when the button is an icon', () => {

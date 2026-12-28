@@ -211,7 +211,7 @@ export default function HelpList() {
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="mt-4 text-sm font-medium text-blue-600 hover:text-blue-800 focus:outline-none focus-visible:underline"
+                  className="mt-4 max-md:min-h-11 text-sm font-medium text-blue-600 hover:text-blue-800 focus:outline-none focus-visible:underline"
                 >
                   Clear search and browse all topics
                 </button>
@@ -254,7 +254,7 @@ export default function HelpList() {
                   <li key={category.id}>
                     <a
                       href={`#${category.id}`}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 shadow-sm transition-colors hover:border-blue-300 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 max-md:min-h-11 text-sm text-slate-700 shadow-sm transition-colors hover:border-blue-300 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                     >
                       <Icon className={`w-3.5 h-3.5 ${style.iconColor}`} aria-hidden="true" />
                       {category.title}

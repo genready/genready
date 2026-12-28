@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { ChevronDown } from 'lucide-react';
 import type { AggregatedIssue } from '../lib/api-domains';
 import { useReportPath } from '@/contexts/dashboard-context';
+import { Button } from '@/components/ui/button';
 import { LearnMore } from '@/components/ui/learn-more-button';
 import { SeverityBadge, SeverityDot } from '@/components/ui/severity-badge';
 import { formatExamplePath, toDisplayPath } from '../lib/example-path-format';
@@ -128,8 +129,10 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
               <div className="flex flex-wrap items-center gap-3">
                 <LearnMore metricKey={issue.metric} className="mt-0" />
                 {onRescan && (
-                  <button
-                    className="px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
                     disabled={rescanPending}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -137,7 +140,7 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
                     }}
                   >
                     {rescanPending ? 'Starting…' : formatRescanLabel(issue)}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -167,7 +170,7 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
                         // label, and the chip must not be the only way to
                         // tell them apart.
                         title={full}
-                        className="flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 text-sm hover:bg-slate-50 transition-colors"
+                        className="flex items-center gap-2 rounded-md px-2 py-1.5 max-md:min-h-11 -mx-2 text-sm hover:bg-slate-50 transition-colors"
                       >
                         <SeverityDot severity={p.severity} />
                         <span className="truncate text-blue-700">{formatExamplePath(p.url)}</span>
@@ -178,7 +181,7 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
               </ul>
               {cappedOnMobile && (
                 <button
-                  className="sm:hidden mt-2 text-sm font-medium text-blue-700 hover:text-blue-800"
+                  className="sm:hidden mt-2 min-h-11 text-sm font-medium text-blue-700 hover:text-blue-800"
                   onClick={() => setShowAllOnMobile(true)}
                 >
                   Show all {issue.examplePages.length} pages

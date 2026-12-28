@@ -127,4 +127,11 @@ describe('IssueCard', () => {
     // The extrapolated headline count must not leak into the button.
     expect(html).not.toContain('Re-scan 1,240');
   });
+
+  // "Issues and fixes" has many of these buttons, and no view has more than one main button.
+  it('has a quiet re-scan button', async () => {
+    const html = await render({ issue: issue(), expanded: true, onRescan: () => {} });
+    expect(html).toContain('Re-scan 25 pages');
+    expect(html).not.toContain('bg-primary');
+  });
 });

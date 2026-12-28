@@ -33,7 +33,7 @@ export function ApiKeySiteLimit({
             id="key-site"
             value={siteId}
             onChange={(e) => onSiteChange(e.target.value)}
-            className="mt-1.5 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+            className="mt-1.5 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 max-md:min-h-11 text-sm"
           >
             <option value="">All sites (choose permissions below)</option>
             {sites.map((s) => (

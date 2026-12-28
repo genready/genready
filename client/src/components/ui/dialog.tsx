@@ -59,7 +59,7 @@ const DialogContent = React.forwardRef<
           'absolute rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground',
           side === 'left'
             ? 'right-2 top-2 flex h-11 w-11 items-center justify-center'
-            : 'right-4 top-4',
+            : "right-4 top-4 max-md:before:absolute max-md:before:-inset-[14px] max-md:before:content-['']",
         )}
       >
         <X className="h-4 w-4" />

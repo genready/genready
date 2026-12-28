@@ -29,7 +29,7 @@ export default function Bot() {
             <span className="text-slate-800 font-medium">GenReadyBot</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">GenReadyBot</h1>
-          <p className="text-slate-600 text-sm">Last updated: December 25, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: December 28, 2026</p>
         </div>
       </div>
 
@@ -72,8 +72,11 @@ export default function Bot() {
             </p>
             <ul>
               <li>
-                If your server answers GenReadyBot with 401, 402 or 403, the check asks for the page
-                once more as desktop Chrome: <code>{BROWSER_UA}</code>. If that gets the page, the
+                If your server answers GenReadyBot with 401, 402 or 403, the check takes that as the
+                answer and does not read the page. There is one exception: the person who runs the
+                check has added your site to their sites in GenReady. Then the check asks for the
+                page once more as desktop Chrome: <code>{BROWSER_UA}</code>. If the page needs
+                JavaScript, the headless browser uses this name too. If that name gets the page, the
                 report says your site turns away crawlers it does not recognize. Everything else in
                 the report is then based on the page the browser got, and the report says so.
               </li>
@@ -210,8 +213,10 @@ export default function Bot() {
               These rules are only for the scan of a whole site. A check of one page does not follow
               them, and neither does a second check of pages after a fix. A copy also uses the names
               in "Other names a check uses" above. If your firewall refuses{' '}
-              <code>GenReadyBot-SelfHosted</code>, a check can ask again with the name of a desktop
-              browser. So a block by name does not stop every request of a copy.
+              <code>GenReadyBot-SelfHosted</code>, a check asks again with the name of a desktop
+              browser only if the person who runs the check has added your site to their sites in
+              GenReady. For any other site, the refusal ends the check. So a block by name does not
+              stop every request of a copy.
             </p>
 
             <h2>Contact</h2>

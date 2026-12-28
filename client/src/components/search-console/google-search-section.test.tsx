@@ -132,7 +132,7 @@ describe('GoogleSearchSection states', () => {
 
   it('says when no property matches the domain', async () => {
     await show(routes({ status: 'no_property', range }));
-    expect(pageText()).toContain('No Search Console property matches this domain.');
+    expect(pageText()).toContain('No Search Console property matches this site.');
   });
 
   it('offers Reconnect when Google access ended', async () => {
@@ -156,7 +156,7 @@ describe('GoogleSearchSection states', () => {
     });
     expect(buttonByName('Reconnect Google Search Console')).toBeDefined();
     expect(pageText()).toContain('Google access for sc-domain:example.com ended.');
-    expect(pageText()).not.toContain('No Search Console property matches this domain.');
+    expect(pageText()).not.toContain('No Search Console property matches this site.');
   });
 
   it('says when Google data could not be loaded', async () => {
@@ -196,13 +196,13 @@ describe('GoogleSearchSection data', () => {
     expect(text).toContain('AI numbers cover the whole property sc-domain:example.com.');
   });
 
-  it('links a page to its report, or to the issues section when it has none', async () => {
+  it('links a page to its report, or to the issues of the site when it has none', async () => {
     await show(routes(okSummary));
     expect(pageText()).toContain('Pages with traffic and open issues');
     const links = [...document.querySelectorAll('[data-testid="gsc-pages"] a')].map((a) =>
       a.getAttribute('href'),
     );
-    expect(links).toEqual(['/dashboard/report/r1', '#issues-heading']);
+    expect(links).toEqual(['/dashboard/report/r1', `/dashboard/domains/${DOMAIN}/issues`]);
   });
 
   it('lists every page with traffic when the site has no findings', async () => {

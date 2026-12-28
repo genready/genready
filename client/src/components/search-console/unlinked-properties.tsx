@@ -83,7 +83,7 @@ export function UnlinkedProperties({ connections }: { connections: ConnectionVie
                   onClick={() => p.host && add(p.host)}
                   disabled={create.isPending}
                   aria-label={`Add ${p.host} as a site`}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 max-md:min-h-11 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
                 >
                   {busy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />

@@ -11,6 +11,7 @@ import {
   ResponsiveContainer,
   Customized,
 } from 'recharts';
+import { LoadError } from '@/components/load-error';
 import { Card, CardContent } from '@/components/ui/card';
 import { useReportPath } from '@/contexts/dashboard-context';
 import { getSessionId } from '@/lib/session';
@@ -162,7 +163,11 @@ export function ScoreHistoryChart({
   const reportPath = useReportPath();
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
 
-  const { data: reports, isLoading } = useQuery<AnalysisReport[]>({
+  const {
+    data: reports,
+    isLoading,
+    refetch,
+  } = useQuery<AnalysisReport[]>({
     queryKey: ['/api/history', url],
     queryFn: async () => {
       const res = await fetch(`/api/history?url=${encodeURIComponent(url)}`, {
@@ -188,7 +193,31 @@ export function ScoreHistoryChart({
     );
   }
 
-  if (!reports || reports.length < 2) return null;
+  if (!reports) {
+    if (printMode) return null;
+    return (
+      <LoadError onRetry={() => void refetch()}>
+        We could not load the score history of this page.
+      </LoadError>
+    );
+  }
+
+  // Only the scans of this reader, and a free plan has no old ones: say nothing about other people.
+  if (reports.length < 2) {
+    if (printMode) return null;
+    return (
+      <Card className="border-0 shadow-lg shadow-slate-200/50">
+        <CardContent className="p-8 md:p-10">
+          <p className="font-semibold text-slate-900">No history yet</p>
+          <p className="mt-1 text-sm text-slate-600">
+            {reports.length === 0
+              ? 'You have no page scans of this address in your history.'
+              : 'You have one page scan of this address. The chart starts with the second one.'}
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const dataPoints: HistoryDataPoint[] = reports.map((r) => {
     const scores = (r.finalScores as any) || {};
@@ -240,7 +269,7 @@ export function ScoreHistoryChart({
         <div className="mb-6">
           <h3 className="text-xl font-semibold text-slate-900">Score History</h3>
           <p className="text-sm text-slate-500 mt-0.5">
-            {hostLabel} &mdash; {reports.length} analyses
+            {hostLabel}, {reports.length} page scans
           </p>
         </div>
 
@@ -314,7 +343,7 @@ export function ScoreHistoryChart({
                 key={key}
                 onClick={() => toggleLine(key)}
                 aria-pressed={!isHidden}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 max-md:min-h-11 rounded-full text-xs font-medium border transition-all ${
                   isHidden
                     ? 'border-slate-200 bg-white text-slate-500 line-through'
                     : 'border-slate-300 bg-white text-slate-800'

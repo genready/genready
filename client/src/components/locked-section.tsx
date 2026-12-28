@@ -20,6 +20,8 @@ interface LockedSectionProps {
   /** Free-form test id for locked surfaces that are not a ReportSectionId
    *  (e.g. the recurring-monitoring upsell). Overrides the sectionId-derived id. */
   testId?: string;
+  /** 'outline' beside another main button: a view has only one. */
+  buttonVariant?: 'default' | 'outline';
 }
 
 /**
@@ -34,6 +36,7 @@ export function LockedSection({
   isAuthenticated,
   children,
   testId,
+  buttonVariant,
 }: LockedSectionProps) {
   const returnTo =
     typeof window !== 'undefined'
@@ -66,7 +69,7 @@ export function LockedSection({
           </div>
           <p className="font-semibold text-slate-900">{title}</p>
           <p className="max-w-sm text-sm text-slate-500">{teaser}</p>
-          <Button asChild size="sm" className="mt-2">
+          <Button asChild size="sm" variant={buttonVariant} className="mt-2">
             <Link href={href} data-testid="button-locked-section-cta">
               {isAuthenticated ? 'Upgrade to unlock' : 'Sign up to unlock'}
             </Link>

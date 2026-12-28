@@ -45,7 +45,7 @@ export function describeAddDomainError(
         return { text: trialCapText(plan, trialEnd), upgrade: false };
       }
       if (!limit) {
-        return { text: 'Full-site analysis is part of the paid plans.', upgrade: true };
+        return { text: 'Site scans are part of the paid plans.', upgrade: true };
       }
       if (plan === 'free') {
         return {

@@ -147,7 +147,7 @@ export function BuiltWithAiSection() {
 
 const CLIENT_WORK_POINTS = [
   {
-    lead: 'The whole domain, not one page',
+    lead: 'The whole site, not one page',
     tail: 'every URL classified by type, each section graded on its own',
   },
   {
@@ -160,7 +160,7 @@ const CLIENT_WORK_POINTS = [
   },
   {
     lead: 'Your name on the PDF',
-    tail: `white-label export, ${PLANS.agency10.monitoredDomains} domains, up to ${PLANS.agency10.siteAnalysisPageCap.toLocaleString('en-US')} pages a run`,
+    tail: `white-label export, ${PLANS.agency10.monitoredDomains} sites, up to ${PLANS.agency10.siteAnalysisPageCap.toLocaleString('en-US')} pages a run`,
   },
 ];
 
@@ -229,7 +229,7 @@ export function ClientWorkSection() {
             </div>
           </div>
           <p className="mt-3 text-center text-xs text-slate-500">
-            Illustrative report for a monitored domain
+            Illustrative report for a monitored site
           </p>
         </m.div>
 
@@ -245,8 +245,8 @@ export function ClientWorkSection() {
             Answer &ldquo;why doesn&rsquo;t ChatGPT mention us&rdquo; with a number
           </h2>
           <p className="mb-7 text-lg leading-relaxed text-slate-600">
-            One URL settles an argument about one page. The Site Health Report covers the whole
-            domain and gives you something to hand over.
+            One URL settles an argument about one page. The Site Health Report covers the whole site
+            and gives you something to hand over.
           </p>
 
           <ul className="space-y-3.5 text-slate-600">

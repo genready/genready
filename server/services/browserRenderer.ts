@@ -24,7 +24,7 @@
 import type { Browser, BrowserContext, Page } from 'playwright-chromium';
 import { resolveSafeIps } from '../utils/ipSafety';
 import { CONSENT_AND_DIALOG_SELECTORS } from '../utils/pageText';
-import { createBrowserFetchGuard } from './browserFetchGuard';
+import { createBrowserFetchGuard, type AllowNavigation } from './browserFetchGuard';
 import { createRenderSlots } from './renderSlots';
 import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
 import { MAX_CONCURRENT_JOBS } from '../workers/analysis/config';
@@ -249,13 +249,20 @@ function extractWordCount(text: string): number {
     .filter((w) => w.length > 0).length;
 }
 
+interface RenderOptions {
+  /** GenReadyBot when not set. */
+  userAgent?: string;
+  /** Asked for each address that the page itself goes to. Without it, every public address is fine. */
+  allowNavigation?: AllowNavigation;
+}
+
 /**
  * Render a page in the headless browser. The result says how long the render
  * waited for a page slot and how long the render itself took.
  */
 export async function renderWithBrowser(
   url: string,
-  options: { userAgent?: string } = {},
+  options: RenderOptions = {},
 ): Promise<BrowserRenderResult> {
   const startedAt = Date.now();
   const clock: RenderClock = {};
@@ -275,10 +282,10 @@ interface RenderClock {
 
 async function renderInSlot(
   url: string,
-  options: { userAgent?: string },
+  options: RenderOptions,
   clock: RenderClock,
 ): Promise<BrowserRenderResult> {
-  // GenReadyBot, unless the site refused that name and the page is read with a browser name.
+  // GenReadyBot, unless a site of the user refused that name and the page is read with a browser name.
   const userAgent = options.userAgent ?? BOT_USER_AGENT;
   if (!isBrowserEnabled()) {
     return {
@@ -342,6 +349,7 @@ async function renderInSlot(
         renderUrl: url,
         timeoutMs: GOTO_TIMEOUT_MS,
         userAgent,
+        allowNavigation: options.allowNavigation,
       });
       await context.route('**/*', (route: any) => guard.handleRoute(route));
 

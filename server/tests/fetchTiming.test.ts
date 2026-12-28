@@ -105,3 +105,48 @@ describe('the existing fetch helper is unchanged', () => {
     await expect(fetchWithTimeout('https://internal/', {}, 10000)).rejects.toThrow(/unsafe/i);
   });
 });
+
+describe('a request that may go only to some hosts', () => {
+  const chain = (...locations: string[]) => {
+    for (const location of locations) fetchMock.mockResolvedValueOnce(response(302, { location }));
+    fetchMock.mockResolvedValue(response(200));
+  };
+  const asked = () => fetchMock.mock.calls.map(([url]) => url);
+  const isOwn = async (url: string) => /(^|\.)own\.test$/.test(new URL(url).hostname);
+  const get = (allow: (url: string) => Promise<boolean>) =>
+    fetchWithTiming('http://own.test/', {}, 10_000, 5, allow);
+
+  beforeEach(() => {
+    mockResolve.mockResolvedValue({ safe: true, ips: [{ address: '93.184.216.34', family: 4 }] });
+  });
+
+  it('sends nothing to another site that a redirect names', async () => {
+    chain('https://other.test/');
+    await expect(get(isOwn)).rejects.toThrow('other.test');
+    expect(asked()).toEqual(['http://own.test/']);
+  });
+
+  it('follows a redirect to https and to www', async () => {
+    chain('https://own.test/', 'https://www.own.test/');
+    expect((await get(isOwn)).response.status).toBe(200);
+    expect(asked()).toEqual(['http://own.test/', 'https://own.test/', 'https://www.own.test/']);
+  });
+
+  it('stops at another site in the middle of a chain', async () => {
+    chain('https://other.test/', 'https://own.test/');
+    await expect(get(isOwn)).rejects.toThrow();
+    expect(asked()).toEqual(['http://own.test/']);
+  });
+
+  it('stops when the check fails', async () => {
+    chain('https://own.test/');
+    await expect(get(() => Promise.reject(new Error('no answer')))).rejects.toThrow();
+    expect(asked()).toEqual(['http://own.test/']);
+  });
+
+  it('follows every redirect without the check, as before', async () => {
+    chain('https://other.test/');
+    await fetchWithTiming('http://own.test/', {}, 10_000);
+    expect(asked()).toEqual(['http://own.test/', 'https://other.test/']);
+  });
+});

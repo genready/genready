@@ -6,6 +6,7 @@ import {
 } from '@shared/siteChecks';
 import { mdCoverageSummary, MD_REASON_SHORT } from '@shared/content/markdownForAgents';
 import { Check, X } from 'lucide-react';
+import { MissingCheck } from '@/components/missing-check';
 
 function MoreLine({ total, shown }: { total: number; shown: number }) {
   return total > shown ? <li className="text-slate-500">and {total - shown} more</li> : null;
@@ -21,7 +22,9 @@ function MarkdownCoverageBlock({ entry }: { entry: AgentStandardEntry }) {
       {entry.fix && <p className="text-slate-700">{entry.fix}</p>}
       {(c.failingPagesTotal > 0 || c.varyMissingTotal > 0) && (
         <details>
-          <summary className="cursor-pointer font-medium text-slate-700">Show the pages</summary>
+          <summary className="cursor-pointer max-md:py-3.5 font-medium text-slate-700">
+            Show the pages
+          </summary>
           {c.failingPages.length > 0 && (
             <ul className="mt-1 space-y-0.5">
               {c.failingPages.map((p) => (
@@ -56,15 +59,15 @@ function MarkdownCoverageBlock({ entry }: { entry: AgentStandardEntry }) {
 
 export function AgentStandardsCard({
   check,
+  readOnly = false,
 }: {
   check: AgentStandardsResult | CheckError | undefined;
+  readOnly?: boolean;
 }) {
   return (
     <div className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white p-5 sm:p-6">
       <h3 className="font-semibold text-slate-900">Agent standards</h3>
-      {!check && (
-        <p className="text-sm text-slate-500 mt-2">Run a new analysis to get this check.</p>
-      )}
+      {!check && <MissingCheck readOnly={readOnly} className="mt-2" />}
       {check && isCheckError(check) && (
         <p className="text-sm text-slate-500 mt-2">Check could not be completed on this run.</p>
       )}

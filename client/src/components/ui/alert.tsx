@@ -4,17 +4,17 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const alertVariants = cva(
-  'relative w-full rounded-lg border p-4 [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground',
+  'relative w-full rounded-lg border p-4 [&>svg~*:not(button,a)]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground',
   {
     variants: {
       variant: {
         default: 'bg-background text-foreground',
         destructive:
-          'bg-destructive-bg border-destructive/50 text-destructive dark:text-destructive-foreground [&>svg]:text-destructive dark:[&>svg]:text-destructive-foreground',
+          'bg-destructive-bg border-red-200 text-destructive dark:text-destructive-foreground [&>svg]:text-destructive dark:[&>svg]:text-destructive-foreground',
         success:
-          'bg-success-bg border-success/50 text-success-foreground [&>svg]:text-success-foreground',
+          'bg-success-bg border-emerald-200 text-success-foreground [&>svg]:text-success-foreground',
         warning:
-          'bg-warning-bg border-warning/50 text-warning-foreground [&>svg]:text-warning-foreground',
+          'bg-warning-bg border-amber-200 text-warning-foreground [&>svg]:text-warning-foreground',
       },
     },
     defaultVariants: {

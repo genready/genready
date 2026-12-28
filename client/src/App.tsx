@@ -95,7 +95,7 @@ const Settings = lazy(() => import('@/pages/settings'));
 const Auth = lazy(() => import('@/pages/auth'));
 const ForgotPassword = lazy(() => import('@/pages/forgot-password'));
 const ResetPassword = lazy(() => import('@/pages/reset-password'));
-const DomainDashboardPage = lazy(() => import('@/pages/domain-dashboard'));
+const SharedSiteReportPage = lazy(() => import('@/pages/site/shared-site-report'));
 const SingleReportDocument = lazy(() => import('@/print/SingleReportDocument'));
 const SiteReportDocument = lazy(() => import('@/print/SiteReportDocument'));
 const ClientReportDocument = lazy(() => import('@/ee/print/ClientReportDocument'));
@@ -123,7 +123,7 @@ const ResetPasswordRoute = suspended(ResetPassword);
 const InviteRoute = suspended(Invite);
 const ClientHomeRoute = suspended(ClientHome);
 const ClientSiteRoute = suspended(ClientSite);
-const DomainDashboardRoute = suspended(DomainDashboardPage);
+const SharedSiteReportRoute = suspended(SharedSiteReportPage);
 const DashboardLayoutRoute = suspended(DashboardLayout);
 const SingleReportDocumentRoute = suspended(SingleReportDocument);
 const SiteReportDocumentRoute = suspended(SiteReportDocument);
@@ -202,7 +202,7 @@ function Routes() {
         {({ id }) => <RedirectKeepQuery to={`${sitePath(id)}/analyze`} />}
       </Route>
       {/* The public address of a shared site report. The page sends the owner to the app. */}
-      <Route path="/domains/:id" component={DomainDashboardRoute} />
+      <Route path="/domains/:id" component={SharedSiteReportRoute} />
       <Route component={NotFound} />
     </Switch>
   );

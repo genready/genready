@@ -127,7 +127,7 @@ export function ApiPlayground() {
               <button
                 key={s}
                 onClick={() => setScope(s)}
-                className={`px-3 py-1.5 text-sm rounded-md border transition-colors ${
+                className={`px-3 py-1.5 max-md:min-h-11 text-sm rounded-md border transition-colors ${
                   scope === s
                     ? 'bg-blue-50 border-blue-300 text-blue-700 font-medium'
                     : 'border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -162,7 +162,7 @@ export function ApiPlayground() {
           <Label className="text-slate-500">cURL equivalent</Label>
           <button
             onClick={handleCopyCurl}
-            className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"
+            className="flex items-center gap-1 max-md:min-h-11 text-xs text-slate-500 hover:text-slate-700"
           >
             {curlCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
             {curlCopied ? 'Copied' : 'Copy'}
@@ -187,7 +187,7 @@ export function ApiPlayground() {
             {response && (
               <button
                 onClick={handleCopyResponse}
-                className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700"
+                className="flex items-center gap-1 max-md:min-h-11 text-xs text-slate-500 hover:text-slate-700"
               >
                 {responseCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                 {responseCopied ? 'Copied' : 'Copy'}

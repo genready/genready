@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 
-const { state } = vi.hoisted(() => ({ state: { data: null as any } }));
+const { state } = vi.hoisted(() => ({ state: { data: null as any, isError: false } }));
 
 vi.mock('../hooks/use-domains', () => {
   const mutation = () => ({ mutate: vi.fn(), isPending: false });
   return {
-    useSiteAnalysis: () => ({ data: state.data, isLoading: false }),
+    useSiteAnalysis: () => ({ data: state.data, isError: state.isError, refetch: vi.fn() }),
     useCurateSiteAnalysis: mutation,
     useCurateSections: mutation,
     usePauseSiteAnalysis: mutation,
@@ -46,9 +46,19 @@ const render = (status: string, hideWhenComplete = false, over = {}) => {
 };
 
 describe('SiteAnalysisRunnerPanel', () => {
+  it('says when the scan does not load, in place of "Loading" without an end', () => {
+    state.data = null;
+    state.isError = true;
+    const html = renderToString(<SiteAnalysisRunnerPanel siteAnalysisId="sa-1" />);
+    state.isError = false;
+    expect(html).toContain('Could not load this site scan.');
+    expect(html).toContain('Try again');
+    expect(html).not.toContain('Loading');
+  });
+
   it('shows a button to the site report when the run is complete', () => {
     const html = render('complete');
-    expect(html).toContain('Analysis complete');
+    expect(html).toContain('Scan complete');
     expect(html).toMatch(/<a href="\/dashboard\/domains\/d-1"[^>]*>View site report/);
   });
 
@@ -62,7 +72,7 @@ describe('SiteAnalysisRunnerPanel', () => {
 
   it('says how many pages could not be scanned', () => {
     const html = render('complete', false, { completedPages: 9, failedPages: 1 });
-    expect(html.replace(/<!-- -->/g, '')).toContain('9 / 10 pages analyzed');
+    expect(html.replace(/<!-- -->/g, '')).toContain('9 / 10 pages scanned');
     expect(html).toContain('1 page could not be scanned.');
     expect(render('complete')).not.toContain('could not be scanned');
   });

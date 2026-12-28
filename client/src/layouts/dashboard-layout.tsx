@@ -4,23 +4,20 @@ import { DashboardContext } from '@/contexts/dashboard-context';
 import { AppSidebar } from '@/components/app-sidebar/app-sidebar';
 import { Breadcrumb } from '@/components/breadcrumb';
 import { AuthGuard } from '@/components/auth-guard';
-import { RedirectKeepQuery } from '@/components/redirect-keep-query';
 import { SelfHostFooter } from '@/components/self-host-footer';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useAddSite } from '@/hooks/use-add-site';
 import { useAppMenu, type AppMenu } from '@/hooks/use-app-menu';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { sitePath } from '@/lib/app-paths';
 import { ReportRoute } from '@/lib/report-route';
 import { selfHost } from '@/lib/self-host';
 import DomainsPage from '@/pages/domains';
-import DomainDashboardPage from '@/pages/domain-dashboard';
 import NotFound from '@/pages/not-found';
 import PageScansPage from '@/pages/page-scans';
+import SitePage from '@/pages/site/site-page';
 import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
 import StartPage from '@/pages/start';
-import { isSitePartName } from '@shared/siteParts';
 import { Menu } from 'lucide-react';
 
 const Profile = lazy(() => import('@/pages/profile'));
@@ -40,13 +37,8 @@ function AppRoutes() {
         <Route path="/dashboard/report/:jobId" component={ReportRoute} />
         <Route path="/dashboard/domains" component={DomainsPage} />
         <Route path="/dashboard/domains/:id/analyze" component={SiteAnalysisProgressPage} />
-        <Route path="/dashboard/domains/:id/:part">
-          {({ id, part }) =>
-            // The parts have no page of their own yet: Overview shows all of them.
-            isSitePartName(part) ? <RedirectKeepQuery to={sitePath(id)} /> : <NotFound />
-          }
-        </Route>
-        <Route path="/dashboard/domains/:id" component={DomainDashboardPage} />
+        <Route path="/dashboard/domains/:id/:part" component={SitePage} />
+        <Route path="/dashboard/domains/:id" component={SitePage} />
         <Route path="/profile" component={Profile} />
         <Route path="/profile/:section" component={Profile} />
         <Route path="/settings/team" component={Team} />
@@ -168,22 +160,28 @@ function AppShell() {
 
   return (
     <DashboardContext.Provider value={{ insideDashboard: true }}>
-      <div className="flex h-dvh flex-col overflow-hidden bg-gray-50 md:flex-row">
-        {isMobile ? (
-          <PhoneBar menu={menu} onAddSite={addSite} />
-        ) : (
-          <AppSidebar
-            menu={menu}
-            onAddSite={addSite}
-            className="w-[220px] shrink-0 border-r border-slate-200"
-          />
-        )}
+      {/* Paper does not scroll: print shows the whole page, without the menu. */}
+      <div className="flex h-dvh flex-col overflow-hidden bg-gray-50 md:flex-row print:block print:h-auto print:overflow-visible">
+        <div className="contents print:hidden">
+          {isMobile ? (
+            <PhoneBar menu={menu} onAddSite={addSite} />
+          ) : (
+            <AppSidebar
+              menu={menu}
+              onAddSite={addSite}
+              className="w-[220px] shrink-0 border-r border-slate-200"
+            />
+          )}
+        </div>
         {/* `relative` makes <main> the containing block for absolutely
             positioned descendants (sr-only labels, Radix hidden inputs).
             Without it they resolve against the page, escape this scroll box,
             and stretch the window: a second scrollbar and a blank strip once
             the report is scrolled to the bottom. */}
-        <main ref={main} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <main
+          ref={main}
+          className="relative min-h-0 min-w-0 flex-1 overflow-y-auto print:overflow-visible"
+        >
           <div className="flex min-h-full flex-col">
             {menu.breadcrumb.length > 0 && (
               <div className="mx-auto w-full max-w-page px-4 pt-2 sm:px-6 md:pt-5 lg:px-8">

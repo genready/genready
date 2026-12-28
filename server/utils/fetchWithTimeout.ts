@@ -116,12 +116,16 @@ function withCrawlerName(options: RequestInit): RequestInit {
  * AbortController to implement timeouts properly. Also validates AND pins
  * every hop (initial request + each redirect) to prevent SSRF, including
  * DNS-rebinding attacks.
+ *
+ * With `allowRedirect`, a redirect gets a request only after a yes for its
+ * address. A no, or a check that fails, throws.
  */
 export async function fetchWithTiming(
   url: string,
   options: RequestInit = {},
   timeoutMs: number = 10000,
   maxRedirects: number = 5,
+  allowRedirect?: (url: string) => Promise<boolean>,
 ): Promise<{ response: Response; timing: FetchTiming }> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -163,6 +167,9 @@ export async function fetchWithTiming(
 
         if (redirectCount > maxRedirects) {
           throw new Error(`Too many redirects (max: ${maxRedirects})`);
+        }
+        if (allowRedirect && !(await allowRedirect(currentUrl))) {
+          throw new Error(`Redirect not allowed: ${currentUrl}`);
         }
 
         continue;

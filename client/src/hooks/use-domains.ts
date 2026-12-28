@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { RescanIssue } from '@shared/rescan';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { domainsApi, siteAnalysesApi } from '../lib/api-domains';
+import { ApiError } from '../lib/queryClient';
 import { aiBotKeys } from './use-ai-bots';
 
 export function useDomainsList(enabled = true) {
@@ -71,13 +72,25 @@ export function useStartSiteAnalysis(domainId: string) {
 }
 
 export function useStartTargetedAnalysis(domainId: string) {
+  const qc = useQueryClient();
   return useMutation({
+    // The re-scan is the newest run of the site now, and its pages show it.
+    // Not returned: the caller opens the progress of the re-scan without a wait.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['domain', domainId] });
+    },
     mutationFn: ({ urls, issue }: { urls: string[]; issue?: RescanIssue }) =>
       domainsApi.startTargetedAnalysis(domainId, urls, issue),
   });
 }
 
-/** The re-scan page's data, polled until the re-scan finishes. */
+const RESCAN_POLL_MS = 2500;
+const POLL_MS = 2000;
+const POLL_AFTER_ERROR_MS = 5000;
+
+const isGone = (error: Error | null) => error instanceof ApiError && error.status === 404;
+
+/** The re-scan page's data, polled until the re-scan finishes or is gone. */
 export function useRescan(id: string | undefined) {
   const qc = useQueryClient();
   return useQuery({
@@ -91,9 +104,12 @@ export function useRescan(id: string | undefined) {
       return view;
     },
     enabled: !!id,
-    refetchInterval: (query) => {
-      const status = query.state?.data?.status;
-      return status === 'complete' || status === 'failed' || status === 'paused' ? false : 2500;
+    refetchInterval: ({ state: { data, error } }) => {
+      const status = data?.status;
+      if (status === 'complete' || status === 'failed' || status === 'paused') return false;
+      if (!error) return RESCAN_POLL_MS;
+      // The page has no "Try again", so it asks again also when the first request fails.
+      return isGone(error) ? false : POLL_AFTER_ERROR_MS;
     },
   });
 }
@@ -122,16 +138,32 @@ export function useDomainScoreHistory(domainId: string | undefined, watermark?: 
   });
 }
 
-export function useSiteAnalysis(id: string | undefined) {
+interface SiteAnalysisOptions {
+  /**
+   * Ask again also when the first request fails. For a caller that knows that the
+   * scan runs, or that has no "Try again" button.
+   */
+  keepTrying?: boolean;
+}
+
+/**
+ * A run is polled until it ends. A failed request makes the polling slower, so a
+ * running scan recovers by itself. Without an answer to go on, it ends the polling.
+ */
+export function useSiteAnalysis(
+  id: string | undefined,
+  { keepTrying = false }: SiteAnalysisOptions = {},
+) {
   const qc = useQueryClient();
   const query = useQuery({
     queryKey: ['site-analysis', id],
     queryFn: () => siteAnalysesApi.get(id!),
     enabled: !!id,
-    refetchInterval: (query) => {
-      const status = query.state?.data?.siteAnalysis?.status;
+    refetchInterval: ({ state: { data, error } }) => {
+      const status = data?.siteAnalysis?.status;
       if (status === 'complete' || status === 'failed') return false;
-      return 2000;
+      if (!error) return POLL_MS;
+      return isGone(error) || (!data && !keepTrying) ? false : POLL_AFTER_ERROR_MS;
     },
   });
   // The domains list carries each domain's latest site score (sidebar), and

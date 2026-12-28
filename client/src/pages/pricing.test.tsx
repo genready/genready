@@ -89,7 +89,9 @@ describe('Pricing page', () => {
   });
 
   it('states the site count on every card', () => {
-    expect(card('pro')).toContain(`${PLANS.pro3.monitoredDomains} sites, each checked every week`);
+    expect(card('pro')).toContain(
+      `${PLANS.pro3.monitoredDomains} sites, each with a weekly site scan`,
+    );
     expect(card('agency')).toContain(`${PLANS.agency10.monitoredDomains} client sites`);
   });
 
@@ -239,7 +241,7 @@ describe('Pricing page: Search Console', () => {
   });
 
   it('shows one comparison row: Free gets the totals, every paid plan the history', () => {
-    const at = html.indexOf('Google numbers on the domain dashboard');
+    const at = html.indexOf('Google numbers on the site page');
     expect(at).toBeGreaterThan(0);
     const row = html.slice(at, html.indexOf('</tr>', at));
     expect(row.split('Google AI totals (28 days)').length - 1).toBe(1);

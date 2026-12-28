@@ -22,7 +22,10 @@
  *      with the user agent strings their vendors document.
  *   5  A site that refuses GenReadyBot and serves a browser name gets a
  *      report with a cap of 10, read with the browser name. It used to be a
- *      failed scan with no report.
+ *      failed scan with no report. Since 2026-12-28 we ask with the browser
+ *      name only for a site that the user added. For any other site a refusal
+ *      ends the scan without a score again. That is no new version: every page
+ *      that gets a score gets the same score as before.
  *   6  A page without images gets the full 3 alt text points. It used to
  *      count as 0% coverage and get 0. The internal link count no longer
  *      counts protocol-relative links to other hosts (//cdn.example.org).
@@ -40,8 +43,14 @@
  *      it. noindex keeps the 0 points and the cap. In the same change the bonus
  *      for agent standards, which is not a part of this score, counts MCP
  *      cards, Agent Skills and webMCP at the addresses and names of today.
+ *  10  An image with an empty alt text counts as handled, because that is right
+ *      for a decorative image. So do an image with aria-hidden, a role of
+ *      presentation or none, or a label (aria-label, aria-labelledby). An image
+ *      with an empty alt text that is the only content of a link or button does
+ *      not, unless something else names that link or button. This moves the
+ *      alt text points (3 at most) and no cap.
  */
-export const CRAWLABILITY_SCORING_VERSION = 9;
+export const CRAWLABILITY_SCORING_VERSION = 10;
 
 /** The version a stored report was scored under. Reports without one predate it: version 1. */
 export function crawlabilityScoringVersionOf(report: unknown): number {

@@ -6,6 +6,7 @@ import { appReportPath, sitePath, siteScanPath } from '@/lib/app-paths';
 import { useRescan, useResumeSiteAnalysis, useStartTargetedAnalysis } from '../hooks/use-domains';
 import { useToast } from '../hooks/use-toast';
 import { describeSiteRunError } from '../lib/site-run-errors';
+import { Button } from '@/components/ui/button';
 
 interface Props {
   siteAnalysisId: string;
@@ -111,14 +112,15 @@ export function summarizeRescan(view: Pick<RescanView, 'pages'>) {
  * are not listed; they keep their last results in the site report.
  */
 export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
-  const { data: view, isLoading, isError } = useRescan(siteAnalysisId);
+  const { data: view, isLoading } = useRescan(siteAnalysisId);
   const { mutate: resume, isPending: resuming } = useResumeSiteAnalysis(siteAnalysisId);
   const { mutate: rescan, isPending: rescanning } = useStartTargetedAnalysis(view?.domainId ?? '');
   const { toast } = useToast();
   const [, navigate] = useLocation();
 
   if (isLoading) return <div className="py-8 text-sm text-slate-500">Loading re-scan…</div>;
-  if (isError || !view) {
+  // One failed request keeps the last results on the page.
+  if (!view) {
     return <div className="py-8 text-sm text-red-700">Could not load this re-scan.</div>;
   }
   if (view.status === 'complete' && hideWhenComplete) return null;
@@ -187,7 +189,7 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
           aria-valuenow={done}
         >
           <div
-            className="h-full bg-blue-600 transition-[width] duration-300 ease-out motion-reduce:transition-none"
+            className="h-full bg-primary transition-[width] duration-300 ease-out motion-reduce:transition-none"
             style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }}
           />
         </div>
@@ -195,15 +197,10 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
         {view.status === 'paused' && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
             <span className="text-sm text-amber-900">This re-scan was paused.</span>
-            <button
-              type="button"
-              onClick={() => resume()}
-              disabled={resuming}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              <Play className="h-4 w-4" aria-hidden="true" />
+            <Button type="button" size="sm" onClick={() => resume()} disabled={resuming}>
+              <Play aria-hidden="true" />
               {resuming ? 'Resuming…' : 'Resume'}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -266,23 +263,15 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
           </p>
           <div className="flex flex-wrap gap-2">
             {issueNamed && failing.length > 0 && (
-              <button
-                type="button"
-                onClick={rescanFailing}
-                disabled={rescanning}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 hover:border-slate-400 disabled:opacity-50"
-              >
+              <Button type="button" variant="outline" onClick={rescanFailing} disabled={rescanning}>
                 {rescanning
                   ? 'Starting…'
                   : `Re-scan the ${failing.length} failing ${failing.length === 1 ? 'page' : 'pages'}`}
-              </button>
+              </Button>
             )}
-            <Link
-              href={reportHref}
-              className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
-            >
-              Back to site report
-            </Link>
+            <Button asChild>
+              <Link href={reportHref}>Back to site report</Link>
+            </Button>
           </div>
         </div>
       )}

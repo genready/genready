@@ -374,3 +374,25 @@ describe('a page that replaces its content with JavaScript', () => {
     expect(item.problem).not.toContain('replaces');
   });
 });
+
+describe('the image item', () => {
+  const imageItem = (scoringVersion: number, alt_text_coverage: number, image_count: number) =>
+    items(
+      { altTextScore: 0, scoringVersion },
+      { structural_analysis: { multimedia_analysis: { alt_text_coverage, image_count } } },
+    ).find((item) => item.metric === 'Image Descriptions');
+
+  it('says what the check counts, with the real number of images', () => {
+    expect(imageItem(10, (227 / 400) * 100, 400)?.problem).toBe(
+      'Only 57% of images have alt text or are correctly marked as decorative (227 of 400 images).',
+    );
+  });
+
+  it('keeps the words of a report from before an empty alt text counted', () => {
+    expect(imageItem(9, 50, 4)?.problem).toBe('Only 50% of images have alt text (2 of 4 images).');
+  });
+
+  it('reads a coverage of 1 as 1%, not as 100%', () => {
+    expect(imageItem(10, 1, 100)?.problem).toContain('Only 1% of images');
+  });
+});

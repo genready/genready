@@ -106,16 +106,15 @@ describe('header for a signed-out visitor', () => {
     expect(render()).not.toMatch(/aria-current="page"[^>]*>Pricing</);
   });
 
-  // The sidebar of a report takes 288 px, so the row of links fits later.
-  it('keeps the Menu button longer beside a sidebar', () => {
-    const beside = renderToString(
-      <Router ssrPath="/report/x">
-        <Header hideLogo />
-      </Router>,
-    );
-    expect(beside).toMatch(/<nav[^>]*xl:flex/);
-    expect(beside).not.toMatch(/lg:(flex|hidden)/);
+  it('has the logo, and it opens the homepage', () => {
+    expect(render()).toMatch(/<a [^>]*href="\/"[^>]*>(?:(?!<\/a>).)*<img/s);
+  });
+
+  // The report had a sidebar once, and its links came later. Now every page has the same row.
+  it('changes from the Menu button to the row of links at one width', () => {
     expect(render()).toMatch(/<nav[^>]*lg:flex/);
+    expect(render()).toMatch(/<div class="flex lg:hidden">/);
+    expect(render()).not.toMatch(/xl:(flex|hidden)/);
   });
 
   it('shows the word Menu on the phone button', () => {

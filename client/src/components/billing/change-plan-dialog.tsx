@@ -59,10 +59,10 @@ function closestSize(family: Family, sites: number): SoldPaidPlan {
 
 const choiceClass = (selected: boolean) =>
   cn(
-    'rounded-md border px-3 py-2 text-left text-sm transition-colors',
+    'rounded-md border px-3 py-2 max-md:min-h-11 text-left text-sm transition-colors',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
     selected
-      ? 'border-primary bg-primary/5 text-slate-900 ring-1 ring-primary'
+      ? 'border-primary bg-blue-50 text-slate-900 ring-1 ring-primary'
       : 'border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50',
   );
 
@@ -210,7 +210,7 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
                   onClick={() => pickTarget(name)}
                 >
                   <span className="block font-medium">{siteWord(sitesOf(name))}</span>
-                  <span className="block text-xs text-slate-500">{price}</span>
+                  <span className="block text-xs text-slate-600">{price}</span>
                 </button>
               );
             })}

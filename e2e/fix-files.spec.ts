@@ -18,7 +18,7 @@ test.describe('fix files', () => {
   test('anonymous viewer sees summaries and a lock, never the file', async ({ browser }) => {
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     const page = await context.newPage();
-    await page.goto(`${BASE_URL}/report/${REPORT_ID}`);
+    await page.goto(`${BASE_URL}/report/${REPORT_ID}?tab=fixes`);
 
     const section = page.getByTestId('fix-files-section');
     await expect(section).toBeVisible({ timeout: 30_000 });
@@ -30,7 +30,7 @@ test.describe('fix files', () => {
 
   test('Pro viewer can download robots.txt', async ({ page }) => {
     test.skip(!process.env.E2E_STORAGE_STATE, 'Needs a saved Pro session');
-    await page.goto(`${BASE_URL}/report/${REPORT_ID}`);
+    await page.goto(`${BASE_URL}/report/${REPORT_ID}?tab=fixes`);
 
     const robots = page.getByTestId('fix-file-robots_txt');
     await expect(robots).toBeVisible({ timeout: 30_000 });

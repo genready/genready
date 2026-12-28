@@ -1,4 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import type { AiVisibilityOverview } from '../shared/aiVisibilityTypes';
+import { emptyBotView } from '../client/src/components/ai-bots/test-fixtures';
 import { blockingViolations } from './axe';
 import { FIXTURE_DOMAIN } from './fixtures';
 
@@ -39,6 +41,18 @@ const AGENCY_PAGES: AppPage[] = [
   { path: '/clients', title: 'Clients', entry: 'Clients' },
   { path: '/settings/team', title: 'Team', entry: 'Team' },
 ];
+/** The parts of a site that have an address of their own. Overview has a test of its own. */
+const SITE_PAGES: { part: string; title: string }[] = [
+  { part: 'visibility', title: 'AI visibility' },
+  { part: 'search', title: 'Google Search' },
+  { part: 'bots', title: 'AI bot visits' },
+  { part: 'issues', title: 'Issues and fixes' },
+  { part: 'pages', title: 'Pages' },
+  { part: 'agent-readiness', title: 'Agent readiness' },
+  { part: 'settings', title: 'Site settings' },
+];
+/** The tabs of a page report in ?tab=. The Summary is the page without it. */
+const REPORT_TABS = ['fixes', 'content', 'crawlability', 'agent-readiness', 'ai-view', 'history'];
 const PHONE = 390;
 const WIDTHS = [PHONE, 800, 1440];
 
@@ -48,6 +62,21 @@ async function siteId(page: Page): Promise<string> {
   if (!site) throw new Error(`the account has no site ${FIXTURE_DOMAIN}`);
   return site.id;
 }
+
+/** AI visibility of a site whose owner did not set it up yet. */
+const NO_TRACKING: AiVisibilityOverview = {
+  state: 'not_set_up',
+  capacity: 'ok',
+  nextCheck: null,
+  latestWeek: null,
+  series: [],
+  markers: [],
+  promptChanges: [],
+  topSources: [],
+  searchConsoleAvailable: false,
+  progress: null,
+  startLimit: null,
+};
 
 const FINGER = 44;
 
@@ -61,6 +90,31 @@ async function lowTargets(part: Locator): Promise<string[]> {
         .filter((el) => el.getBoundingClientRect().height < finger - 0.5)
         .map((el) => `${el.textContent?.trim()}: ${el.getBoundingClientRect().height} px`),
     FINGER,
+  );
+}
+
+/**
+ * The visible buttons and fields of the page that are too low for a finger. An invisible
+ * area around a control counts. A checkbox does not: its label takes the press.
+ */
+async function lowControls(page: Page): Promise<string[]> {
+  const controls =
+    'button, a[data-button], summary, select, textarea, input:not([type=checkbox], [type=radio])';
+  return page.locator('main').evaluate(
+    (main, { controls, finger }) =>
+      [...main.querySelectorAll<HTMLElement>(controls)]
+        .filter((el) => el.checkVisibility() && el.getBoundingClientRect().width > 1)
+        .map((el) => {
+          const around = ['::before', '::after'].map((part) => {
+            const area = getComputedStyle(el, part);
+            return area.position === 'absolute' ? parseFloat(area.height) || 0 : 0;
+          });
+          const height = Math.max(el.getBoundingClientRect().height, ...around);
+          return { height, name: el.ariaLabel || el.textContent?.trim() || el.id };
+        })
+        .filter(({ height }) => height < finger - 0.5)
+        .map(({ height, name }) => `${name}: ${height} px`),
+    { controls, finger: FINGER },
   );
 }
 
@@ -87,6 +141,18 @@ async function useAgencyPlan(page: Page): Promise<void> {
   await page.route('**/api/ee/clients', (route) => route.fulfill({ json: { clients: [] } }));
 }
 
+/** A part that the server has switched off has no page, and a test server has no keys. */
+async function switchPartsOn(page: Page): Promise<void> {
+  const answer = (path: RegExp, data: unknown) =>
+    page.route(path, (route) => route.fulfill({ json: { success: true, data } }));
+  await answer(/\/api\/domains\/[^/]+\/ai-visibility\?/, NO_TRACKING);
+  await answer(/\/api\/domains\/[^/]+\/ai-bots$/, emptyBotView({ state: 'not_connected' }));
+  await answer(/\/api\/(search-console|cloudflare)\/connections$/, []);
+}
+
+/** All levels. A phone shows only the level above, and an open menu hides the page from roles. */
+const breadcrumb = (page: Page) => page.locator('nav[aria-label="Breadcrumb"] li');
+
 async function checkPage(page: Page, { path, title, entry }: AppPage, width: number) {
   await page.goto(path);
   const h1 = page.locator('h1');
@@ -110,6 +176,8 @@ async function checkPage(page: Page, { path, title, entry }: AppPage, width: num
     const bar = page.getByRole('button', { name: 'Menu', exact: true }).locator('..');
     expect(await lowTargets(bar)).toEqual([]);
     expect(await lowTargets(page.getByTestId('page-head'))).toEqual([]);
+    expect(await lowTargets(page.getByTestId('domain-identity-bar'))).toEqual([]);
+    expect(await lowControls(page)).toEqual([]);
   }
 
   // On a phone the sidebar is behind the Menu button.
@@ -139,11 +207,37 @@ for (const width of WIDTHS) {
       await checkPage(page, { path, title: FIXTURE_DOMAIN, entry: 'Overview' }, width);
     });
 
+    for (const { part, title } of SITE_PAGES) {
+      test(`the site part ${part}`, async ({ page }) => {
+        await switchPartsOn(page);
+        const path = `/dashboard/domains/${await siteId(page)}/${part}`;
+        await checkPage(page, { path, title, entry: title }, width);
+        await expect(breadcrumb(page)).toHaveCount(3);
+        await expect(breadcrumb(page)).toContainText(['Sites', FIXTURE_DOMAIN, title]);
+      });
+    }
+
     test('a page report', async ({ page }) => {
       const id = process.env.E2E_REPORT_ID;
       test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
-      // It belongs to the fixture site, and "Pages" is no entry yet.
-      await checkPage(page, { path: `/dashboard/report/${id}`, entry: 'Overview' }, width);
+      // It belongs to the fixture site.
+      await checkPage(page, { path: `/dashboard/report/${id}`, entry: 'Pages' }, width);
+      await expect(breadcrumb(page)).toHaveCount(4);
+      await expect(breadcrumb(page)).toContainText(['Sites', FIXTURE_DOMAIN, 'Pages']);
+    });
+
+    test('the tabs of a page report', async ({ page }) => {
+      const id = process.env.E2E_REPORT_ID;
+      test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
+      for (const tab of REPORT_TABS) {
+        const path = `/dashboard/report/${id}?tab=${tab}`;
+        await checkPage(page, { path, entry: 'Pages' }, width);
+        await expect(page).toHaveURL(new RegExp(`[?&]tab=${tab}$`));
+        // A phone shows the closed sections too. A History that was never open is not a report-part.
+        const shown = page.locator('.report-part:visible');
+        if (width < 768) await expect(shown).not.toHaveCount(0);
+        else await expect(shown).toHaveCount(1);
+      }
     });
 
     test('the start opens the sites', async ({ page }) => {
@@ -153,3 +247,73 @@ for (const width of WIDTHS) {
     });
   });
 }
+
+test('an open issue card on a phone has no low controls', async ({ page }) => {
+  await page.setViewportSize({ width: PHONE, height: 900 });
+  await page.goto(`/dashboard/domains/${await siteId(page)}/issues`);
+  // This issue has more pages than the card of a phone shows, so it has every control.
+  await page.locator('main button[aria-expanded]').filter({ hasText: 'Page Size' }).click();
+  await expect(page.getByRole('button', { name: /^Show all \d+ pages$/ })).toBeVisible();
+  expect(await lowControls(page)).toEqual([]);
+});
+
+test('the arrow keys move between the tabs of a report, and Back leaves it', async ({ page }) => {
+  const id = process.env.E2E_REPORT_ID;
+  test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
+  await page.goto('/dashboard/scans');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.goto(`/dashboard/report/${id}`);
+  const tab = (name: string) => page.getByRole('radio', { name, exact: true });
+  await tab('Summary').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('Fixes')).toBeChecked();
+  await expect(page).toHaveURL(/[?&]tab=fixes$/);
+  await expect(page.getByText('Fix Checklist')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/[?&]tab=content$/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).toHaveURL(/[?&]tab=fixes$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dashboard\/scans$/);
+});
+
+test('the score rings open their tab and move the focus to it', async ({ page }) => {
+  const id = process.env.E2E_REPORT_ID;
+  test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
+  await page.goto(`/dashboard/report/${id}`);
+  // The scan field is far down: the page must not jump to it.
+  await expect(page.getByTestId('input-url')).not.toBeFocused();
+  await page
+    .getByRole('button', { name: /Crawlability/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/[?&]tab=crawlability$/);
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Crawlability', exact: true }),
+  ).toBeFocused();
+});
+
+test('print shows the whole report without the menu', async ({ page }) => {
+  const id = process.env.E2E_REPORT_ID;
+  test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
+  await page.goto(`/dashboard/report/${id}?tab=content`);
+  await expect(page.getByRole('radio', { name: 'Content', exact: true })).toBeChecked();
+  await expect(page.locator('.report-part')).toHaveCount(6);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
+  for (const name of [
+    'Summary',
+    'Fixes',
+    'Content',
+    'Crawlability',
+    'Agent readiness',
+    'What AI reads',
+  ]) {
+    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+  }
+  // A History that nobody opened has no chart.
+  await expect(page.getByRole('heading', { level: 2, name: 'History', exact: true })).toBeHidden();
+  // Nothing is cut: the paper is as high as the page.
+  const cut = await page.locator('main').evaluate((main) => main.scrollHeight - main.clientHeight);
+  expect(cut).toBeLessThanOrEqual(1);
+});

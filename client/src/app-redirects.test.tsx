@@ -49,6 +49,10 @@ const site = (id: string, isOwner: boolean): Reply => ({
 const report = (id: string, isOwner?: boolean): Reply => ({
   body: { id, url: `https://${id}.example/`, status: 'processing', isOwner },
 });
+/** A scan from before the sign-in: only the session id of this browser shows whose it is. */
+const SESSION = 'this-browser';
+const ofThisBrowser = (init?: RequestInit) =>
+  new Headers(init?.headers).get('x-session-id') === SESSION;
 const DATA: Routes = {
   '/api/domains': { body: { domains: [] } },
   '/api/domains/7': site('7', true),
@@ -65,7 +69,12 @@ let client: QueryClient;
 
 async function open(path: string, user: Reply = ADA, routes: Routes = {}) {
   window.history.pushState({}, '', path);
-  stubFetch({ ...DATA, '/api/auth/user': user, ...routes });
+  const answer = stubFetch({ ...DATA, '/api/auth/user': user, ...routes });
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/api/report/mine/status'
+      ? Response.json(report('mine', user !== NOBODY && ofThisBrowser(init)).body)
+      : answer(input, init),
+  );
   replaced = vi.spyOn(window.history, 'replaceState');
   client = new QueryClient({
     defaultOptions: {
@@ -84,6 +93,7 @@ const shows = (text: string) =>
   );
 
 beforeEach(() => {
+  localStorage.setItem('analysis_session_id', SESSION);
   vi.stubGlobal('scrollTo', () => {});
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -108,8 +118,9 @@ describe('an address that has moved', () => {
       'site-7.example',
     ],
     ['/report/a?tab=fixes', '/dashboard/report/a?tab=fixes', 'SIDEBAR'],
-    ['/dashboard/report/b', '/report/b', 'Analyzing Your'],
-    ['/dashboard/domains/7/issues?x=1', '/dashboard/domains/7?x=1', 'site-7.example'],
+    ['/report/mine', '/dashboard/report/mine', 'SIDEBAR'],
+    ['/dashboard/report/b', '/report/b', 'Scanning your page'],
+    ['/dashboard/domains/8/issues?x=1', '/domains/8?x=1', 'site-8.example'],
     ['/dashboard?ref=mail#top', '/dashboard/scans?ref=mail#top', 'PAGE SCANS'],
   ])(
     '%s opens %s and replaces the entry in the history',
@@ -129,14 +140,17 @@ describe('an address that stays', () => {
   it.each([
     ['/domains/8', ADA, 'site-8.example'],
     ['/domains/8', NOBODY, 'site-8.example'],
-    ['/report/b', ADA, 'Analyzing Your'],
+    ['/report/b', ADA, 'Scanning your page'],
     // The server did not say whose report it is, for example during a deploy.
-    ['/report/old', ADA, 'Analyzing Your'],
-    ['/dashboard/report/old', ADA, 'Analyzing Your'],
+    ['/report/old', ADA, 'Scanning your page'],
+    ['/dashboard/report/old', ADA, 'Scanning your page'],
+    ['/dashboard/report/mine', ADA, 'Scanning your page'],
+    ['/report/mine', NOBODY, 'Scanning your page'],
     // The answer came before the person signed out.
-    ['/report/a', NOBODY, 'Analyzing Your'],
+    ['/report/a', NOBODY, 'Scanning your page'],
     ['/dashboard/scans', ADA, 'PAGE SCANS'],
     ['/dashboard/domains', ADA, 'SITES'],
+    ['/dashboard/domains/7/issues?x=1', ADA, 'Issues and fixes'],
     ['/dashboard/domains/7/analyze?sa=9', ADA, 'SITE SCAN'],
     ['/profile', ADA, 'PROFILE'],
     ['/profile/billing?checkout=success', ADA, 'PROFILE'],
@@ -160,7 +174,7 @@ describe('an address that stays', () => {
     await open('/dashboard/report/b', ADA, { '/api/report/b/status': { status: 500, body: {} } });
     await shows('SIDEBAR');
     expect(address()).toBe('/dashboard/report/b');
-    expect(pageText()).not.toContain('Analyzing Your');
+    expect(pageText()).not.toContain('Scanning your page');
   }, 30_000);
 });
 
@@ -195,6 +209,7 @@ describe('signed out', () => {
     ['/dashboard/domains/7/issues?x=1', '/dashboard/domains/7/issues?x=1'],
     ['/domains?gsc=connected&linked=1', '/dashboard/domains?gsc=connected&linked=1'],
     ['/domains/7/analyze?sa=9', '/dashboard/domains/7/analyze?sa=9'],
+    ['/clients#client-c1', '/clients#client-c1'],
   ])(
     '%s asks for the sign-in and comes back to %s',
     async (from, back) => {

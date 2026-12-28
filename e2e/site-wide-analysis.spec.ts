@@ -12,8 +12,8 @@ test.describe('Site health report', () => {
     await openFixtureDomain(page);
 
     await expect(page.locator('text=Site Health Report')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole('button', { name: 'Re-run analysis' })).toBeVisible();
-    await expect(page.locator('#issues-heading')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Scan again' })).toBeVisible();
+    await expect(page.getByTestId('summary-issues')).toContainText(/\d+ issues\. First: /);
     await expect(page.getByTestId('button-scroll-content')).toHaveCount(0);
     await expect(page.locator('text=Crawlability').first()).toBeVisible();
 
@@ -30,13 +30,13 @@ test.describe('Site health report', () => {
     // Requires a domain whose latest run predates the site_checks migration.
     test.skip(!process.env.E2E_LEGACY_DOMAIN_URL, 'Set E2E_LEGACY_DOMAIN_URL to run');
     await page.goto(String(process.env.E2E_LEGACY_DOMAIN_URL));
-    await expect(page.locator('text=Run a new analysis to get this check').first()).toBeVisible({
+    await expect(page.locator('text=Scan the site again to get this check').first()).toBeVisible({
       timeout: 10000,
     });
   });
 
   test('issue cards open contextual help', async ({ page }) => {
-    await openFixtureDomain(page);
+    await openFixtureDomain(page, 'issues');
     await expect(page.locator('#issues-heading')).toBeVisible({ timeout: 10000 });
 
     // Expand the first issue, then open its help if the metric has an article.
@@ -109,9 +109,9 @@ test.describe('Site health report', () => {
   //    locked in the shorter height (collapsible-metric.tsx:43-47).
   // 2. With the Fix 1 wiring in place, HelpPanelProvider fires
   //    GET /api/help/keys as soon as `report` data exists
-  //    (client/src/pages/report.tsx:402,442) - page load, well before the
+  //    (client/src/pages/report/complete-report.tsx) - page load, well before the
   //    crawlability card can even render, since that card is gated behind
-  //    `isComplete` (report.tsx:405,655) and a real scan reaching `complete`
+  //    the status `complete` (report-page.tsx) and a real scan reaching `complete`
   //    takes far longer than a same-origin JSON fetch. Under real,
   //    unintercepted timing there is no reachable window in which a panel
   //    can be opened before the keys resolve, so a faithful run of this test

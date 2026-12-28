@@ -5,9 +5,13 @@ import { domains } from '@shared/schemas/domains';
 import { storage } from '../storage';
 import { runAnalysisJobAndWait } from '../workers/analysisWorker';
 import { computeNextRunAt, type Cadence } from '../services/scheduledScanUtils';
-import { sendScheduledScanCompletedEmail } from '../services/emailNotifications';
+import {
+  sendScheduledScanCompletedEmail,
+  sendScheduledScanFailedEmail,
+} from '../services/emailNotifications';
 import { resolveEffectivePlan } from '../services/usageService';
 import { findSameSite } from '../services/domainService';
+import { reportOutcome } from '../utils/reportOutcome';
 import { getPlanLimits, hasFeature } from '@shared/plans';
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -101,6 +105,28 @@ async function isOnPausedSite(userId: string, url: string): Promise<boolean> {
   }
 }
 
+/** The email after a scan: the score, or the reason of a failed scan. A cancelled scan gets none. */
+async function sendResultEmail(
+  to: string,
+  row: { id: string; url: string },
+  reportId: string,
+): Promise<void> {
+  const report = await storage.getAnalysisReport(reportId);
+  if (!report) return;
+  const outcome = reportOutcome(report);
+  if (outcome.kind === 'complete') {
+    await sendScheduledScanCompletedEmail({
+      to,
+      url: row.url,
+      overall: (report.finalScores as Record<string, number> | null)?.overall,
+      reportId,
+      scheduledScanId: row.id,
+    });
+  } else if (outcome.kind === 'ended' && outcome.status === 'failed') {
+    await sendScheduledScanFailedEmail({ to, url: row.url, reason: outcome.message, reportId });
+  }
+}
+
 async function processSingleScan(row: {
   id: string;
   user_id: string;
@@ -161,18 +187,8 @@ async function processSingleScan(row: {
       })
       .where(eq(scheduledScans.id, row.id));
 
-    if (row.email_notify) {
-      if (user.email) {
-        const freshReport = await storage.getAnalysisReport(reportId);
-        const overall = (freshReport?.finalScores as Record<string, number> | null)?.overall;
-        await sendScheduledScanCompletedEmail({
-          to: user.email,
-          url: row.url,
-          overall,
-          reportId,
-          scheduledScanId: row.id,
-        });
-      }
+    if (row.email_notify && user.email) {
+      await sendResultEmail(user.email, row, reportId);
     }
   } catch (err) {
     console.error(

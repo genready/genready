@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
+import { Button } from '@/components/ui/button';
 import { useReportPath } from '@/contexts/dashboard-context';
 import type { SiteAnalysisPageRow } from '../lib/api-domains';
 
@@ -104,13 +105,15 @@ export function RankedPagesTable({ pages }: Props) {
           <span className="text-sm text-slate-600">
             Showing {visible.length} of {ranked.length} pages, worst first
           </span>
-          <button
-            className="text-sm font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap"
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             onClick={() => setShowAll((s) => !s)}
             aria-expanded={showAll}
           >
             {showAll ? 'Show fewer' : `Show all ${ranked.length} pages`}
-          </button>
+          </Button>
         </div>
       )}
     </div>

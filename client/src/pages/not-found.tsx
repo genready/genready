@@ -1,7 +1,9 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { AlertCircle } from 'lucide-react';
+import { Link } from 'wouter';
 import { cloudPage } from '@shared/selfHostPages';
 import { useDashboardContext } from '@/contexts/dashboard-context';
+import { SITES_PATH } from '@/lib/app-paths';
 import { cn } from '@/lib/utils';
 
 export default function NotFound() {
@@ -26,9 +28,15 @@ export default function NotFound() {
             The link may be broken, or the page has moved.
           </p>
           <div className="mt-5 flex gap-4 text-sm">
-            <a href="/" className="font-medium text-blue-700 hover:underline">
-              Go to the homepage
-            </a>
+            {insideDashboard ? (
+              <Link href={SITES_PATH} className="font-medium text-blue-700 hover:underline">
+                Go to your sites
+              </Link>
+            ) : (
+              <a href="/" className="font-medium text-blue-700 hover:underline">
+                Go to the homepage
+              </a>
+            )}
             <a href={cloudPage('/help')} className="font-medium text-blue-700 hover:underline">
               Help center
             </a>

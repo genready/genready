@@ -37,9 +37,8 @@ export function AuthGuard({
     // browser history as its own entry - otherwise Back from /auth/login
     // lands back on this page, which immediately redirects to /auth/login
     // again, trapping the back button in a loop.
-    window.location.replace(
-      `/auth/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
-    );
+    const { pathname, search, hash } = window.location;
+    window.location.replace(`/auth/login?returnTo=${encodeURIComponent(pathname + search + hash)}`);
 
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">

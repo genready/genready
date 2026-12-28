@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { selfHost } from '@/lib/self-host';
 import {
+  buttonByName,
+  click,
   cleanup,
   disabled,
   notFound,
@@ -14,8 +17,7 @@ import {
   type Routes,
 } from '@/components/search-console/test-utils';
 import { aiSnapshotQuery } from './use-ai-visibility';
-import { useHiddenSiteParts, useSitePartsThatAreOff } from './use-hidden-site-parts';
-import { SITE_PARTS } from '@/lib/app-paths';
+import { useHiddenSiteParts } from './use-hidden-site-parts';
 
 const auth = vi.hoisted(() => ({ plan: 'pro1' }));
 vi.mock('@/hooks/use-auth', () => ({
@@ -44,7 +46,7 @@ const ALL_ON: Routes = {
 let seen: string[][];
 let client: QueryClient;
 function Probe({ siteId }: { siteId?: string }) {
-  seen.push([...useSitePartsThatAreOff(siteId)]);
+  seen.push([...useHiddenSiteParts(siteId)]);
   return null;
 }
 const open = (siteId?: string) =>
@@ -62,7 +64,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe('useSitePartsThatAreOff', () => {
+describe('useHiddenSiteParts', () => {
   it('hides nothing when every part answers', async () => {
     stubFetch(ALL_ON);
     await open('7');
@@ -140,18 +142,42 @@ describe('useSitePartsThatAreOff', () => {
     await settle();
     expect(seen.map(String).every((parts) => parts === 'search')).toBe(true);
   });
-});
 
-describe('useHiddenSiteParts', () => {
-  it('shows only Overview until the parts have a page, and asks nothing for that', async () => {
-    const fetch = stubFetch(ALL_ON);
-    const answers: ReadonlySet<string>[] = [];
+  /** The menu stays mounted when the person picks another site. */
+  async function pickSites(...sites: string[]) {
     function Menu() {
-      answers.push(useHiddenSiteParts('7'));
-      return null;
+      const [open, setOpen] = useState(0);
+      return (
+        <>
+          <button onClick={() => setOpen(open + 1)}>Next site</button>
+          <Probe siteId={sites[open]} />
+        </>
+      );
     }
-    await render(<Menu />);
-    expect(SITE_PARTS.filter((part) => !answers.at(-1)?.has(part))).toEqual(['overview']);
-    expect(fetch).not.toHaveBeenCalled();
+    await render(
+      <QueryClientProvider client={client}>
+        <Menu />
+      </QueryClientProvider>,
+    );
+    for (let next = 1; next < sites.length; next++) {
+      seen = [];
+      await click(buttonByName('Next site'));
+      await settle();
+    }
+  }
+
+  // Nothing asks for the snapshot of the next site, so no answer would ever correct it.
+  it('forgets the snapshot answer of a site on the next site of a free account', async () => {
+    auth.plan = 'free';
+    stubFetch({ ...ALL_ON, [SNAPSHOT]: notFound });
+    await client.fetchQuery(aiSnapshotQuery('7')).catch(() => {});
+    await pickSites('7', '8');
+    expect(new Set(seen.map(String))).toEqual(new Set(['']));
+  });
+
+  it('keeps the menu while the answers of the next site load', async () => {
+    stubFetch({ ...ALL_ON, [BOTS]: cloudflareOff, '/api/domains/8/ai-bots': cloudflareOff });
+    await pickSites('7', '8');
+    expect(seen.map(String).every((parts) => parts.includes('bots'))).toBe(true);
   });
 });

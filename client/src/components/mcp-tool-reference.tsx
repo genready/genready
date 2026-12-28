@@ -181,9 +181,9 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
   {
     name: 'start_site_analysis',
     description:
-      'Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent. Over an API key it requires the Start site analyses (site:analyze) scope.',
+      'Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent. Over an API key it requires the Start site scans (site:analyze) scope.',
     copy: {
-      description: `Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. There is no limit on the number of analyses. One analysis scans up to ${PLANS.selfhost.siteAnalysisPageCap.toLocaleString('en-US')} pages. Over an API key it requires the Start site analyses (site:analyze) scope.`,
+      description: `Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. There is no limit on the number of analyses. One analysis scans up to ${PLANS.selfhost.siteAnalysisPageCap.toLocaleString('en-US')} pages. Over an API key it requires the Start site scans (site:analyze) scope.`,
     },
     params: [
       {

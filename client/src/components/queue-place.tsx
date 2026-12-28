@@ -32,7 +32,7 @@ function PageMark({ you = false }: { you?: boolean }) {
     <span
       className={
         you
-          ? 'relative block w-7 h-9 rounded bg-blue-600 ring-4 ring-blue-600/15'
+          ? 'relative block w-7 h-9 rounded bg-primary ring-4 ring-blue-600/15'
           : 'relative block w-6 h-8 rounded bg-slate-300'
       }
     >
@@ -83,12 +83,12 @@ export function QueuePlace({
   return (
     <section aria-labelledby="queue-place-heading" className="mb-10">
       <div className="text-center mb-7">
-        <h2
+        <h1
           id="queue-place-heading"
           className="text-2xl font-semibold text-slate-900 tracking-tight text-balance"
         >
           {headline}
-        </h2>
+        </h1>
         <p className="mt-1 text-slate-600" aria-live="polite">
           Your scan starts in {formatWait(estimatedStartSeconds)}.{ahead > 0 && <> {aheadText}</>}
         </p>

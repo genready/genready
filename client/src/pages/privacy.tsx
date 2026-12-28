@@ -241,7 +241,7 @@ export default function Privacy() {
             <p>
               You can connect a Google account so that GenReady reads Search Console data for your
               sites. This is optional. We read nothing until you click Connect Google Search Console
-              on the Domains page and allow access on Google&apos;s consent screen.
+              on the Sites page and allow access on Google&apos;s consent screen.
             </p>
             <p>
               We ask for read-only access to Search Console, plus your Google email address and
@@ -265,8 +265,8 @@ export default function Privacy() {
             <p>What we store:</p>
             <ul>
               <li>
-                The email address of the connected Google account. We show it on the Domains page,
-                so you can see which account is connected.
+                The email address of the connected Google account. We show it on the Sites page, so
+                you can see which account is connected.
               </li>
               <li>
                 The Google account ID, and a refresh token that lets us read your data later. We
@@ -277,7 +277,7 @@ export default function Privacy() {
                 and do not write them to our database.
               </li>
               <li>
-                On a paid plan, the daily clicks and impressions of each domain. The first time we
+                On a paid plan, the daily clicks and impressions of each site. The first time we
                 load them, we read up to 16 months of past days (Google AI data only from May 18,
                 2026). After that, a daily job reads the last 7 days again. We use these totals for
                 the history chart and for the before and after view of your fixes. Free accounts
@@ -285,8 +285,8 @@ export default function Privacy() {
               </li>
             </ul>
             <p>
-              The permission level also lets you verify a domain. If you own a property that matches
-              a domain you added, you can verify that domain through Search Console.
+              The permission level also lets you verify a site. If you own a property that matches a
+              site you added, you can verify that site through Search Console.
             </p>
             <p>
               <strong>Search queries for prompt suggestions.</strong> When you set up AI visibility
@@ -306,7 +306,7 @@ export default function Privacy() {
             </p>
             <p>
               <strong>How to delete it.</strong> Click Disconnect next to the Google account on the
-              Domains page. We then delete the connection, the properties and the stored daily
+              Sites page. We then delete the connection, the properties and the stored daily
               numbers. We also revoke the token at Google, unless another active connection of yours
               uses the same Google permission. You can also remove GenReady in your Google account
               settings, or email us (see section 8). The prompts, the brand names and the country
@@ -403,7 +403,7 @@ export default function Privacy() {
             </p>
             <p>
               <strong>How to delete it.</strong> Click Disconnect next to the Cloudflare account on
-              the Domains page. We then delete the token, the login ID, the account names, the zone
+              the Sites page. We then delete the token, the login ID, the account names, the zone
               names and the stored counts of the connected sites. We also ask Cloudflare to end the
               approval. You can check this in your Cloudflare account. If another Cloudflare
               connection of yours covers the same site, the counts of that site stay. When you

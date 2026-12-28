@@ -27,6 +27,7 @@
 
   /* Secondary: Light grey for subtle backgrounds */
   --secondary: hsl(210, 17%, 95%);
+  --secondary-hover: hsl(210, 17%, 90%);
   --secondary-foreground: hsl(215, 25%, 27%);
 
   /* Accent: Same as secondary for consistency */
@@ -60,6 +61,7 @@
 
   /* Error/Destructive: Red #B91C1C on pale red #FEF2F2 */
   --destructive: hsl(0, 84%, 42%);
+  --destructive-hover: hsl(0, 84%, 35%);
   --destructive-foreground: hsl(0, 0%, 100%);
   --destructive-bg: hsl(0, 86%, 97%);
 
@@ -92,6 +94,7 @@
 
   /* Dark Secondary */
   --secondary: hsl(217, 33%, 20%);
+  --secondary-hover: hsl(217, 33%, 25%);
   --secondary-foreground: hsl(0, 0%, 98%);
 
   /* Dark Accent */
@@ -119,6 +122,7 @@
   --warning-bg: hsl(32, 95%, 15%);
 
   --destructive: hsl(0, 84%, 60%);
+  --destructive-hover: hsl(0, 84%, 53%);
   --destructive-foreground: hsl(0, 0%, 100%);
   --destructive-bg: hsl(0, 84%, 15%);
 
@@ -219,15 +223,26 @@
   display: none;
 }
 /* Global print rules: applied on any browser print (Ctrl+P), including the
-   normal report view. The ?print=true PDF view additionally applies its own
-   .print-mode styles in report.tsx. */
+   normal report view. The print routes (client/src/print) have their
+   own styles. */
 @media print {
   header,
   .print-hide,
   [data-testid^='locked-section'],
-  [data-testid='banner-full-report-grant'],
-  [data-testid='sidebar-backdrop'] {
+  [data-testid='banner-full-report-grant'] {
     display: none !important;
+  }
+
+  /* A page report prints whole: every tab, and every section of a phone
+     (client/src/pages/report/report-tabs.tsx). */
+  .report-part {
+    display: block !important;
+  }
+
+  .report-part::details-content {
+    display: block;
+    height: auto;
+    content-visibility: visible;
   }
 
   body {

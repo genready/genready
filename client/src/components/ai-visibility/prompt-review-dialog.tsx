@@ -101,7 +101,7 @@ function SuggestStep(props: SuggestStepProps) {
       </DialogHeader>
       {source && source.pages.length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer rounded font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400">
+          <summary className="cursor-pointer rounded max-md:py-3 font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400">
             {COPY.showPages(source.pages.length)}
           </summary>
           <ul className={`mt-2 space-y-1 break-all pl-4 ${quietText}`}>
@@ -241,12 +241,7 @@ export function PromptReviewDialog(props: PromptReviewDialogProps) {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{COPY.keepOpen}</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={onClose}
-                className="bg-blue-600 text-white hover:bg-blue-700"
-              >
-                {COPY.closeAnyway}
-              </AlertDialogAction>
+              <AlertDialogAction onClick={onClose}>{COPY.closeAnyway}</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

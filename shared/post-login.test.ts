@@ -5,6 +5,7 @@ describe('isSafeReturnPath', () => {
   it('accepts same-origin paths', () => {
     expect(isSafeReturnPath('/report/abc')).toBe(true);
     expect(isSafeReturnPath('/pricing?plan=pro')).toBe(true);
+    expect(isSafeReturnPath('/clients#client-1')).toBe(true);
   });
 
   // "/\evil.com" looks relative, but browsers normalize the backslash and read
@@ -14,6 +15,14 @@ describe('isSafeReturnPath', () => {
     expect(isSafeReturnPath('/\\evil.com')).toBe(false);
     expect(isSafeReturnPath('https://evil.com/x')).toBe(false);
     expect(isSafeReturnPath('http://internal.invalid/x')).toBe(false);
+    for (const place of [
+      '//evil.com#client-1',
+      '/\\evil.com#/clients',
+      '/\t/evil.com#x',
+      '#//evil.com',
+    ]) {
+      expect(isSafeReturnPath(place), place).toBe(false);
+    }
   });
 
   it('rejects empty and non-string values', () => {
@@ -61,6 +70,16 @@ describe('postLoginPath', () => {
     );
   });
 
+  it('keeps the place on the page, and puts the plan before it', () => {
+    const back = '/clients#client-1';
+    expect(postLoginPath({ returnTo: back, role: 'user' })).toBe(back);
+    expect(postLoginPath({ returnTo: '/pricing#faq', plan: 'pro' })).toBe('/pricing?plan=pro#faq');
+    expect(postLoginPath({ returnTo: '/pricing?ref=x#a?b', plan: 'pro' })).toBe(
+      '/pricing?ref=x&plan=pro#a?b',
+    );
+    expect(postLoginPath({ returnTo: '//evil.com#client-1', role: 'user' })).toBe('/dashboard');
+  });
+
   it('drops the plan when there is no returnTo', () => {
     expect(postLoginPath({ plan: 'pro', role: 'user' })).toBe('/dashboard');
   });
@@ -77,6 +96,13 @@ describe('googleAuthPath', () => {
     expect(googleAuthPath({ returnTo: '/report/abc' })).toBe(
       '/auth/google?returnTo=%2Freport%2Fabc',
     );
+  });
+
+  it('keeps the place on the page', () => {
+    expect(googleAuthPath({ returnTo: '/clients#client-1' })).toBe(
+      '/auth/google?returnTo=%2Fclients%23client-1',
+    );
+    expect(googleAuthPath({ returnTo: '//evil.com#client-1' })).toBe('/auth/google');
   });
 
   it('sends nothing for a missing or unsafe return path', () => {
