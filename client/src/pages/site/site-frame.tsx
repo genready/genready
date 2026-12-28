@@ -14,7 +14,6 @@ import { DomainIdentityBar } from '@/components/domain-identity-bar';
 import { DomainPdfDownloadDialog } from '@/components/domain-pdf-download-dialog';
 import { PausedSiteNotice } from '@/components/paused-sites-banner';
 import { HEADING_ID as SEARCH_HEADING } from '@/components/search-console/google-search-section';
-import { ShareLinkButton } from '@/components/share-link-button';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
@@ -23,6 +22,7 @@ import type { SiteAnalysisSummary } from '@/lib/api-domains';
 import { sitePartLabel } from '@/lib/app-nav';
 import { sitePath, type SitePart } from '@/lib/app-paths';
 import { siteRunActionLabel } from '@/lib/site-run-action';
+import { ShareSiteButton } from './share-site';
 import { includesSiteScans } from './site-plan';
 import type { ReadySite } from './use-site';
 
@@ -139,9 +139,12 @@ export function SiteFrame({ part, site, onVerify, children }: SiteFrameProps) {
         rerunDisabled={site.starting || running || paused}
         rerunVariant={isOverview ? 'default' : 'outline'}
         actions={
-          report && (
-            <>
-              <ShareLinkButton title="Share site health report" label="Share" />
+          <>
+            {/* While a scan runs there is no report, but the owner can still stop the link. */}
+            {(report || site.sharing.on) && (
+              <ShareSiteButton siteId={domain.id} sharing={site.sharing} />
+            )}
+            {report && (
               <Button
                 type="button"
                 variant="outline"
@@ -157,8 +160,8 @@ export function SiteFrame({ part, site, onVerify, children }: SiteFrameProps) {
                 )}
                 PDF
               </Button>
-            </>
-          )
+            )}
+          </>
         }
       />
 

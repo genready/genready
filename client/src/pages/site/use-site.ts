@@ -11,7 +11,12 @@ import {
   useStartSiteAnalysis,
 } from '@/hooks/use-domains';
 import { useToast } from '@/hooks/use-toast';
-import type { Domain, SiteAnalysisPageRow, SiteAnalysisSummary } from '@/lib/api-domains';
+import type {
+  Domain,
+  SiteAnalysisPageRow,
+  SiteAnalysisSummary,
+  SiteSharing,
+} from '@/lib/api-domains';
 import { ApiError } from '@/lib/queryClient';
 import { describeSiteRunError } from '@/lib/site-run-errors';
 
@@ -20,6 +25,8 @@ export interface ReadySite {
   domain: Domain;
   /** False for a person who only reads a shared report. */
   isOwner: boolean;
+  /** The public link of the report. Off for a reader, who does not manage it. */
+  sharing: SiteSharing;
   latest: SiteAnalysisSummary | null;
   /** The newest run, or after a failed one the last complete run. */
   report: SiteAnalysisSummary | null;
@@ -44,6 +51,8 @@ export type SiteView =
   /** The server or the connection failed. That says nothing about the site. */
   | { state: 'error'; retry: () => void }
   | ReadySite;
+
+const NOT_SHARED: SiteSharing = { on: false, canStop: false };
 
 const isDone = (status: string | undefined) => status === 'complete' || status === 'failed';
 
@@ -122,6 +131,7 @@ export function useSite(id: string, { pages = false }: { pages?: boolean } = {})
     state: 'ready',
     domain: data.domain,
     isOwner,
+    sharing: data.sharing ?? NOT_SHARED,
     latest,
     report: run.report,
     pages: run.pages,

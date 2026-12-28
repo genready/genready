@@ -35,6 +35,8 @@ import { countMissingUpdates, migrateSelfHost } from './migrate';
  */
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const BASELINE = path.join(ROOT, 'migrations/selfhost');
+/** The updates in the folder: the baseline and each update since. */
+const SHIPPED = readMigrationFiles({ migrationsFolder: BASELINE }).length;
 const TIMEOUT_MS = 180_000;
 const RECORD = 'drizzle.__drizzle_migrations';
 
@@ -194,7 +196,7 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
     expect(first).not.toBe(second);
     await Promise.all([migrateSelfHost(first), migrateSelfHost(second)]);
     expect(await tableNames(first)).toEqual(baselineTables);
-    expect((await state(first)).record).toHaveLength(1);
+    expect((await state(first)).record).toHaveLength(SHIPPED);
   });
 
   it('applies only the updates that are missing, also one with an older date', async () => {
@@ -214,7 +216,7 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
          WHERE attrelid = 'users'::regclass AND attname LIKE '%_update' ORDER BY attnum`,
       ),
     ).toEqual([{ attname: 'second_update' }, { attname: 'late_update' }]);
-    expect((await state(pool)).record).toHaveLength(3);
+    expect((await state(pool)).record).toHaveLength(SHIPPED + 2);
     expect(await rows(pool, 'SELECT name FROM ai_prompts')).toEqual([{ name: 'mine' }]);
   });
 
@@ -333,7 +335,7 @@ ALTER TABLE no_such_table ADD COLUMN x int;`;
     const pool = await openPool();
     expect(await rows(pool, 'SHOW statement_timeout')).toEqual([{ statement_timeout: '400ms' }]);
     await migrateSelfHost(pool, { folder: newerFolder({ sql: 'SELECT pg_sleep(1)' }) });
-    expect((await state(pool)).record).toHaveLength(2);
+    expect((await state(pool)).record).toHaveLength(SHIPPED + 1);
     expect(await rows(pool, 'SHOW statement_timeout')).toEqual([{ statement_timeout: '400ms' }]);
   });
 

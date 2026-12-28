@@ -43,7 +43,7 @@ describe('SignupPromptDialog', () => {
     expect(html).toContain('fix checklist on every scan');
     expect(html).toContain('30</span> scans a day');
     expect(html).toContain('scores only');
-    expect(html).toContain('Looking for weekly site scans?');
+    expect(html).toContain('Looking for scans of a whole site?');
     expect(html).toContain('See plans');
   });
 
