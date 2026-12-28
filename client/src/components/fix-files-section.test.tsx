@@ -212,6 +212,8 @@ describe('FixFilesSection', () => {
     );
     expect(html).toContain('aria-label="Copy robots.txt"');
     expect(html).toContain('aria-label="Download robots.txt"');
+    // One row for each file: none of the buttons is the main one of the view.
+    expect(html).not.toContain('bg-primary');
     expect(html).toContain('tabindex="0"');
     expect(html).toContain('aria-label="robots.txt contents"');
   });

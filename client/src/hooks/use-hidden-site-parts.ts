@@ -17,19 +17,6 @@ import { useLastKnown } from '@/hooks/use-last-known';
 import { aiBotAccess } from '@/lib/ai-bots';
 import type { SitePart } from '@/lib/app-paths';
 import { selfHost } from '@/lib/self-host';
-import { SITE_PART_NAMES } from '@shared/siteParts';
-
-/**
- * The parts have no page of their own yet: their address opens Overview. The
- * change that adds the pages deletes this constant and its two uses below.
- */
-const PARTS_WITHOUT_A_PAGE: ReadonlySet<SitePart> | null = new Set(SITE_PART_NAMES);
-
-export function useHiddenSiteParts(siteId: string | undefined): ReadonlySet<SitePart> {
-  // Without a site it sends no request.
-  const off = useSitePartsThatAreOff(PARTS_WITHOUT_A_PAGE ? undefined : siteId);
-  return PARTS_WITHOUT_A_PAGE ?? off;
-}
 
 interface Question {
   queryKey: readonly unknown[];
@@ -52,10 +39,11 @@ function useIsOff(
   let answer: boolean | undefined;
   if (error) answer = saysOff(error);
   else if (data !== undefined) answer = false;
-  return useLastKnown(answer) ?? false;
+  // For a question that nobody asks here, no answer would ever correct the one of another site.
+  return useLastKnown(answer, enabled ? undefined : question.queryKey.join('/')) ?? false;
 }
 
-export function useSitePartsThatAreOff(siteId: string | undefined): ReadonlySet<SitePart> {
+export function useHiddenSiteParts(siteId: string | undefined): ReadonlySet<SitePart> {
   const { user, isAdmin, account } = useAuth();
   // In a self-hosted copy each part says what is not set up, so all of them stay.
   const isCopy = selfHost() !== null;

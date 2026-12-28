@@ -6,7 +6,7 @@ import { openFixtureDomain } from './fixtures';
  *
  * The hero is the surface that has to keep matching the single-URL report
  * (design doc § 4.6): rings on the left, homepage screenshot on the right,
- * identity bar above. Structural drift there is easy to introduce and hard to
+ * the head of the page above. Structural drift there is easy to introduce and hard to
  * see in a diff, so this spec pins both the layout relationships and the
  * pixels.
  *
@@ -137,4 +137,38 @@ test.describe('Domain Site Health Report - hero', () => {
       );
     });
   }
+});
+
+test.describe('Domain Site Health Report - a shared report', () => {
+  test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
+  test.skip(!process.env.E2E_STORAGE_STATE, 'Set E2E_STORAGE_STATE: the fixture site needs it');
+
+  // The fixture account does not share its sites, so the answer of the server
+  // gets the flag of a reader here. Only the page is under test.
+  test('a reader gets the hero and the parts on one page', async ({ page }) => {
+    await openCompletedReport(page);
+    const siteId = new URL(page.url()).pathname.split('/').pop();
+    await page.route(`**/api/domains/${siteId}`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), isOwner: false } });
+    });
+    await page.goto(`/domains/${siteId}`);
+    await expect(page.getByTestId('site-health-hero')).toBeVisible({ timeout: 30000 });
+
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('main h2')).toContainText([
+      'Overview',
+      'Issues and fixes',
+      'Pages',
+      'Agent readiness',
+    ]);
+    await expect(page.getByTestId('button-rerun-site-analysis')).toHaveCount(0);
+    for (const { name, width, height } of BREAKPOINTS) {
+      await page.setViewportSize({ width, height });
+      const overflows = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      );
+      expect(overflows, `${name} viewport scrolls horizontally`).toBe(false);
+    }
+  });
 });

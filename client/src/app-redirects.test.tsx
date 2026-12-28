@@ -109,7 +109,7 @@ describe('an address that has moved', () => {
     ],
     ['/report/a?tab=fixes', '/dashboard/report/a?tab=fixes', 'SIDEBAR'],
     ['/dashboard/report/b', '/report/b', 'Analyzing Your'],
-    ['/dashboard/domains/7/issues?x=1', '/dashboard/domains/7?x=1', 'site-7.example'],
+    ['/dashboard/domains/8/issues?x=1', '/domains/8?x=1', 'site-8.example'],
     ['/dashboard?ref=mail#top', '/dashboard/scans?ref=mail#top', 'PAGE SCANS'],
   ])(
     '%s opens %s and replaces the entry in the history',
@@ -137,6 +137,7 @@ describe('an address that stays', () => {
     ['/report/a', NOBODY, 'Analyzing Your'],
     ['/dashboard/scans', ADA, 'PAGE SCANS'],
     ['/dashboard/domains', ADA, 'SITES'],
+    ['/dashboard/domains/7/issues?x=1', ADA, 'Issues and fixes'],
     ['/dashboard/domains/7/analyze?sa=9', ADA, 'SITE SCAN'],
     ['/profile', ADA, 'PROFILE'],
     ['/profile/billing?checkout=success', ADA, 'PROFILE'],

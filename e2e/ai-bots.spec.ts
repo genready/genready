@@ -5,7 +5,7 @@ import { blockingViolations } from './axe';
 import { FIXTURE_DOMAIN, openFixtureDomain } from './fixtures';
 
 /**
- * The "AI bot visits" section on the domain dashboard and the Cloudflare connections on the
+ * The "AI bot visits" part of a site and the Cloudflare connections on the
  * domains page.
  *
  * Cloudflare is called by the server, where page.route cannot see it, so the spec mocks
@@ -64,7 +64,7 @@ async function mockAiBots(page: Page, view: () => AiBotView) {
 }
 
 async function openSection(page: Page): Promise<Locator> {
-  await openFixtureDomain(page);
+  await openFixtureDomain(page, 'bots');
   return page.getByRole('region', { name: 'AI bot visits', exact: true });
 }
 
@@ -188,9 +188,9 @@ test.describe('AI bot visits', () => {
 
     await expect(warning).toBeHidden();
     await expect(section.locator('dd').nth(1)).toContainText(`${REFUSED_BOT} blocked on purpose`);
-    // The button is gone, so the focus goes to the heading of the section.
+    // The button is gone, so the focus goes to the title of the page.
     await expect(
-      section.getByRole('heading', { name: 'AI bot visits', exact: true }),
+      page.getByRole('heading', { level: 1, name: 'AI bot visits', exact: true }),
     ).toBeFocused();
     expect(saves).toEqual([`PUT ${REFUSED_BOT}`]);
 

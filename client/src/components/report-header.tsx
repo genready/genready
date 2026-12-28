@@ -1,10 +1,8 @@
-import type { ReactNode } from 'react';
 import { getReadinessDescription } from '@shared/scoring';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
 import { unscannedPagesText } from '@shared/scanResult';
 import { ScoreRingCluster } from '@/components/score-ring-cluster';
 import { ReportScreenshotPanel } from '@/components/report-screenshot-panel';
-import { ShareLinkButton } from '@/components/share-link-button';
 import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
 import { LearnMore } from '@/components/ui/learn-more-button';
 
@@ -20,10 +18,10 @@ interface ReportHeaderProps {
    * then explains why it has nothing to show rather than shimmering forever.
    */
   homepageReportId: string | null;
+  /** Why there is no homepage, when it is not that the run left it out. */
+  homepageHint?: string;
   /** Screenshot already stored on that report, if the run captured one. */
   homepageScreenshotUrl?: string | null;
-  /** Icon actions rendered before Share in the screenshot panel (e.g. PDF export). */
-  extraActions?: ReactNode;
 }
 
 function agentDetected(siteChecks: SiteChecks | null): { count: number; total: number } | null {
@@ -84,13 +82,11 @@ export function ReportHeader(props: ReportHeaderProps) {
             screenshotUrl={screenshotUrl}
             url={props.hostname}
             heading="Homepage Screenshot"
-            actions={
-              <>
-                {props.extraActions}
-                <ShareLinkButton title="Share site health report" />
-              </>
+            emptyHint={
+              props.homepageReportId
+                ? undefined
+                : (props.homepageHint ?? 'This run did not include the homepage')
             }
-            emptyHint={props.homepageReportId ? undefined : 'This run did not include the homepage'}
           />
         </div>
       </div>

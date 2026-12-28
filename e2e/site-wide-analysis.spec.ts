@@ -12,8 +12,8 @@ test.describe('Site health report', () => {
     await openFixtureDomain(page);
 
     await expect(page.locator('text=Site Health Report')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole('button', { name: 'Re-run analysis' })).toBeVisible();
-    await expect(page.locator('#issues-heading')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Scan again' })).toBeVisible();
+    await expect(page.getByTestId('summary-issues')).toContainText(/\d+ issues\. First: /);
     await expect(page.getByTestId('button-scroll-content')).toHaveCount(0);
     await expect(page.locator('text=Crawlability').first()).toBeVisible();
 
@@ -36,7 +36,7 @@ test.describe('Site health report', () => {
   });
 
   test('issue cards open contextual help', async ({ page }) => {
-    await openFixtureDomain(page);
+    await openFixtureDomain(page, 'issues');
     await expect(page.locator('#issues-heading')).toBeVisible({ timeout: 10000 });
 
     // Expand the first issue, then open its help if the metric has an article.

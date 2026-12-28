@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { ChevronDown } from 'lucide-react';
 import type { AggregatedIssue } from '../lib/api-domains';
 import { useReportPath } from '@/contexts/dashboard-context';
+import { Button } from '@/components/ui/button';
 import { LearnMore } from '@/components/ui/learn-more-button';
 import { SeverityBadge, SeverityDot } from '@/components/ui/severity-badge';
 import { formatExamplePath, toDisplayPath } from '../lib/example-path-format';
@@ -128,8 +129,10 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
               <div className="flex flex-wrap items-center gap-3">
                 <LearnMore metricKey={issue.metric} className="mt-0" />
                 {onRescan && (
-                  <button
-                    className="px-3 py-1.5 text-xs font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
                     disabled={rescanPending}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -137,7 +140,7 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
                     }}
                   >
                     {rescanPending ? 'Starting…' : formatRescanLabel(issue)}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>

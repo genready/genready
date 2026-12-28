@@ -10,10 +10,16 @@ import {
   stubFetch,
   type Reply,
 } from '../search-console/test-utils';
+import { selfHost } from '@shared/selfHost';
 import { apiFailure, BASE, DOMAIN, snapshot } from './test-fixtures';
 
 const trackEvent = vi.fn();
 vi.mock('@/lib/analytics', () => ({ trackEvent: (...a: unknown[]) => trackEvent(...a) }));
+
+vi.mock('@shared/selfHost', async (original) => ({
+  ...(await original<typeof import('@shared/selfHost')>()),
+  selfHost: vi.fn(() => null),
+}));
 
 const { SnapshotCard } = await import('./snapshot-card');
 
@@ -22,7 +28,10 @@ async function show(reply: Reply | SnapshotView) {
   await render(<SnapshotCard domainId={DOMAIN} />);
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.mocked(selfHost).mockReturnValue(null);
+});
 
 describe('SnapshotCard', () => {
   it('snapshot card shows "Your brand appears in 3 of 20 AI answers"', async () => {
@@ -65,10 +74,25 @@ describe('SnapshotCard', () => {
     expect(trackEvent).toHaveBeenCalledTimes(1);
   });
 
-  it('not_eligible shows nothing', async () => {
+  it('not_eligible says why, and what to do', async () => {
     await show(snapshot({ status: 'not_eligible' }));
-    expect(pageText()).toBe('');
-    expect(trackEvent).not.toHaveBeenCalled();
+    expect(pageText()).toContain('This site has no AI snapshot');
+    expect(pageText()).toContain('one snapshot for each account');
+    expect(document.querySelector('a[href$="/pricing"]')?.textContent).toBe('See plans');
+    expect(trackEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('not_eligible on a self-hosted copy has no upgrade text', async () => {
+    vi.mocked(selfHost).mockReturnValue({ address: 'http://localhost', turnstileSiteKey: null });
+    await show(snapshot({ status: 'not_eligible' }));
+    expect(pageText()).toContain('This site has no AI snapshot');
+    expect(pageText()).not.toMatch(/paid|plans/i);
+  });
+
+  it('says that it loads', async () => {
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    await render(<SnapshotCard domainId={DOMAIN} />);
+    expect(pageText()).toBe('Loading AI visibility...');
   });
 
   it('hides on AI_TRACKING_DISABLED, and offers a retry on another error', async () => {

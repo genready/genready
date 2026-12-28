@@ -13,7 +13,7 @@ import type {
 import { FIXTURE_DOMAIN, openFixtureDomain } from './fixtures';
 
 /**
- * The "AI visibility" section on the domain dashboard: the setup, the numbers,
+ * The "AI visibility" part of a site: the setup, the numbers,
  * one answer, and the delayed state.
  *
  * The AI engines are asked by a job on the server, where page.route cannot see
@@ -186,7 +186,7 @@ async function mockAiVisibility(page: Page, current: () => AiVisibilityOverview)
 }
 
 async function openSection(page: Page): Promise<Locator> {
-  await openFixtureDomain(page);
+  await openFixtureDomain(page, 'visibility');
   return page.getByRole('region', { name: 'AI visibility', exact: true });
 }
 
@@ -282,16 +282,6 @@ test.describe('AI visibility section', () => {
       'true',
     );
     await expect(section.getByTestId('aiv-source')).toHaveCount(2);
-
-    // The section comes before the issues of the site, which load later.
-    await expect(page.locator('#issues-heading')).toBeAttached();
-    const issuesFollow = await page.evaluate(() => {
-      const own = document.getElementById('ai-visibility-heading');
-      const issues = document.getElementById('issues-heading');
-      if (!own || !issues) return null;
-      return own.compareDocumentPosition(issues) & Node.DOCUMENT_POSITION_FOLLOWING;
-    });
-    expect(issuesFollow).toBeTruthy();
   });
 
   test('a result opens the answer with its sources', async ({ page }) => {

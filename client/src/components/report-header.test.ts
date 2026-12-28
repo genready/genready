@@ -68,13 +68,9 @@ describe('ReportHeader', () => {
     expect(html).toContain('Screenshot of example.com');
   });
 
-  it('places extra icon actions, like PDF export, just before Share', async () => {
-    const html = await renderHero({
-      extraActions: createElement('button', { 'data-testid': 'button-download-site-pdf' }),
-    });
-    const pdf = html.indexOf('button-download-site-pdf');
-    expect(pdf).toBeGreaterThan(html.indexOf('Homepage Screenshot'));
-    expect(pdf).toBeLessThan(html.indexOf('button-share-report'));
+  // Share and PDF stand in the head of the page, where every part of a site has them.
+  it('has no actions of its own', async () => {
+    expect(await renderHero()).not.toContain('button-share-report');
   });
 
   it('says how many pages have no result, only when there are some', async () => {

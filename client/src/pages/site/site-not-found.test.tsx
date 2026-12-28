@@ -8,7 +8,7 @@ vi.mock('@/lib/queryClient', () => ({
   ApiError: class extends Error {},
 }));
 
-import { DomainNotFound } from './domain-dashboard';
+import { DomainNotFound } from './site-not-found';
 
 describe('DomainNotFound', () => {
   it('tells the user the site is gone and links back to their sites', () => {

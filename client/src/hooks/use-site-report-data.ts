@@ -42,7 +42,8 @@ export function isSiteReportReady(s: SiteReportReadyState): boolean {
 }
 
 export function useSiteReportData(analysisId: string | undefined) {
-  const analysis = useSiteAnalysis(analysisId);
+  // The printer waits for the report and has nobody to press "Try again".
+  const analysis = useSiteAnalysis(analysisId, { keepTrying: true });
   const domainId = analysis.data?.siteAnalysis?.domainId;
   const domain = useDomain(domainId);
   const fixPlan = useFixPlan(analysisId);

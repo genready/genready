@@ -112,12 +112,12 @@ describe('AiVisibilitySection: before the first numbers', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
-  it('disables setup with "Verify this domain to track it" on an unverified domain', async () => {
+  it('disables setup with "Verify this site to track it" on an unverified domain', async () => {
     await show(paid(notSetUp()), false);
     const button = buttonByName('Set up tracking');
     expect(button?.disabled).toBe(true);
     const reason = document.getElementById(button?.getAttribute('aria-describedby') ?? '');
-    expect(reason?.textContent).toBe('Verify this domain to track it');
+    expect(reason?.textContent).toBe('Verify this site to track it');
   });
 
   it('a reviewed draft waits for capacity', async () => {
@@ -142,7 +142,7 @@ describe('AiVisibilitySection: before the first numbers', () => {
 
   it('a reviewed draft of an unverified domain asks for the verification', async () => {
     await show(paid(notSetUp({ state: 'draft' })), false);
-    expect(pageText()).toContain('Verify this domain to track it');
+    expect(pageText()).toContain('Verify this site to track it');
     expect(pageText()).not.toContain('2 minutes');
   });
 

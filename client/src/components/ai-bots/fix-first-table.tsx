@@ -17,13 +17,13 @@ const linkButton = `${secondaryButton} hover:text-slate-700 dark:hover:text-slat
 
 interface RowProps {
   page: AiBotPage;
-  /** The page has the list of open issues, so a link can jump to it. */
-  hasIssues: boolean;
+  /** The list of open issues. Missing when there is none: no report yet, or the public page. */
+  issuesHref?: string;
   /** False for the example on the public page: a button there would do nothing. */
   hasActions?: boolean;
 }
 
-function RowAction({ page, path, hasIssues }: RowProps & { path: string }) {
+function RowAction({ page, path, issuesHref }: RowProps & { path: string }) {
   if (page.problem.kind === 'not_scanned') return <ScanButton url={page.url} path={path} />;
   const label = `${COPY.open} ${path}`;
   if (page.reportId) {
@@ -38,16 +38,16 @@ function RowAction({ page, path, hasIssues }: RowProps & { path: string }) {
       </Link>
     );
   }
-  // The issues section has nothing about a page that only gave an error.
-  if (page.problem.kind === 'status' || !hasIssues) return null;
+  // The list has nothing about a page that only gave an error.
+  if (page.problem.kind === 'status' || !issuesHref) return null;
   return (
-    <a href="#issues-heading" data-button aria-label={label} className={linkButton}>
+    <Link href={issuesHref} data-button aria-label={label} className={linkButton}>
       {COPY.open}
-    </a>
+    </Link>
   );
 }
 
-function PageRow({ page, hasIssues, hasActions = true }: RowProps) {
+function PageRow({ page, issuesHref, hasActions = true }: RowProps) {
   const path = pagePath(page.url);
   return (
     <tr
@@ -77,7 +77,7 @@ function PageRow({ page, hasIssues, hasActions = true }: RowProps) {
       </td>
       {hasActions && (
         <td role="cell" className="text-right lg:py-1.5">
-          <RowAction page={page} path={path} hasIssues={hasIssues} />
+          <RowAction page={page} path={path} issuesHref={issuesHref} />
         </td>
       )}
     </tr>
@@ -97,7 +97,7 @@ type FixFirstTableProps = Omit<RowProps, 'page'> & { pages: AiBotPage[]; estimat
 export function FixFirstTable({
   pages,
   estimated,
-  hasIssues,
+  issuesHref,
   hasActions = true,
 }: FixFirstTableProps) {
   const caption = pagesCaption(estimated);
@@ -130,7 +130,7 @@ export function FixFirstTable({
           </thead>
           <tbody role="rowgroup" className="block lg:table-row-group">
             {pages.map((page) => (
-              <PageRow key={page.url} page={page} hasIssues={hasIssues} hasActions={hasActions} />
+              <PageRow key={page.url} page={page} issuesHref={issuesHref} hasActions={hasActions} />
             ))}
           </tbody>
         </table>
