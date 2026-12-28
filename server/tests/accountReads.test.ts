@@ -140,6 +140,8 @@ describe('the user reads of the routes', () => {
     const NO_ACCOUNT: Record<string, string> = {
       'server/auth.ts:req.user = undefined;':
         'the optional-auth catch clears the user, and the next line clears req.account',
+      'server/ee/account.ts:req.user = undefined;':
+        'attachAccount itself: a refused account reads a shared report as a visitor, and req.account is not set yet',
     };
     const gaps: string[] = [];
     // The same files as the read guard above, so a new assignment anywhere in these trees is checked.
