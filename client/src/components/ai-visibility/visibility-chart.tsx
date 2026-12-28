@@ -165,7 +165,7 @@ function ChartNumbers({ rows, events, withYear }: ChartNumbersProps) {
   return (
     <details className="mt-3 text-sm">
       <summary
-        className={`w-fit cursor-pointer rounded text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${bodyText}`}
+        className={`w-fit cursor-pointer rounded max-md:py-3.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${bodyText}`}
       >
         Show the numbers
       </summary>

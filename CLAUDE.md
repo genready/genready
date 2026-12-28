@@ -16,7 +16,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 
 ## App routes
 
-- The signed-in app has one layout, `client/src/layouts/dashboard-layout.tsx`, with flat routes: an absolute path for each page, no nested router. `client/src/lib/app-paths.ts` has the paths and the list of prefixes that go to this layout (`usesAppLayout`). A new page needs its route there, and its path in `shared/appRoutes.ts`.
+- The signed-in app has one layout, `client/src/layouts/dashboard-layout.tsx`, with flat routes: an absolute path for each page, no nested router. `client/src/lib/app-paths.ts` has the paths and the list of prefixes that go to this layout (`usesAppLayout`). A new page needs its route there, its path in `shared/appRoutes.ts`, and its prefix in `NOINDEX_PREFIXES` of `server/static.ts`.
 - Two pages of the app also have a public address with the public header, for people who do not own the item: `/report/:id` (app: `/dashboard/report/:id`) and `/domains/:id` (app: `/dashboard/domains/:id`). The public address sends the owner to the app and keeps the query.
 - Each part of a site has its own address, `/dashboard/domains/:id/:part` (`shared/siteParts.ts`). Each tab of a page report has `?tab=` (`client/src/lib/report-tabs.ts`).
 - The texts say "site". Addresses, API fields and table names say "domain".

@@ -296,6 +296,9 @@ export default function AuthPage() {
     loginMutation.mutate({ ...loginData, turnstileToken: loginTurnstileToken || undefined });
   };
 
+  // One main button on the page: Google, or this form where Google sign-in does not exist.
+  const submitVariant = signUp.google ? 'outline' : 'default';
+
   return (
     <main className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
@@ -335,7 +338,6 @@ export default function AuthPage() {
                 {signUp.google && (
                   <>
                     <Button
-                      variant="outline"
                       className="w-full h-12 text-base"
                       onClick={() => {
                         const params = new URLSearchParams(window.location.search);
@@ -460,6 +462,7 @@ export default function AuthPage() {
 
                   <Button
                     type="submit"
+                    variant={submitVariant}
                     className="w-full"
                     disabled={loginMutation.isPending}
                     data-testid="button-login"
@@ -515,7 +518,6 @@ export default function AuthPage() {
                 {signUp.google && (
                   <>
                     <Button
-                      variant="outline"
                       className="w-full h-12 text-base"
                       onClick={() => {
                         const params = new URLSearchParams(window.location.search);
@@ -672,6 +674,7 @@ export default function AuthPage() {
 
                   <Button
                     type="submit"
+                    variant={submitVariant}
                     className="w-full"
                     disabled={registerMutation.isPending}
                     data-testid="button-register"

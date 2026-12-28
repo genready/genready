@@ -151,13 +151,15 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
                       s.pageType,
                     )} ${isOn ? 'opacity-100' : 'opacity-30'}`}
                   />
-                  <input
-                    type="checkbox"
-                    checked={isOn}
-                    onChange={() => toggle(s.signature)}
-                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500/60 focus-visible:ring-offset-1"
-                    aria-label={s.label}
-                  />
+                  <label className="flex max-md:-mx-2 max-md:h-11 max-md:w-11 shrink-0 items-center justify-center">
+                    <input
+                      type="checkbox"
+                      checked={isOn}
+                      onChange={() => toggle(s.signature)}
+                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500/60 focus-visible:ring-offset-1"
+                      aria-label={s.label}
+                    />
+                  </label>
                   <div className="flex-1 min-w-0">
                     <div
                       className={`text-sm font-semibold break-words sm:truncate transition-colors ${

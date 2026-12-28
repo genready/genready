@@ -66,14 +66,14 @@ function PathTreeRow({ node, depth, excludedPaths, includedPaths, onToggle }: Pa
   return (
     <div>
       <div
-        className="flex items-center gap-2 py-1 text-sm"
+        className="flex items-center gap-2 max-md:gap-0 py-1 max-md:min-h-11 max-md:py-0 text-sm"
         style={{ paddingLeft: `${depth * 16}px` }}
       >
         {hasChildren ? (
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="w-4 h-4 text-gray-400 hover:text-gray-600 flex items-center justify-center"
+            className="w-4 h-4 max-md:h-11 max-md:w-11 shrink-0 text-gray-400 hover:text-gray-600 flex items-center justify-center"
             aria-label={expanded ? 'Collapse' : 'Expand'}
           >
             <svg
@@ -87,19 +87,21 @@ function PathTreeRow({ node, depth, excludedPaths, includedPaths, onToggle }: Pa
             </svg>
           </button>
         ) : (
-          <span className="w-4" />
+          <span className="w-4 max-md:w-11 shrink-0" />
         )}
-        <TriStateCheckbox
-          included={included}
-          partial={partial}
-          onChange={() => onToggle(node.fullPath)}
-        />
-        <span
-          className={`flex-1 min-w-0 truncate font-mono text-xs ${textClass}`}
-          title={node.fullPath}
-        >
-          /{node.name}
-        </span>
+        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 max-md:min-h-11">
+          <TriStateCheckbox
+            included={included}
+            partial={partial}
+            onChange={() => onToggle(node.fullPath)}
+          />
+          <span
+            className={`min-w-0 flex-1 truncate font-mono text-xs ${textClass}`}
+            title={node.fullPath}
+          >
+            /{node.name}
+          </span>
+        </label>
         <span className="text-xs text-gray-500 shrink-0">{node.subtreeCount}</span>
       </div>
       {hasChildren && expanded && (
@@ -246,7 +248,7 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
       {/* Easy-skip toggles */}
       <div className="space-y-2">
         {utilityCount > 0 && (
-          <label className="flex items-start gap-2 text-sm text-gray-700">
+          <label className="flex items-start gap-2 max-md:py-3 text-sm text-gray-700">
             <input
               type="checkbox"
               checked={skipUtility}
@@ -263,7 +265,7 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
         )}
 
         {hasUnchanged && (
-          <label className="flex items-start gap-2 text-sm text-gray-700">
+          <label className="flex items-start gap-2 max-md:py-3 text-sm text-gray-700">
             <input
               type="checkbox"
               checked={skipUnchanged}
@@ -277,7 +279,7 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
           </label>
         )}
 
-        <label className="flex items-start gap-2 text-sm text-gray-700">
+        <label className="flex items-start gap-2 max-md:py-3 text-sm text-gray-700">
           <input
             type="checkbox"
             checked={samplePerType}
@@ -325,7 +327,10 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
           <div className="text-sm font-medium text-gray-700 mb-2">Exclude file types</div>
           <div className="flex flex-wrap gap-4">
             {extChips.map((e) => (
-              <label key={e.category} className="flex items-center gap-2 text-sm text-gray-700">
+              <label
+                key={e.category}
+                className="flex items-center gap-2 max-md:min-h-11 text-sm text-gray-700"
+              >
                 <input
                   type="checkbox"
                   checked={excludedExtCats.has(e.category)}

@@ -22,7 +22,9 @@ function MarkdownCoverageBlock({ entry }: { entry: AgentStandardEntry }) {
       {entry.fix && <p className="text-slate-700">{entry.fix}</p>}
       {(c.failingPagesTotal > 0 || c.varyMissingTotal > 0) && (
         <details>
-          <summary className="cursor-pointer font-medium text-slate-700">Show the pages</summary>
+          <summary className="cursor-pointer max-md:py-3.5 font-medium text-slate-700">
+            Show the pages
+          </summary>
           {c.failingPages.length > 0 && (
             <ul className="mt-1 space-y-0.5">
               {c.failingPages.map((p) => (

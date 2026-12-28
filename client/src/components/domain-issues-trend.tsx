@@ -262,7 +262,7 @@ export function DomainIssuesTrend({ domainId, watermark, readOnly }: Props) {
         <button
           type="button"
           onClick={() => setShowTable((v) => !v)}
-          className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900"
+          className="mt-4 inline-flex max-md:min-h-11 items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900"
           aria-expanded={showTable}
         >
           {showTable ? (

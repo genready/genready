@@ -173,7 +173,7 @@ export function DomainVerificationModal({ domain, open, onClose }: Props) {
                   aria-pressed={method === m}
                   className={`px-3 py-1.5 max-md:min-h-11 rounded-lg border text-sm font-medium transition-colors ${
                     method === m
-                      ? 'border-primary bg-primary text-white'
+                      ? 'border-blue-600 bg-blue-50 text-blue-700'
                       : 'border-gray-300 hover:border-gray-400'
                   }`}
                   onClick={() => setMethod(m)}

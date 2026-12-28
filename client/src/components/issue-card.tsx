@@ -170,7 +170,7 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
                         // label, and the chip must not be the only way to
                         // tell them apart.
                         title={full}
-                        className="flex items-center gap-2 rounded-md px-2 py-1.5 -mx-2 text-sm hover:bg-slate-50 transition-colors"
+                        className="flex items-center gap-2 rounded-md px-2 py-1.5 max-md:min-h-11 -mx-2 text-sm hover:bg-slate-50 transition-colors"
                       >
                         <SeverityDot severity={p.severity} />
                         <span className="truncate text-blue-700">{formatExamplePath(p.url)}</span>
@@ -181,7 +181,7 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
               </ul>
               {cappedOnMobile && (
                 <button
-                  className="sm:hidden mt-2 text-sm font-medium text-blue-700 hover:text-blue-800"
+                  className="sm:hidden mt-2 min-h-11 text-sm font-medium text-blue-700 hover:text-blue-800"
                   onClick={() => setShowAllOnMobile(true)}
                 >
                   Show all {issue.examplePages.length} pages

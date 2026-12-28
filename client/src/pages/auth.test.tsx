@@ -6,9 +6,16 @@ import { registerUserSchema } from '@shared/schemas/auth';
 
 vi.mock('@marsidev/react-turnstile', () => ({ Turnstile: () => null }));
 
+/** The cloud, or a self-hosted copy without the keys of Google. */
+const { signUp } = vi.hoisted(() => ({
+  signUp: { known: true, failed: false, open: true, first: false, google: true },
+}));
+vi.mock('@/hooks/use-sign-up', () => ({ useSignUp: () => signUp }));
+
 let html = '';
 
-async function renderAuth(pathname: string): Promise<string> {
+async function renderAuth(pathname: string, google = true): Promise<string> {
+  signUp.google = google;
   vi.stubGlobal('window', { location: { search: '', pathname } });
   const { default: AuthPage } = await import('./auth');
   const page = renderToString(
@@ -46,20 +53,20 @@ describe('register page marketing consent box', () => {
   });
 });
 
-/** The attributes of the button with this test id. */
-const buttonTag = (page: string, id: string) =>
-  page.match(new RegExp(`<button[^>]*data-testid="${id}"[^>]*>`))?.[0] ?? '';
+/** The texts of the blue buttons. */
+const mainButtons = (page: string) =>
+  [...page.matchAll(/<button[^>]*\bbg-primary\b[^>]*>(.*?)<\/button>/gs)].map(([, inside]) =>
+    inside.replace(/<[^>]*>/g, '').trim(),
+  );
 
-describe('the main button of the page', () => {
-  it('creates the account, and the sign-up with Google is an outline button', () => {
-    expect(buttonTag(html, 'button-register')).toContain('bg-primary');
-    expect(html.match(/<button[^>]*\bbg-primary\b/g)).toHaveLength(1);
-  });
-
-  it('signs in on the sign-in page', async () => {
-    const login = await renderAuth('/auth/login');
-    expect(buttonTag(login, 'button-login')).toContain('bg-primary');
-    expect(login.match(/<button[^>]*\bbg-primary\b/g)).toHaveLength(1);
+describe('the one main button of the page', () => {
+  it.each([
+    ['/auth/login', true, 'Sign in with Google'],
+    ['/auth/login', false, 'Sign In'],
+    ['/auth/register', true, 'Sign up with Google'],
+    ['/auth/register', false, 'Create Account'],
+  ])('%s, with Google sign-in: %s', async (path, google, name) => {
+    expect(mainButtons(await renderAuth(path, google))).toEqual([name]);
   });
 });
 

@@ -95,18 +95,21 @@ async function lowTargets(part: Locator): Promise<string[]> {
 
 /**
  * The visible buttons and fields of the page that are too low for a finger. An invisible
- * area around a small icon counts. A checkbox does not: its label takes the press.
+ * area around a control counts. A checkbox does not: its label takes the press.
  */
 async function lowControls(page: Page): Promise<string[]> {
-  const controls = 'button, select, textarea, input:not([type=checkbox], [type=radio])';
+  const controls =
+    'button, a[data-button], summary, select, textarea, input:not([type=checkbox], [type=radio])';
   return page.locator('main').evaluate(
     (main, { controls, finger }) =>
       [...main.querySelectorAll<HTMLElement>(controls)]
         .filter((el) => el.checkVisibility() && el.getBoundingClientRect().width > 1)
         .map((el) => {
-          const area = getComputedStyle(el, '::before');
-          const around = area.position === 'absolute' ? parseFloat(area.height) || 0 : 0;
-          const height = Math.max(el.getBoundingClientRect().height, around);
+          const around = ['::before', '::after'].map((part) => {
+            const area = getComputedStyle(el, part);
+            return area.position === 'absolute' ? parseFloat(area.height) || 0 : 0;
+          });
+          const height = Math.max(el.getBoundingClientRect().height, ...around);
           return { height, name: el.ariaLabel || el.textContent?.trim() || el.id };
         })
         .filter(({ height }) => height < finger - 0.5)
@@ -244,6 +247,15 @@ for (const width of WIDTHS) {
     });
   });
 }
+
+test('an open issue card on a phone has no low controls', async ({ page }) => {
+  await page.setViewportSize({ width: PHONE, height: 900 });
+  await page.goto(`/dashboard/domains/${await siteId(page)}/issues`);
+  // This issue has more pages than the card of a phone shows, so it has every control.
+  await page.locator('main button[aria-expanded]').filter({ hasText: 'Page Size' }).click();
+  await expect(page.getByRole('button', { name: /^Show all \d+ pages$/ })).toBeVisible();
+  expect(await lowControls(page)).toEqual([]);
+});
 
 test('the arrow keys move between the tabs of a report, and Back leaves it', async ({ page }) => {
   const id = process.env.E2E_REPORT_ID;

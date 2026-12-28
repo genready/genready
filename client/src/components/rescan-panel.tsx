@@ -112,14 +112,15 @@ export function summarizeRescan(view: Pick<RescanView, 'pages'>) {
  * are not listed; they keep their last results in the site report.
  */
 export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
-  const { data: view, isLoading, isError } = useRescan(siteAnalysisId);
+  const { data: view, isLoading } = useRescan(siteAnalysisId);
   const { mutate: resume, isPending: resuming } = useResumeSiteAnalysis(siteAnalysisId);
   const { mutate: rescan, isPending: rescanning } = useStartTargetedAnalysis(view?.domainId ?? '');
   const { toast } = useToast();
   const [, navigate] = useLocation();
 
   if (isLoading) return <div className="py-8 text-sm text-slate-500">Loading re-scan…</div>;
-  if (isError || !view) {
+  // One failed request keeps the last results on the page.
+  if (!view) {
     return <div className="py-8 text-sm text-red-700">Could not load this re-scan.</div>;
   }
   if (view.status === 'complete' && hideWhenComplete) return null;
