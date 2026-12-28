@@ -299,6 +299,7 @@ async function signInSettings() {
     ...(await readSignup()),
     googleSignIn: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
     emailConfigured: isEmailConfigured(),
+    screenshotsConfigured: Boolean(process.env.SITESHOT_API_KEY),
   };
 }
 

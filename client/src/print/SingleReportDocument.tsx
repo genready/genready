@@ -48,7 +48,7 @@ export default function SingleReportDocument() {
 
   // Same fallback report.tsx uses when a report has no screenshot yet
   // (e.g. a site-analysis run that skipped capture).
-  const resolvedScreenshotUrl = useLazyScreenshot({
+  const screenshot = useLazyScreenshot({
     reportId: jobId,
     existingUrl: report?.screenshotUrl ?? null,
     enabled: isComplete,
@@ -122,7 +122,7 @@ export default function SingleReportDocument() {
           )}
 
           <ReportScreenshotPanel
-            screenshotUrl={report.screenshotUrl || resolvedScreenshotUrl}
+            screenshot={screenshot}
             url={report.url}
             printMode
             height={SCREENSHOT_HEIGHT}

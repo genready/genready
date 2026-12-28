@@ -13,6 +13,8 @@ export interface PublicSettings {
   googleSignIn?: boolean;
   /** Only in a self-hosted copy: the server can send email. */
   emailConfigured?: boolean;
+  /** Only in a self-hosted copy: the server can make a picture of a page. */
+  screenshotsConfigured?: boolean;
 }
 
 export function usePublicSettings({ enabled = true }: { enabled?: boolean } = {}) {
