@@ -1,14 +1,32 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AI_BOT_CATALOG } from '@shared/aiBots';
 import { IP_LIST_URLS, resetIpLists } from './ipLists';
-import { buildPublicLists, parseCloudflareLines } from './publicLists';
+import snapshot from './ipListSnapshot.json';
+import { buildPublicLists, parseCloudflareLines, type PublicBotLists } from './publicLists';
 
-vi.mock('../../utils/logger', () => {
-  const log = { warn: vi.fn(), info: vi.fn(), error: vi.fn() };
-  return { createLogger: () => log, logger: log };
-});
+const log = vi.hoisted(() => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }));
+vi.mock('../../utils/logger', () => ({ createLogger: () => log, logger: log }));
 
 const now = new Date('2026-12-28T10:00:00Z');
+const nextDay = new Date('2026-12-29T10:00:00Z');
+
+/**
+ * Why the WordPress plugin would refuse the file, or null. The rules and the numbers of its
+ * `Lists::refresh()`, `Lists::clean()` and `IpRanges::is_too_wide()`: a refused file stops the
+ * updates of every site.
+ */
+function pluginRefusal(file: PublicBotLists): string | null {
+  if (Buffer.byteLength(JSON.stringify(file)) > 200_000) return 'too big';
+  if (file.format !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(file.date)) return 'format or date';
+  const needed = AI_BOT_CATALOG.flatMap((b) => (b.ipList ? [b.ipList] : []));
+  const lists = Object.fromEntries(needed.map((id) => [id, file.lists[id]]));
+  for (const [id, list] of Object.entries({ ...lists, cloudflare: file.cloudflare })) {
+    if (!list?.length) return `${id}: empty`;
+    const wide = list.find((p) => Number(p.split('/')[1]) < (p.includes(':') ? 24 : 12));
+    if (wide) return `${id}: ${wide} is too wide`;
+  }
+  return null;
+}
 
 /** Every download fails except the lists in `answers`: a failed list uses the snapshot. */
 function mockFetch(answers: Record<string, string[]> = {}) {
@@ -54,20 +72,57 @@ describe('buildPublicLists', () => {
     expect(file.cloudflare.some((p) => p.includes(':'))).toBe(true);
   });
 
-  it('stays under 1,000,000 bytes', async () => {
+  it('stays under 200,000 bytes, the limit of the plugin', async () => {
     mockFetch();
-    expect(JSON.stringify(await buildPublicLists(now)).length).toBeLessThan(1_000_000);
+    const file = await buildPublicLists(now);
+    expect(Buffer.byteLength(JSON.stringify(file))).toBeLessThan(200_000);
+  });
+
+  it('passes the checks of the plugin with the lists of today', async () => {
+    mockFetch();
+    expect(pluginRefusal(await buildPublicLists(now))).toBeNull();
+  });
+
+  it.each(['198.0.0.0/11', '0.0.0.0/0', '2001:c00::/23'])(
+    'keeps the last good list of a company that publishes %s, and the others stay new',
+    async (wide) => {
+      mockFetch({ gptbot: ['192.0.2.0/24'] });
+      await buildPublicLists(now);
+      mockFetch({ gptbot: ['203.0.113.0/24', wide], ccbot: ['198.51.100.0/24'] });
+      const file = await buildPublicLists(nextDay);
+      expect(file.lists.gptbot).toEqual(['192.0.2.0/24']);
+      expect(file.lists.ccbot).toEqual(['198.51.100.0/24']);
+      expect(pluginRefusal(file)).toBeNull();
+    },
+  );
+
+  it('uses the built-in list when the first download has a range that is too wide', async () => {
+    mockFetch({ gptbot: ['203.0.113.0/24', '198.0.0.0/11'] });
+    const file = await buildPublicLists(now);
+    expect(file.lists.gptbot).toEqual([...snapshot.gptbot].sort());
+    expect(pluginRefusal(file)).toBeNull();
+  });
+
+  it('uses the built-in list of the biggest list when the file is too big, and logs it', async () => {
+    const huge = Array.from({ length: 12_000 }, (_, i) => `10.0.${i >> 8}.${i & 255}/32`);
+    mockFetch({ gptbot: huge, ccbot: ['198.51.100.0/24'] });
+    log.warn.mockClear();
+    const file = await buildPublicLists(now);
+    expect(file.lists.gptbot).toEqual([...snapshot.gptbot].sort());
+    expect(file.lists.ccbot).toEqual(['198.51.100.0/24']);
+    expect(pluginRefusal(file)).toBeNull();
+    expect(log.warn).toHaveBeenCalledWith({ list: 'gptbot' }, expect.stringContaining('too big'));
   });
 
   it('writes IPv6 in lower case, in a stable order, without a double', async () => {
     mockFetch({
-      gptbot: ['2001:DB8::/32', '192.0.2.0/24', '2001:db8::/32', '10.0.0.0/8'],
+      gptbot: ['2001:DB8::/32', '192.0.2.0/24', '2001:db8::/32', '10.0.0.0/12'],
     });
     const first = await buildPublicLists(now);
-    expect(first.lists.gptbot).toEqual(['10.0.0.0/8', '192.0.2.0/24', '2001:db8::/32']);
+    expect(first.lists.gptbot).toEqual(['10.0.0.0/12', '192.0.2.0/24', '2001:db8::/32']);
     resetIpLists();
     mockFetch({
-      gptbot: ['10.0.0.0/8', '2001:db8::/32', '192.0.2.0/24'],
+      gptbot: ['10.0.0.0/12', '2001:db8::/32', '192.0.2.0/24'],
     });
     expect(JSON.stringify(await buildPublicLists(now))).toBe(JSON.stringify(first));
   });
@@ -98,6 +153,7 @@ describe('parseCloudflareLines', () => {
     expect(() => parseCloudflareLines('2400:cb00::/32', 4)).toThrow();
     expect(() => parseCloudflareLines('173.245.48.0/20', 6)).toThrow();
     expect(() => parseCloudflareLines('0.0.0.0/0', 4)).toThrow();
+    expect(() => parseCloudflareLines('173.245.48.0/20\n104.0.0.0/11', 4)).toThrow();
     expect(() => parseCloudflareLines('173.245.48.0/33', 4)).toThrow();
   });
 

@@ -33,7 +33,10 @@ export interface IpLists {
   has(list: IpListId, ip: string): boolean;
 }
 
-/** Valid prefixes ("address/length") of a published file. Throws when it holds none. */
+/**
+ * Valid prefixes ("address/length") of a published file. Throws when it holds none, and when
+ * one is too wide: without that one range a real bot would count as not confirmed.
+ */
 export function parsePrefixes(json: unknown): string[] {
   const entries = (json as { prefixes?: unknown } | null)?.prefixes;
   if (!Array.isArray(entries)) throw new Error('no prefixes');
@@ -42,7 +45,9 @@ export function parsePrefixes(json: unknown): string[] {
     const raw =
       (entry as { ipv4Prefix?: unknown } | null)?.ipv4Prefix ??
       (entry as { ipv6Prefix?: unknown } | null)?.ipv6Prefix;
-    const parsed = typeof raw === 'string' ? splitPrefix(raw) : null;
+    if (typeof raw !== 'string') continue;
+    if (isTooWide(raw)) throw new Error('prefix too wide');
+    const parsed = splitPrefix(raw);
     if (parsed) out.push(`${parsed.address}/${parsed.length}`);
   }
   if (out.length === 0) throw new Error('no valid prefix');
@@ -51,9 +56,19 @@ export function parsePrefixes(json: unknown): string[] {
 
 /**
  * The widest prefix that is believed. One wrong entry such as 0.0.0.0/0 would confirm every
- * visitor who names a bot. The widest published prefix is far smaller (/16 and /56 today).
+ * visitor who names a bot. The widest published prefixes of December 2026 are /13 and /29
+ * (Cloudflare). The same limits as `MIN_DOWNLOAD_LENGTH` of the WordPress plugin, which refuses
+ * the complete public file for one wider prefix. Change both, the plugin first.
  */
-const MIN_LENGTH = { 4: 8, 6: 16 } as const;
+const MIN_LENGTH = { 4: 12, 6: 24 } as const;
+
+function isTooWide(text: string): boolean {
+  const [address, length] = text.trim().split('/');
+  const family = isIP(address);
+  if ((family !== 4 && family !== 6) || !/^\d{1,3}$/.test(length ?? '')) return false;
+  return Number(length) < MIN_LENGTH[family];
+}
+
 /** Holds the IPv6 forms of IPv4 addresses: a BlockList matches IPv4 addresses against them. */
 const IPV4_IN_IPV6 = new BlockList();
 IPV4_IN_IPV6.addSubnet('::', 16, 'ipv6');
@@ -66,7 +81,7 @@ function splitPrefix(text: string): { address: string; length: number; family: 4
   const max = family === 4 ? 32 : 128;
   const length = lengthText === undefined ? max : Number(lengthText);
   if (!/^\d{1,3}$/.test(lengthText ?? '0') || length > max) return null;
-  if (length < MIN_LENGTH[family]) return null;
+  if (isTooWide(text)) return null;
   if (family === 6 && IPV4_IN_IPV6.check(address, 'ipv6')) return null;
   return { address, length, family };
 }
@@ -125,6 +140,7 @@ function errorLabel(error: unknown): string {
   if (error instanceof Error && /^http \d{3}$/.test(error.message)) return error.message;
   if (error instanceof Error && error.message === 'no valid prefix') return 'no valid prefix';
   if (error instanceof Error && error.message === 'no prefixes') return 'no prefixes';
+  if (error instanceof Error && error.message === 'prefix too wide') return 'prefix too wide';
   return error instanceof Error ? error.name : 'unknown';
 }
 
