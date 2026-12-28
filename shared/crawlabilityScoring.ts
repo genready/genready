@@ -42,8 +42,9 @@
  *      cards, Agent Skills and webMCP at the addresses and names of today.
  *  10  An image with an empty alt text counts as handled, because that is right
  *      for a decorative image. So do an image with aria-hidden, a role of
- *      presentation or none, or an aria-label. An image with an empty alt text
- *      that is the only content of a link or button does not. This moves the
+ *      presentation or none, or a label (aria-label, aria-labelledby). An image
+ *      with an empty alt text that is the only content of a link or button does
+ *      not, unless something else names that link or button. This moves the
  *      alt text points (3 at most) and no cap.
  */
 export const CRAWLABILITY_SCORING_VERSION = 10;

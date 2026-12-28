@@ -32,6 +32,38 @@ describe('imageAltCoverage', () => {
       'an empty alt in a link with a label deeper',
       '<a href="/"><img alt=""><svg aria-label="Home"></svg></a>',
     ],
+    [
+      'an empty alt in a link with a title deeper',
+      '<a href="/"><span title="Home"><img alt=""></span></a>',
+    ],
+    [
+      'an image that points to its caption',
+      '<figure><img aria-labelledby="c"><figcaption id="c">Chart</figcaption></figure>',
+    ],
+    [
+      'an empty alt in a link that points to a text before it',
+      '<h2 id="t">Post</h2><a href="/p" aria-labelledby="t"><img alt=""></a>',
+    ],
+    [
+      'an empty alt in a link that points to a text after it',
+      '<a href="/p" aria-labelledby="no t"><img alt=""></a><h2 id="t"><b>Post</b></h2>',
+    ],
+    [
+      'an empty alt next to an element that points to a text',
+      '<a href="/p"><img alt=""><svg aria-labelledby="t"></svg></a><p id="t">Post</p>',
+    ],
+    [
+      'an image that points to an aria-label',
+      '<img aria-labelledby="t"><i id="t" aria-label="A"></i>',
+    ],
+    [
+      'an image that points to a hidden text',
+      '<img aria-labelledby="t"><p aria-hidden="true">x <b id="t">Post</b></p>',
+    ],
+    [
+      'an image that points to the first of two ids',
+      '<img aria-labelledby="t"><p id="t">A</p><p id="t"></p>',
+    ],
     ['an empty alt in an anchor without an address', '<a name="top"><img alt=""></a>'],
     [
       'an empty alt in a link that is hidden',
@@ -56,6 +88,18 @@ describe('imageAltCoverage', () => {
       'a script, a style and a fallback are no name',
       '<a href="/"><img alt=""><script>x</script><style>b{}</style><noscript>Turn it on</noscript></a>',
     ],
+    ['an id that is not on the page', '<img aria-labelledby="t"><p>Post</p>'],
+    ['the id of an empty element', '<img aria-labelledby="t"><p id="t"> <b></b></p><p>Post</p>'],
+    [
+      'the id of an element with only hidden text',
+      '<img aria-labelledby="t"><p id="t"><b aria-hidden="true">x</b></p>',
+    ],
+    ['an id in a template', '<img aria-labelledby="t"><template><p id="t">Post</p></template>'],
+    ['an id that is a selector', '<img aria-labelledby="p,p"><p>Post</p>'],
+    ['the first of two ids is empty', '<img aria-labelledby="t"><p id="t"></p><p id="t">A</p>'],
+    ['the own id of an image', '<img id="t" aria-labelledby="t">'],
+    ['the own id of a link', '<a href="/" id="t" aria-labelledby="t"><img alt=""></a>'],
+    ['an unknown id on the link', '<a href="/p" aria-labelledby="t"><img alt=""></a><h2>Post</h2>'],
     ['the text of an outer link', '<a href="/">Home <button><img alt=""></button></a>'],
   ])('counts as not handled: %s', (_name, html) => {
     expect(count(html)).toBe('0 of 1');
@@ -83,11 +127,17 @@ describe('imageAltCoverage', () => {
     expect(imageAltCoverage(loadHtml(LOGO + LOGO)).percent).toBe(100);
   });
 
-  it('stays fast with many images in one link, and in many nested buttons', async () => {
+  it('the work grows with the size of the page', async () => {
     const read = (html: string) => imageAltCoverage(loadHtml(html));
     await expectLinearGrowth((n) => `<a href="/">${many(n, () => '<img alt="">')}</a>`, read);
     const nested = many(400, () => '<div role="button"><img alt="">');
     await expectLinearGrowth((n) => nested + many(n, () => '<img alt="">'), read);
+    const label = (n: number) => `<div id="t">${many(n, () => '<b></b>')}</div>`;
+    const labelled = () => '<img aria-labelledby="t">';
+    await expectLinearGrowth((n) => label(n) + many(n, labelled), read);
+    const layers = many(400, (i) => `<div id="t${i}">`);
+    const toLayer = (i: number) => `<img aria-labelledby="t${i % 400}">`;
+    await expectLinearGrowth((n) => many(n, toLayer) + layers + many(n, () => '<b></b>'), read);
   });
 });
 

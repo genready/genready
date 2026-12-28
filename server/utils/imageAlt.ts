@@ -28,7 +28,7 @@ interface Control {
 /** What these hold is not on the page that a visitor sees, so it names no link. */
 const NOT_SHOWN = new Set(['script', 'style', 'noscript', 'template']);
 
-const isFilled = (value: string | undefined): boolean => !!value?.trim();
+const isFilled = (value: string | undefined): value is string => !!value?.trim();
 
 function hasRole(el: Element, ...roles: string[]): boolean {
   const own = el.attribs.role?.toLowerCase().split(/\s+/) ?? [];
@@ -44,23 +44,70 @@ function giveName(control: Control | null): void {
   for (let c = control; c && !c.hasName; c = c.outer) c.hasName = true;
 }
 
-/** Reads the tree once and does not change it, so a link with thousands of images costs no more. */
+const isAriaHidden = (el: Element): boolean =>
+  el.attribs['aria-hidden']?.trim().toLowerCase() === 'true';
+
+const root = ($: CheerioAPI): AnyNode => $.root()[0] as unknown as AnyNode;
+
+/**
+ * The ids that an aria-labelledby can point to: those of the elements with a
+ * name, which is a text or a label on them or in them. As in a browser, the
+ * first element with an id has it, and an element that is hidden can still give
+ * a name when an id points to it.
+ */
+function idsWithName($: CheerioAPI): Set<string> {
+  const byId = new Map<string, Element>();
+  const named = new Set<AnyNode>();
+  const nodes: AnyNode[] = [root($)];
+  while (nodes.length > 0) {
+    const node = nodes.pop()!;
+    let hasName = isText(node) && isFilled(node.data);
+    if (isTag(node)) {
+      if (NOT_SHOWN.has(node.name)) continue;
+      const { id, title, alt } = node.attribs;
+      if (id && !byId.has(id)) byId.set(id, node);
+      hasName = [node.attribs['aria-label'], title, node.name === 'img' ? alt : ''].some(isFilled);
+    }
+    // The name is also one of the elements around it, up to a hidden one.
+    for (let n: AnyNode | null = hasName ? node : null; n && !named.has(n); n = n.parent) {
+      named.add(n);
+      if (isTag(n) && isAriaHidden(n)) break;
+    }
+    // From the last to the first, so that they come off in the order of the page.
+    if (hasChildren(node)) {
+      for (let i = node.children.length - 1; i >= 0; i--) nodes.push(node.children[i]);
+    }
+  }
+  return new Set([...byId].filter(([, el]) => named.has(el)).map(([id]) => id));
+}
+
+/** Reads the tree and does not change it. */
 export function imageAltCoverage($: CheerioAPI): ImageAltCoverage {
   let total = 0;
   let faults = 0;
   const controls: Control[] = [];
 
+  // Most pages have no aria-labelledby, so the ids are read when the first one needs them.
+  let ids: Set<string> | null = null;
+  const hasLabel = (el: Element): boolean => {
+    if (isFilled(el.attribs['aria-label'])) return true;
+    const pointsTo = el.attribs['aria-labelledby'];
+    if (!isFilled(pointsTo)) return false;
+    const known = (ids ??= idsWithName($));
+    return pointsTo.split(/\s+/).some((id) => known.has(id));
+  };
+
   const readImage = (img: Element, control: Control | null) => {
     total += 1;
     const { alt } = img.attribs;
-    if (isFilled(alt) || isFilled(img.attribs['aria-label'])) giveName(control);
-    else if (hasRole(img, 'presentation', 'none')) return;
+    if (isFilled(alt)) giveName(control);
+    else if (hasLabel(img) || hasRole(img, 'presentation', 'none')) return;
     else if (alt === undefined) faults += 1;
     else if (control) control.emptyAlts += 1;
   };
 
   type Step = [node: AnyNode, control: Control | null, isHidden: boolean];
-  const steps: Step[] = [[$.root()[0] as unknown as AnyNode, null, false]];
+  const steps: Step[] = [[root($), null, false]];
   while (steps.length > 0) {
     const [node, outer, isInHidden] = steps.pop()!;
     let control = outer;
@@ -70,21 +117,20 @@ export function imageAltCoverage($: CheerioAPI): ImageAltCoverage {
       continue;
     }
     if (isTag(node)) {
-      isHidden ||= node.attribs['aria-hidden']?.trim().toLowerCase() === 'true';
+      isHidden ||= isAriaHidden(node);
+      if (isHidden || NOT_SHOWN.has(node.name)) {
+        control = null;
+      } else {
+        if (node.name !== 'img' && isControl(node)) {
+          control = { hasName: false, emptyAlts: 0, outer };
+          controls.push(control);
+        }
+        if (isFilled(node.attribs.title) || hasLabel(node)) giveName(control);
+      }
       if (node.name === 'img') {
         if (isHidden) total += 1;
         else readImage(node, control);
         continue;
-      }
-      if (isHidden || NOT_SHOWN.has(node.name)) {
-        control = null;
-      } else {
-        if (isControl(node)) {
-          control = { hasName: false, emptyAlts: 0, outer };
-          controls.push(control);
-          if (isFilled(node.attribs.title)) giveName(control);
-        }
-        if (isFilled(node.attribs['aria-label'])) giveName(control);
       }
     }
     if (hasChildren(node)) {
