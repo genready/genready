@@ -431,7 +431,7 @@ export function CrawlabilityAnalysis({
   return (
     <Card
       id="crawlability"
-      className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden"
+      className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden"
     >
       <CardContent className="p-0">
         {/* Header */}

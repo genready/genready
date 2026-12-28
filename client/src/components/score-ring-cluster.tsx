@@ -127,8 +127,8 @@ export function ScoreRingCluster({
           ))}
           {badge && (
             <SubItem onClick={badge.onClick} testId={badge.testId}>
-              <div className="w-12 h-12 mx-auto rounded-full bg-violet-100 flex items-center justify-center">
-                <span className="text-sm font-bold text-violet-700">
+              <div className="w-12 h-12 mx-auto rounded-full bg-blue-100 flex items-center justify-center">
+                <span className="text-sm font-bold text-blue-700">
                   {badge.count}/{badge.total}
                 </span>
               </div>

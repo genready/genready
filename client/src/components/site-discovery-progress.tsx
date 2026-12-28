@@ -38,7 +38,7 @@ export function SiteDiscoveryProgress({ startedAt, now }: SiteDiscoveryProgressP
 
   return (
     <div
-      className="py-12 px-6 text-center border border-dashed border-slate-300 rounded-2xl bg-white"
+      className="py-12 px-6 text-center border border-dashed border-slate-300 rounded-xl bg-white"
       data-testid="site-discovery-progress"
     >
       <Loader2

@@ -23,25 +23,25 @@ const PROMPTS_SHOWN = 3;
 /** The color of each action: the left edge of a card and the line under its tab. */
 export const KIND_COLOR: Record<GapKind, { edge: string; line: string }> = {
   platform: {
-    edge: 'border-l-violet-600 dark:border-l-violet-400',
-    line: 'border-violet-600 dark:border-violet-400',
+    edge: 'border-l-slate-500 dark:border-l-slate-400',
+    line: 'border-slate-500 dark:border-slate-400',
   },
   article: {
     edge: 'border-l-blue-600 dark:border-l-blue-400',
     line: 'border-blue-600 dark:border-blue-400',
   },
   own_site: {
-    edge: 'border-l-amber-600 dark:border-l-amber-400',
-    line: 'border-amber-600 dark:border-amber-400',
+    edge: 'border-l-slate-900 dark:border-l-slate-100',
+    line: 'border-slate-900 dark:border-slate-100',
   },
   // A listen card has the edge of the tab it sits in.
   listen_thread: {
-    edge: 'border-l-violet-600 dark:border-l-violet-400',
-    line: 'border-violet-600 dark:border-violet-400',
+    edge: 'border-l-slate-500 dark:border-l-slate-400',
+    line: 'border-slate-500 dark:border-slate-400',
   },
   listen_topic: {
-    edge: 'border-l-amber-600 dark:border-l-amber-400',
-    line: 'border-amber-600 dark:border-amber-400',
+    edge: 'border-l-slate-900 dark:border-l-slate-100',
+    line: 'border-slate-900 dark:border-slate-100',
   },
 };
 

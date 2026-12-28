@@ -61,7 +61,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
 
   if (siteAnalysis.status === 'failed') {
     return (
-      <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-2xl">
+      <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-xl">
         <div className="text-red-700 font-medium">Analysis failed</div>
         <div className="text-red-600 text-sm mt-1">{siteAnalysis.errorMessage}</div>
       </div>

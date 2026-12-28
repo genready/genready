@@ -26,7 +26,7 @@ interface DomainScoreHistoryChartProps {
 }
 
 const SCORE_LINES = [
-  { key: 'overall', label: 'Overall', color: '#6366f1' },
+  { key: 'overall', label: 'Overall', color: '#0f172a' },
   { key: 'content', label: 'Content', color: '#3b82f6' },
   { key: 'crawlability', label: 'Crawlability', color: '#f59e0b' },
 ];
@@ -95,9 +95,9 @@ export function DomainScoreHistoryChart({
 
   if (isLoading) {
     return (
-      <Card className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+      <Card className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden">
         <CardContent className="p-8 md:p-10 flex items-center justify-center h-40">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500" />
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
         </CardContent>
       </Card>
     );
@@ -129,7 +129,7 @@ export function DomainScoreHistoryChart({
   };
 
   return (
-    <Card className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+    <Card className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden">
       <CardContent className="p-8 md:p-10">
         <div className="mb-6">
           <h3 className="text-xl font-semibold text-slate-900">Score History</h3>

@@ -60,7 +60,7 @@ function formatDate(dateStr: string) {
 // Map a subcategory color token (stored in admin) to Tailwind chip classes.
 // Literal strings so Tailwind's JIT keeps them in the build.
 const COLOR_CLASSES: Record<string, string> = {
-  violet: 'bg-violet-100 text-violet-700',
+  violet: 'bg-sky-100 text-sky-700',
   cyan: 'bg-cyan-100 text-cyan-700',
   amber: 'bg-amber-100 text-amber-700',
   emerald: 'bg-emerald-100 text-emerald-700',
@@ -108,7 +108,7 @@ function HeroCard({
 
   return (
     <Link href={`/blog/${article.slug}`}>
-      <div className="group cursor-pointer bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-all">
+      <div className="group cursor-pointer bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm hover:shadow-lg transition-all">
         {article.featuredImage ? (
           <div className="relative aspect-[21/9] overflow-hidden bg-slate-100">
             <img
@@ -276,7 +276,7 @@ export default function BlogList() {
 
       {/* ── Page header ───────────────────────────────────────────────────── */}
       <div className="bg-white border-b border-slate-200">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12">
+        <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="flex items-center gap-3 mb-2">
             <BookOpen className="w-6 h-6 text-blue-700" />
             <span className="text-sm font-semibold text-blue-700 uppercase tracking-wide">
@@ -291,7 +291,7 @@ export default function BlogList() {
         </div>
       </div>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-10">
+      <main className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
         {/* ── Category filter tabs ─────────────────────────────────────────── */}
         {!isLoading && tabs.length > 0 && (
           <div className="flex gap-2 flex-wrap mb-4">

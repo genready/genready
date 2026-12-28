@@ -438,11 +438,11 @@ export function AnalysisSidebar({
             >
               <img
                 src={logoImage}
-                alt="Gen Ready AI"
+                alt="GenReady"
                 className="h-10 w-10 object-contain"
                 data-testid="sidebar-logo-mobile"
               />
-              <h1 className="text-lg font-bold text-slate-900">Gen Ready</h1>
+              <h1 className="text-lg font-bold text-slate-900">GenReady</h1>
             </Link>
             <Button
               variant="ghost"
@@ -636,7 +636,7 @@ export function AnalysisSidebar({
                   >
                     <img
                       src={logoImage}
-                      alt="Gen Ready AI"
+                      alt="GenReady"
                       className="h-8 w-8 object-contain group-hover:hidden"
                       data-testid="sidebar-logo-collapsed"
                     />
@@ -695,11 +695,11 @@ export function AnalysisSidebar({
               >
                 <img
                   src={logoImage}
-                  alt="Gen Ready AI"
+                  alt="GenReady"
                   className="h-10 w-10 object-contain"
                   data-testid="sidebar-logo-expanded"
                 />
-                <h1 className="text-lg font-bold text-slate-900">Gen Ready</h1>
+                <h1 className="text-lg font-bold text-slate-900">GenReady</h1>
               </Link>
               <div
                 className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"

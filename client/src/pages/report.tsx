@@ -294,8 +294,6 @@ export default function Report() {
     }
   }, [(report as any)?.status]);
 
-  // Show loading while we don't have even status data, or while waiting for full report after completion
-  const currentStatus = (report as any)?.status || statusData?.status;
   const showBelowScores = useAfterFirstPaint((report as any)?.status === 'complete');
 
   const reportMeta = (report as any)?.meta as
@@ -332,7 +330,9 @@ export default function Report() {
 
   // Same placeholder the server already painted from the report shell
   // (server/static.ts), so mounting before the data arrives changes nothing.
-  if (!currentStatus || (isTerminal && !report)) {
+  // The report can arrive before its status (lib/report-prefetch.ts asks for both
+  // at once), so wait for the status: the progress view below needs it.
+  if (!statusData || (isTerminal && !report)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col">
         {!insideDashboard && <Header />}
@@ -512,7 +512,7 @@ export default function Report() {
               <>
                 {renderAIPromptResults('top')}
 
-                <div className="print-hide bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
+                <div className="print-hide bg-white rounded-xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
                   <div className="mb-5">
                     <h3 className="text-sm font-medium text-slate-500">
                       Report from{' '}
@@ -580,7 +580,7 @@ export default function Report() {
                   detectedFramework={(report?.deterministicData as any)?.detectedFramework ?? null}
                 />
 
-                <Card className="mb-10 border-0 rounded-2xl overflow-hidden print-avoid-break shadow-lg shadow-slate-200/50">
+                <Card className="mb-10 border-0 rounded-xl overflow-hidden print-avoid-break shadow-lg shadow-slate-200/50">
                   <CardContent className="p-8 md:p-10">
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
                       <ScoreRingCluster
@@ -701,7 +701,7 @@ export default function Report() {
                     {renderAIPromptResults('before-analysis')}
 
                     {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
-                      <Card className="mb-10 mt-10 border-0 rounded-2xl overflow-hidden shadow-lg shadow-slate-200/50">
+                      <Card className="mb-10 mt-10 border-0 rounded-xl overflow-hidden shadow-lg shadow-slate-200/50">
                         <CardContent className="p-8 md:p-10">
                           <div className="flex items-center justify-between mb-2">
                             <h3 className="text-lg sm:text-xl font-semibold text-slate-900">

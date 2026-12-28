@@ -40,6 +40,13 @@ function render(articles: ReturnType<typeof article>[]) {
 }
 
 describe('HelpList', () => {
+  it('links the guides and the support', () => {
+    const html = render([]);
+    for (const href of ['/docs/api', '/docs/mcp', '/support']) {
+      expect(html).toContain(`href="${href}"`);
+    }
+  });
+
   it('links every article, including ones with no category', () => {
     const articles = [
       article('understanding-your-scores', 'getting-started'),

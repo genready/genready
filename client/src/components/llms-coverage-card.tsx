@@ -31,7 +31,7 @@ export function LlmsCoverageCard({
   check: LlmsTxtCoverageResult | CheckError | undefined;
 }) {
   return (
-    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6">
+    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white p-5 sm:p-6">
       <h3 className="font-semibold text-slate-900">llms.txt coverage</h3>
       {!check && (
         <p className="text-sm text-slate-500 mt-2">Run a new analysis to get this check.</p>

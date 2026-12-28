@@ -92,7 +92,7 @@ export default function DashboardLayout() {
               >
                 <Menu className="h-5 w-5 text-gray-700" />
               </button>
-              <span className="text-sm font-semibold text-gray-800">Gen Ready</span>
+              <span className="text-sm font-semibold text-gray-800">GenReady</span>
             </div>
           )}
           <Switch>

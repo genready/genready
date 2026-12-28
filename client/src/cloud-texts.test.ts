@@ -28,7 +28,6 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'components/ai-bots/test-fixtures.ts': [1, PLACEHOLDER],
   'components/domain-pdf-download-dialog.tsx': [1, 'only for a site with a client'],
   'components/fix-files-section.tsx': [1, 'the link of a button inside <CloudOnly>'],
-  'components/footer.tsx': [13, 'the footer of the cloud: Footer() picks the other one'],
   'components/header.tsx': [5, 'isHiddenPage() takes the links out of the menu'],
   'components/js-visibility-gap.tsx': [2, 'used through cloudPage()'],
   'components/locked-section.tsx': [1, 'the link of a button inside <CloudOnly>'],
@@ -48,6 +47,10 @@ const OTHER_FILES: Record<string, [number, string]> = {
   ],
   'lib/fix-checklist-lock.ts': [1, 'used in <LockedSection>'],
   'lib/pricing-links.ts': [1, 'used in <LockedSection> and on the pricing page'],
+  'lib/public-nav.ts': [
+    16,
+    'shownLinks() and docsLink() take the links out for a copy, and Footer() picks the other footer',
+  ],
   'lib/scan-error.ts': [1, 'a key of the code'],
   'lib/schedule-errors.ts': [4, NOT_FOR_SELFHOST],
   'lib/search-console.ts': [1, 'used through cloudPage()'],

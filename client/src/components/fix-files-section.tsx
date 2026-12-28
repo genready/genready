@@ -72,7 +72,7 @@ export function FixFilesSection({
     <section
       aria-labelledby="fix-files-heading"
       data-testid="fix-files-section"
-      className="rounded-2xl bg-white p-8 shadow-lg shadow-slate-200/50 md:p-10"
+      className="rounded-xl bg-white p-8 shadow-lg shadow-slate-200/50 md:p-10"
     >
       <h2 id="fix-files-heading" className="text-xl font-semibold text-slate-900">
         Your fix files

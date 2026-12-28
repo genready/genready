@@ -104,7 +104,7 @@ export function HelpInsightsCard() {
                   id="help-not-clicked"
                   className="flex items-center gap-2 text-sm font-semibold text-slate-900 mb-1"
                 >
-                  <MousePointerClick className="w-4 h-4 text-violet-600" aria-hidden="true" />
+                  <MousePointerClick className="w-4 h-4 text-blue-600" aria-hidden="true" />
                   Found articles, but nobody clicked
                 </h3>
                 <p className="text-xs text-slate-500 mb-2">

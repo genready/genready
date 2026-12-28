@@ -63,7 +63,7 @@ const FRAMEWORK_FIXES = [
   },
   {
     name: 'Astro',
-    accent: 'violet',
+    accent: 'blue',
     verdict: 'Safe by default',
     detail:
       'Astro ships HTML and hydrates islands on top. A gap here almost always means one island was given client:only instead of client:load.',
@@ -91,7 +91,7 @@ const ACCENTS: Record<string, { bar: string; chip: string; text: string }> = {
   slate: { bar: 'bg-slate-400', chip: 'bg-slate-100', text: 'text-slate-700' },
   sky: { bar: 'bg-sky-400', chip: 'bg-sky-50', text: 'text-sky-700' },
   emerald: { bar: 'bg-emerald-400', chip: 'bg-emerald-50', text: 'text-emerald-700' },
-  violet: { bar: 'bg-violet-400', chip: 'bg-violet-50', text: 'text-violet-700' },
+  blue: { bar: 'bg-blue-400', chip: 'bg-blue-50', text: 'text-blue-700' },
   orange: { bar: 'bg-orange-400', chip: 'bg-orange-50', text: 'text-orange-700' },
   rose: { bar: 'bg-rose-400', chip: 'bg-rose-50', text: 'text-rose-700' },
 };
@@ -181,7 +181,7 @@ export default function JsRendering() {
         {/* Hero */}
         <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-amber-50/40 to-slate-50 py-16 md:py-24">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-amber-100/40 via-transparent to-transparent" />
-          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="relative max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <m.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
               <span className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-800 mb-5">
                 JavaScript rendering check
@@ -219,7 +219,7 @@ export default function JsRendering() {
 
         {/* Crawler table */}
         <section className="py-16 md:py-20 bg-white border-y border-slate-200">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
               Which AI crawlers run JavaScript
             </h2>
@@ -231,7 +231,7 @@ export default function JsRendering() {
             </p>
 
             <div
-              className="overflow-x-auto rounded-2xl border border-slate-200 shadow-sm"
+              className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm"
               tabIndex={0}
               role="region"
               aria-label="What each crawler sees"
@@ -283,7 +283,7 @@ export default function JsRendering() {
 
         {/* How we measure */}
         <section className="py-16 md:py-24 bg-slate-50">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
               How we measure the gap
             </h2>
@@ -311,21 +311,21 @@ export default function JsRendering() {
               ].map((step) => (
                 <li
                   key={step.n}
-                  className="flex gap-5 bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-sm"
+                  className="flex gap-5 bg-white rounded-xl border border-slate-200 px-6 py-5 shadow-sm"
                 >
                   <span className="font-mono text-sm font-bold text-amber-700 pt-0.5">
                     {step.n}
                   </span>
                   <div>
                     <h3 className="font-bold text-slate-900 mb-1">{step.t}</h3>
-                    <p className="text-slate-500 text-[15px] leading-relaxed">{step.d}</p>
+                    <p className="max-w-2xl text-slate-500 text-[15px] leading-relaxed">{step.d}</p>
                   </div>
                 </li>
               ))}
             </ol>
 
-            <div className="mt-8 rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm">
-              <p className="text-sm text-slate-600 leading-relaxed">
+            <div className="mt-8 rounded-xl border border-slate-200 bg-white px-6 py-5 shadow-sm">
+              <p className="max-w-2xl text-sm text-slate-600 leading-relaxed">
                 <span className="font-semibold text-slate-900">How it is scored: </span>
                 anything at or above 10% is flagged. Past 30% it counts as a high-severity finding,
                 and past 50% it is critical, because then a bot without JavaScript misses more than
@@ -337,7 +337,7 @@ export default function JsRendering() {
 
         {/* Framework grid */}
         <section className="py-16 md:py-24 bg-white">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
               What to do, by framework
             </h2>
@@ -352,7 +352,7 @@ export default function JsRendering() {
                 return (
                   <div
                     key={f.name}
-                    className="group relative rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow overflow-hidden"
+                    className="group relative rounded-xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow overflow-hidden"
                   >
                     <span className={`absolute left-0 top-0 h-full w-[3px] ${a.bar}`} />
                     <div className="flex items-baseline justify-between gap-3 mb-3">
@@ -377,7 +377,7 @@ export default function JsRendering() {
 
         {/* FAQ */}
         <section className="py-16 md:py-24 bg-slate-50">
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-10">
               Questions people ask
             </h2>
@@ -385,7 +385,7 @@ export default function JsRendering() {
               {FAQS.map((f) => (
                 <div
                   key={f.q}
-                  className="bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-sm"
+                  className="bg-white rounded-xl border border-slate-200 px-6 py-5 shadow-sm"
                 >
                   <dt className="font-bold text-slate-900 mb-2">{f.q}</dt>
                   <dd className="text-[15px] text-slate-600 leading-relaxed">{f.a}</dd>

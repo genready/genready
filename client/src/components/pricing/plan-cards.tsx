@@ -86,7 +86,7 @@ function CardShell({
     <div
       data-testid={`plan-card-${family}`}
       className={cn(
-        'relative flex flex-col rounded-2xl bg-white transition-shadow duration-200',
+        'relative flex flex-col rounded-xl bg-white transition-shadow duration-200',
         popular
           ? 'z-10 border-2 border-blue-600 shadow-lg shadow-blue-100/50 md:scale-[1.02]'
           : 'border border-slate-200 shadow-sm hover:shadow-md',
@@ -119,7 +119,7 @@ function CardHeader({
   return (
     <div
       className={cn(
-        'rounded-t-2xl px-6 pb-4 pt-6',
+        'rounded-t-xl px-6 pb-4 pt-6',
         popular
           ? 'bg-gradient-to-b from-blue-50/80 to-white'
           : 'bg-gradient-to-b from-slate-50/80 to-white',

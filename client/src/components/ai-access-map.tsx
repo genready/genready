@@ -46,7 +46,7 @@ export function AiAccessMap({ check }: { check: AiAccessMapResult | CheckError |
   const training = blocks?.training.bots ?? [];
 
   return (
-    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6">
+    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white p-5 sm:p-6">
       <h3 className="font-semibold text-slate-900">AI crawler access</h3>
       <p className="text-xs text-slate-500 mt-1">
         Whether AI crawlers are allowed in. Whether they can read the page once there is part of the

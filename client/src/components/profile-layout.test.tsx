@@ -55,4 +55,10 @@ describe('ProfileLayout menu', () => {
     expect(links()).not.toContain('/settings/team');
     expect(links()).toContain('/profile/billing');
   });
+
+  it('names its first page Profile, because the app has its own dashboard', async () => {
+    await render(<ProfileLayout>x</ProfileLayout>);
+    expect(links()).toContain('/profile');
+    expect(pageText()).not.toContain('Dashboard');
+  });
 });

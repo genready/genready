@@ -59,7 +59,7 @@ const STEPS: Step[] = [
     title: 'AI Analysis',
     description: 'Content quality and optimization assessment',
     icon: Zap,
-    color: 'from-violet-400 to-violet-600 shadow-violet-500/30',
+    color: 'from-blue-400 to-blue-600 shadow-blue-500/30',
     activeStatuses: ['analyzing_ai'],
     completeStatuses: ['complete'],
   },
@@ -100,7 +100,7 @@ export function ProgressTracker({ report, signedIn = false }: ProgressTrackerPro
 
   return (
     <div className="max-w-2xl w-full mx-auto">
-      <Card className="overflow-hidden border-0 shadow-xl shadow-slate-200/50 bg-white rounded-2xl">
+      <Card className="overflow-hidden border-0 shadow-xl shadow-slate-200/50 bg-white rounded-xl">
         <CardContent className="p-8 md:p-10">
           {/* Header: the place in line while queued, the progress after */}
           {queue ? (
@@ -116,7 +116,7 @@ export function ProgressTracker({ report, signedIn = false }: ProgressTrackerPro
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.5 }}
-                className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-violet-600 mb-4 shadow-lg shadow-blue-500/30"
+                className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary mb-4 shadow-lg shadow-blue-500/30"
               >
                 <Loader2 className="w-8 h-8 text-white animate-spin" />
               </m.div>

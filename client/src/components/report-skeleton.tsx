@@ -9,14 +9,17 @@ import { SCREENSHOT_HEIGHT } from '@/components/report-screenshot-panel';
 export function ReportSkeletonHeader() {
   return (
     <header>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 relative">
-          <a href="/" className="md:hidden absolute left-1/2 -translate-x-1/2 flex items-center">
-            <img src={logoImage} alt="Gen Ready AI" className="h-10 w-10 object-contain" />
-          </a>
-          <a href="/" className="hidden md:flex items-center space-x-3">
-            <img src={logoImage} alt="Gen Ready AI" className="h-10 w-10 object-contain" />
-            <span className="text-xl font-bold text-slate-900">Gen Ready</span>
+      <div className="mx-auto max-w-page px-4 sm:px-6 lg:px-8">
+        <div className="flex h-16 items-center">
+          <a href="/" data-button="" className="flex items-center gap-3">
+            <img
+              src={logoImage}
+              alt=""
+              width={40}
+              height={40}
+              className="h-10 w-10 object-contain"
+            />
+            <span className="text-xl font-bold text-slate-900">GenReady</span>
           </a>
         </div>
       </div>
@@ -38,14 +41,14 @@ export function ReportSkeletonBody() {
       className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full"
       aria-busy="true"
     >
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
+      <div className="bg-white rounded-xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
         <p role="status" className="text-sm font-medium text-slate-500 mb-5">
           Loading report...
         </p>
         <div className="h-11 sm:h-16 rounded-full border-2 border-slate-200 bg-slate-50 animate-pulse" />
       </div>
 
-      <div className="bg-white rounded-2xl shadow-lg shadow-slate-200/50 p-8 md:p-10 mb-10">
+      <div className="bg-white rounded-xl shadow-lg shadow-slate-200/50 p-8 md:p-10 mb-10">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 animate-pulse">
           <div className="flex flex-col">
             <div className="h-7 w-64 max-w-full rounded-md bg-slate-200 mb-6" />

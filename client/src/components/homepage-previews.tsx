@@ -61,16 +61,16 @@ export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
   const pane = paneOrder(mediaSide);
   return (
     <m.div
-      className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
+      className="bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
     >
-      <div className="grid md:grid-cols-2 gap-0">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
         <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
-            <div className="w-12 h-12 bg-gradient-to-br from-blue-400 to-violet-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30">
+            <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-sm">
               <Brain className="w-6 h-6 text-white" />
             </div>
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">AI Readiness Score</h3>
@@ -104,9 +104,9 @@ export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
           </ul>
         </div>
         <div
-          className={`bg-gradient-to-br from-blue-50 to-violet-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+          className={`bg-blue-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
         >
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6 border border-slate-200">
+          <div className="w-full max-w-sm bg-white rounded-xl shadow-xl p-6 border border-slate-200">
             <div className="text-center mb-6">
               <div className="flex justify-center mb-4">
                 <CircularProgress
@@ -179,17 +179,17 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
 
   return (
     <m.div
-      className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
+      className="bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
     >
-      <div className="grid md:grid-cols-2 gap-0">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
         <div
-          className={`bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+          className={`bg-blue-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
         >
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
+          <div className="w-full max-w-sm bg-white rounded-xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
               <CircularProgress value={78} label="" size="xs" showLabel={false} />
               <h4 className="text-sm font-semibold text-slate-900">Content Analysis</h4>
@@ -223,7 +223,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
         </div>
         <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
-            <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/30">
+            <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-sm">
               <FileText className="w-6 h-6 text-white" />
             </div>
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">Content Analysis</h3>
@@ -287,13 +287,13 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
 
   return (
     <m.div
-      className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
+      className="bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
     >
-      <div className="grid md:grid-cols-2 gap-0">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
         <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
             <div className="w-12 h-12 bg-gradient-to-br from-emerald-400 to-teal-600 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/30">
@@ -331,7 +331,7 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
         <div
           className={`bg-gradient-to-br from-emerald-50 to-teal-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
         >
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
+          <div className="w-full max-w-sm bg-white rounded-xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
               <CircularProgress value={85} label="" size="xs" showLabel={false} />
               <h4 className="text-sm font-semibold text-slate-900">Crawlability Analysis</h4>
@@ -387,16 +387,16 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
 
   return (
     <m.div
-      className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
+      className="bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
     >
-      <div className="grid md:grid-cols-2 gap-0">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
         <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
-            <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30">
+            <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-sm">
               <Bot className="w-6 h-6 text-white" />
             </div>
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">Agent Readiness</h3>
@@ -430,12 +430,12 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
           </ul>
         </div>
         <div
-          className={`bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+          className={`bg-blue-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
         >
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
+          <div className="w-full max-w-sm bg-white rounded-xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-1">
-              <div className="w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center">
-                <span className="text-[10px] font-bold text-violet-700">3/8</span>
+              <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center">
+                <span className="text-[10px] font-bold text-blue-700">3/8</span>
               </div>
               <h4 className="text-sm font-semibold text-slate-900">Agent Readiness</h4>
             </div>
@@ -524,13 +524,13 @@ Contact us today to get started...`;
 
   return (
     <m.div
-      className="bg-white rounded-3xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
+      className="bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
       initial={{ y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.5 }}
     >
-      <div className="grid md:grid-cols-2 gap-0">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
         <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
             <div className="w-12 h-12 bg-gradient-to-br from-slate-600 to-slate-800 rounded-xl flex items-center justify-center shadow-lg shadow-slate-500/30">
@@ -569,7 +569,7 @@ Contact us today to get started...`;
         <div
           className={`bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
         >
-          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-4 border border-slate-200">
+          <div className="w-full max-w-sm bg-white rounded-xl shadow-xl p-4 border border-slate-200">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
                 <Eye className="w-4 h-4 text-blue-600" />

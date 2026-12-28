@@ -33,7 +33,7 @@ export function RankedPagesTable({ pages }: Props) {
   const visible = isCapped && !showAll ? ranked.slice(0, VISIBLE_ROWS) : ranked;
 
   return (
-    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6">
+    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white p-5 sm:p-6">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>

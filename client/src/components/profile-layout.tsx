@@ -23,7 +23,7 @@ import { CloudOnly, CloudPageLink } from '@/components/cloud-only';
 import { isHiddenPage } from '@shared/selfHostPages';
 
 const NAV_ITEMS = [
-  { href: '/profile', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/profile', label: 'Profile', icon: LayoutDashboard },
   { href: '/profile/account', label: 'Account', icon: UserCircle },
   { href: '/profile/billing', label: 'Billing', icon: CreditCard },
   { href: '/profile/branding', label: 'Branding', icon: Palette },

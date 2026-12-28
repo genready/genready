@@ -20,7 +20,7 @@ export default function Bot() {
       <Header />
 
       <div className="bg-white border-b border-slate-200">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+        <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
             <Link href="/" className="hover:text-slate-700 transition-colors">
               Home
@@ -33,8 +33,8 @@ export default function Bot() {
         </div>
       </div>
 
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 flex-1 w-full">
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-10">
+      <main className="max-w-read mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 sm:p-10">
           <div className="prose prose-slate max-w-none prose-headings:font-semibold prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-3 prose-h3:text-base prose-h3:mt-6 prose-p:leading-relaxed prose-li:leading-relaxed prose-a:text-blue-700 prose-a:no-underline hover:prose-a:underline">
             <p>
               GenReadyBot is the name <a href="https://genready.ai">GenReady</a> uses when it visits

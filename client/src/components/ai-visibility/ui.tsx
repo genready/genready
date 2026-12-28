@@ -17,7 +17,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <h2 id={HEADING_ID} tabIndex={-1} className="mb-3 text-lg font-semibold focus:outline-none">
         {COPY.title}
       </h2>
-      <div className="overflow-hidden rounded-2xl bg-white shadow-lg shadow-slate-200/50 dark:bg-card dark:shadow-none">
+      <div className="overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-200/50 dark:bg-card dark:shadow-none">
         {children}
       </div>
     </section>

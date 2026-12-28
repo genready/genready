@@ -97,7 +97,7 @@ export default function McpDocs() {
 
       {/* Hero */}
       <div className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+        <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
             <Link href="/" className="hover:text-slate-700 transition-colors">
               Home
@@ -109,10 +109,10 @@ export default function McpDocs() {
             <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
             <span className="text-slate-800 font-medium">MCP Server</span>
           </div>
-          <div className="max-w-3xl">
+          <div className="max-w-2xl">
             <div className="flex items-center gap-3 mb-3 flex-wrap">
               <h1 className="text-3xl sm:text-4xl font-bold text-slate-900">GenReady MCP Server</h1>
-              <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-100">
+              <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100">
                 Model Context Protocol
               </Badge>
             </div>
@@ -139,7 +139,7 @@ export default function McpDocs() {
       </div>
 
       {/* Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full">
+      <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full">
         <div className="flex gap-10">
           {/* Sidebar (desktop) */}
           <aside className="hidden lg:block w-52 shrink-0">
@@ -190,7 +190,7 @@ export default function McpDocs() {
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                 <Tabs defaultValue={IS_CLOUD ? 'plugin' : 'remote'}>
                   <div className="border-b border-slate-200 px-5 pt-4">
-                    <TabsList>
+                    <TabsList className="h-auto flex-wrap justify-start">
                       {IS_CLOUD && <TabsTrigger value="plugin">Claude Code plugin</TabsTrigger>}
                       <TabsTrigger value="remote">Claude Code / Remote</TabsTrigger>
                       <TabsTrigger value="claude">Claude Desktop</TabsTrigger>
