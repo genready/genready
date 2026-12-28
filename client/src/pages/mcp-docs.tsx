@@ -190,7 +190,7 @@ export default function McpDocs() {
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                 <Tabs defaultValue={IS_CLOUD ? 'plugin' : 'remote'}>
                   <div className="border-b border-slate-200 px-5 pt-4">
-                    <TabsList>
+                    <TabsList className="h-auto flex-wrap justify-start">
                       {IS_CLOUD && <TabsTrigger value="plugin">Claude Code plugin</TabsTrigger>}
                       <TabsTrigger value="remote">Claude Code / Remote</TabsTrigger>
                       <TabsTrigger value="claude">Claude Desktop</TabsTrigger>

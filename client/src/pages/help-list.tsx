@@ -182,8 +182,14 @@ export default function HelpList() {
             />
           </div>
           <p className="mt-5 text-slate-600">
-            Guides for developers: <Link href="/docs/api">API</Link> and{' '}
-            <Link href="/docs/mcp">MCP for AI agents</Link>
+            Guides for developers:{' '}
+            <Link href="/docs/api" className="underline underline-offset-4">
+              API
+            </Link>{' '}
+            and{' '}
+            <Link href="/docs/mcp" className="underline underline-offset-4">
+              MCP for AI agents
+            </Link>
           </p>
         </div>
       </div>
