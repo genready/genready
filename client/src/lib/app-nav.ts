@@ -12,8 +12,24 @@ import {
 } from '@/lib/app-paths';
 import { reportRowLabel } from '@/lib/sidebar-report-label';
 
+export type AppNavId =
+  | SitePart
+  | 'sites'
+  | 'scans'
+  | 'schedules'
+  | 'clients'
+  | 'profile'
+  | 'billing'
+  | 'team'
+  | 'branding'
+  | 'api-keys'
+  | 'connected-apps'
+  | 'staff';
+
 /** The menu of the app: one list for the sidebar, the phone and the breadcrumb. */
 export interface AppNavItem {
+  /** What the entry is, also when its text changes. The sidebar has an icon for each. */
+  id: AppNavId;
   href: string;
   label: string;
   current: boolean;
@@ -116,17 +132,18 @@ function topItems(path: string, area: AppNav['area'], input: AppNavInput): AppNa
   const { siteCount, scanCount } = input;
   // Until the number is known, the order is the one of most people.
   const noSite = siteCount === 0;
-  const onStart = path === '/dashboard';
   const sites: AppNavItem = {
+    id: 'sites',
     href: SITES_PATH,
     label: 'Sites',
-    current: path === SITES_PATH || (onStart && !noSite),
+    current: path === SITES_PATH,
     count: siteCount,
   };
   const scans: AppNavItem = {
+    id: 'scans',
     href: SCANS_PATH,
     label: 'Page scans',
-    current: path === SCANS_PATH || (onStart && noSite) || (area === 'lists' && !!reportIdIn(path)),
+    current: path === SCANS_PATH || (area === 'lists' && !!reportIdIn(path)),
     count: scanCount,
   };
   return noSite ? [scans, sites] : [sites, scans];
@@ -140,6 +157,7 @@ function siteGroups(siteId: string, input: AppNavInput): AppNavGroup[] {
     items: parts
       .filter((part) => !hidden.has(part))
       .map((part) => ({
+        id: part,
         href: sitePath(siteId, part),
         label: sitePartLabel(part),
         current: part === open,
@@ -147,30 +165,40 @@ function siteGroups(siteId: string, input: AppNavInput): AppNavGroup[] {
   })).filter(({ items }) => items.length > 0);
 }
 
+type Entry = Pick<AppNavItem, 'id' | 'href' | 'label'>;
+
 /** Without the pages that this copy does not have. */
-function shown(
-  items: readonly { href: string; label: string }[],
-): { href: string; label: string }[] {
+function shown(items: readonly Entry[]): Entry[] {
   return items.filter(({ href }) => !isHiddenPage(href));
 }
 
+const onlyIf = (condition: boolean, entry: Entry): Entry[] => (condition ? [entry] : []);
+
 function listItems(path: string, account: AccountView | null): AppNavItem[] {
   return shown([
-    { href: SCHEDULES_PATH, label: 'Schedules' },
-    ...(showTeamLink(account) ? [{ href: CLIENTS_PATH, label: 'Clients' }] : []),
+    { id: 'schedules', href: SCHEDULES_PATH, label: 'Schedules' },
+    ...onlyIf(showTeamLink(account), { id: 'clients', href: CLIENTS_PATH, label: 'Clients' }),
   ]).map((item) => ({ ...item, current: isAtOrBelow(path, item.href) }));
 }
 
 function accountItems(path: string, input: AppNavInput): AppNavItem[] {
   const { account, hasCmsAccess, isAdmin } = input;
   const items = shown([
-    { href: PROFILE_PATH, label: 'Profile' },
-    ...(showBillingLink(account) ? [{ href: '/profile/billing', label: 'Billing' }] : []),
-    ...(showTeamLink(account) ? [{ href: '/settings/team', label: 'Team' }] : []),
-    { href: '/profile/branding', label: 'Branding' },
-    { href: '/api-keys', label: 'API keys' },
-    { href: '/connected-apps', label: 'Connected apps' },
-    ...(hasCmsAccess ? [{ href: '/admin', label: isAdmin ? 'Admin' : 'Content' }] : []),
+    { id: 'profile', href: PROFILE_PATH, label: 'Profile' },
+    ...onlyIf(showBillingLink(account), {
+      id: 'billing',
+      href: '/profile/billing',
+      label: 'Billing',
+    }),
+    ...onlyIf(showTeamLink(account), { id: 'team', href: '/settings/team', label: 'Team' }),
+    { id: 'branding', href: '/profile/branding', label: 'Branding' },
+    { id: 'api-keys', href: '/api-keys', label: 'API keys' },
+    { id: 'connected-apps', href: '/connected-apps', label: 'Connected apps' },
+    ...onlyIf(hasCmsAccess, {
+      id: 'staff',
+      href: '/admin',
+      label: isAdmin ? 'Admin' : 'Content',
+    }),
   ]);
   // Account and Password have no entry of their own: they belong to Profile.
   const open =

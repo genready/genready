@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useAuth } from '../hooks/use-auth';
-import { Header } from '@/components/header';
-import { Footer } from '@/components/footer';
+import { AppPage } from '@/components/app-page';
+import { LoadError } from '@/components/load-error';
+import { Card } from '@/components/ui/card';
 import {
   useScheduledScans,
   useCreateScheduledScan,
@@ -162,39 +163,34 @@ function CreateModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+const INTRO = 'GenReady scans these pages again by itself.';
+
 function UpgradeGate() {
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <Header />
-      <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-8">
-        <CloudOnly>
-          <div className="text-center border border-dashed rounded-xl mt-12 p-8">
-            <h2 className="text-lg font-semibold mb-2">Scheduled scans</h2>
-            <p className="text-gray-500 mb-4">
-              Set up recurring automated scans for your key pages. Available on paid plans.
-            </p>
-            <Button asChild>
-              <Link href="/pricing">Upgrade to get scheduled scans</Link>
-            </Button>
-          </div>
-        </CloudOnly>
-      </main>
-      <Footer />
-    </div>
+    <AppPage title="Schedules" intro={INTRO}>
+      <CloudOnly>
+        <Card className="px-4 py-10 text-center">
+          <p className="mx-auto mb-4 max-w-md text-slate-600">
+            Set up recurring automated scans for your key pages. Available on paid plans.
+          </p>
+          <Button asChild>
+            <Link href="/pricing">Upgrade to get scheduled scans</Link>
+          </Button>
+        </Card>
+      </CloudOnly>
+    </AppPage>
   );
 }
 
 export default function ScheduledScansPage() {
-  const { user, isLoading: authLoading } = useAuth();
-  const { data, isLoading } = useScheduledScans();
+  const { user } = useAuth();
+  const { data, isLoading, isError, refetch } = useScheduledScans();
   const updateScan = useUpdateScheduledScan();
   const deleteScan = useDeleteScheduledScan();
   const { toast } = useToast();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [historyFor, setHistoryFor] = useState<ScheduledScan | null>(null);
-
-  if (authLoading) return null;
 
   const plan = user?.plan ?? 'free';
   if (plan === 'free') return <UpgradeGate />;
@@ -230,73 +226,93 @@ export default function ScheduledScansPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <Header />
-      <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-8">
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-2xl font-semibold">Scheduled scans</h1>
-          <Button onClick={() => setCreateOpen(true)}>Add scan</Button>
+    <AppPage
+      title="Schedules"
+      intro={INTRO}
+      action={<Button onClick={() => setCreateOpen(true)}>Add scan</Button>}
+    >
+      {isLoading && (
+        <p role="status" className="text-slate-600">
+          Loading...
+        </p>
+      )}
+      {isError && !data && (
+        <LoadError onRetry={() => void refetch()}>We could not load your schedules.</LoadError>
+      )}
+      {data && scans.length === 0 && (
+        <div className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center">
+          <p className="font-semibold text-slate-900">No schedules yet</p>
+          <p className="mt-1 text-sm text-slate-600">Add one to follow an important page.</p>
         </div>
+      )}
+      {scans.length > 0 && (
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+          {scans.map((scan) => (
+            <ScheduleRow
+              key={scan.id}
+              scan={scan}
+              onHistory={() => setHistoryFor(scan)}
+              onToggle={() => void handleToggle(scan)}
+              onCadence={(cadence) => void handleCadence(scan, cadence)}
+              onDelete={() => void handleDelete(scan.id)}
+            />
+          ))}
+        </ul>
+      )}
 
-        {isLoading && <p className="text-gray-500">Loading…</p>}
+      {createOpen && <CreateModal onClose={() => setCreateOpen(false)} />}
+      {historyFor && <HistoryDrawer scan={historyFor} onClose={() => setHistoryFor(null)} />}
+    </AppPage>
+  );
+}
 
-        {!isLoading && scans.length === 0 && (
-          <div className="border border-dashed border-gray-300 rounded-xl p-8 text-center text-gray-500">
-            No scheduled scans yet - add one to track your key pages automatically.
-          </div>
-        )}
+interface ScheduleRowProps {
+  scan: ScheduledScan;
+  onHistory: () => void;
+  onToggle: () => void;
+  onCadence: (cadence: Cadence) => void;
+  onDelete: () => void;
+}
 
-        {scans.map((scan) => (
-          <div
-            key={scan.id}
-            className="border rounded-lg p-4 mb-3 flex items-start justify-between gap-4 bg-white"
-          >
-            <div className="min-w-0 flex-1">
-              <button
-                className="text-sm font-medium text-blue-600 hover:underline truncate block max-w-full text-left"
-                onClick={() => setHistoryFor(scan)}
-                title={scan.url}
-              >
-                {scan.url}
-              </button>
-              <div className="flex items-center gap-3 mt-1 text-xs text-gray-500 flex-wrap">
-                <Select
-                  value={scan.cadence}
-                  onValueChange={(value) => handleCadence(scan, value as Cadence)}
-                >
-                  <SelectTrigger
-                    className="h-7 w-[6.5rem] text-xs"
-                    aria-label={`How often to scan ${scan.url}`}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="daily">Daily</SelectItem>
-                    <SelectItem value="weekly">Weekly</SelectItem>
-                    <SelectItem value="monthly">Monthly</SelectItem>
-                  </SelectContent>
-                </Select>
-                <span>Last run: {relativeTime(scan.lastRunAt)}</span>
-                <span>Next run: {relativeTime(scan.nextRunAt)}</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <Switch
-                checked={scan.enabled}
-                onCheckedChange={() => handleToggle(scan)}
-                aria-label={scan.enabled ? 'Disable scan' : 'Enable scan'}
-              />
-              <Button variant="ghost" size="sm" onClick={() => handleDelete(scan.id)}>
-                Delete
-              </Button>
-            </div>
-          </div>
-        ))}
-
-        {createOpen && <CreateModal onClose={() => setCreateOpen(false)} />}
-        {historyFor && <HistoryDrawer scan={historyFor} onClose={() => setHistoryFor(null)} />}
-      </main>
-      <Footer />
-    </div>
+function ScheduleRow({ scan, onHistory, onToggle, onCadence, onDelete }: ScheduleRowProps) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+      <div className="min-w-0 flex-1 basis-60">
+        <button
+          type="button"
+          className="block min-h-11 max-w-full truncate rounded text-left font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0"
+          onClick={onHistory}
+          title={scan.url}
+        >
+          {scan.url}
+        </button>
+        <p className="flex flex-wrap gap-x-4 text-sm text-slate-600">
+          <span>Last run: {relativeTime(scan.lastRunAt)}</span>
+          <span>Next run: {relativeTime(scan.nextRunAt)}</span>
+        </p>
+      </div>
+      <div className="flex items-center gap-3">
+        <Select value={scan.cadence} onValueChange={(value) => onCadence(value as Cadence)}>
+          <SelectTrigger className="h-11 w-28 md:h-9" aria-label={`How often to scan ${scan.url}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="daily">Daily</SelectItem>
+            <SelectItem value="weekly">Weekly</SelectItem>
+            <SelectItem value="monthly">Monthly</SelectItem>
+          </SelectContent>
+        </Select>
+        <Switch checked={scan.enabled} onCheckedChange={onToggle} aria-label={`Scan ${scan.url}`} />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-11 md:h-9"
+          aria-label={`Delete the schedule of ${scan.url}`}
+          onClick={onDelete}
+        >
+          Delete
+        </Button>
+      </div>
+    </li>
   );
 }

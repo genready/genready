@@ -41,6 +41,6 @@ test.describe('Sidebar profile navigation', () => {
     await page.waitForURL((url) => url.pathname === '/profile', { timeout: 10000 });
     expect(new URL(page.url()).pathname).toBe('/profile');
 
-    await expect(page.getByTestId('text-profile-title')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
   });
 });

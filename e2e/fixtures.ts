@@ -9,8 +9,7 @@ import { expect, type Page } from '@playwright/test';
 export const FIXTURE_DOMAIN = process.env.E2E_DOMAIN ?? 'hdrobots.com';
 
 export async function openFixtureDomain(page: Page): Promise<void> {
-  await page.goto('/domains');
-  // The sidebar lists the same sites, so more than one link can match.
-  await page.getByRole('link', { name: FIXTURE_DOMAIN, exact: true }).first().click();
+  await page.goto('/dashboard/domains');
+  await page.getByRole('link', { name: FIXTURE_DOMAIN, exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: FIXTURE_DOMAIN })).toBeVisible();
 }

@@ -141,12 +141,16 @@ describe('header for a signed-in user', () => {
     expect(hrefsOf(html)).not.toContain('/#scan');
   });
 
-  it('links the account menu to the profile sections and tools', () => {
-    signIn();
+  // The other pages of the app are in its sidebar.
+  it('has only the app, the account and the billing in the account menu', () => {
+    signIn({ account: { role: 'owner', plan: 'agency10' } });
     const html = render();
     const hrefs = hrefsOf(html);
-    for (const href of ['/profile/account', '/profile/billing', '/scheduled-scans', '/api-keys']) {
+    for (const href of ['/dashboard', '/profile', '/profile/billing']) {
       expect(hrefs).toContain(href);
+    }
+    for (const href of ['/scheduled-scans', '/api-keys', '/settings/team', '/clients']) {
+      expect(hrefs).not.toContain(href);
     }
     expect(html).toContain('<span>Sign out</span>');
   });
@@ -176,34 +180,11 @@ describe('header for a signed-in user', () => {
 });
 
 describe('header account menu by role', () => {
-  it('shows an owner on an Agency plan Billing and Team', () => {
+  it('shows Billing to an owner, not to a member', () => {
     signIn({ account: { role: 'owner', plan: 'agency10' } });
-    const hrefs = hrefsOf(render());
-    expect(hrefs).toContain('/profile/billing');
-    expect(hrefs).toContain('/settings/team');
-  });
-
-  it('shows a member Team and no Billing', () => {
+    expect(hrefsOf(render())).toContain('/profile/billing');
     signIn({ account: { role: 'member', plan: 'agency10' } });
-    const hrefs = hrefsOf(render());
-    expect(hrefs).toContain('/settings/team');
-    expect(hrefs).not.toContain('/profile/billing');
-  });
-
-  it('shows no Team on another plan', () => {
-    signIn({ account: { role: 'owner', plan: 'pro3' } });
-    expect(hrefsOf(render())).not.toContain('/settings/team');
-  });
-
-  it('shows Clients to an owner and a member on an Agency plan only', () => {
-    signIn({ account: { role: 'owner', plan: 'agency10' } });
-    expect(hrefsOf(render())).toContain('/clients');
-    signIn({ account: { role: 'member', plan: 'agency10' } });
-    expect(hrefsOf(render())).toContain('/clients');
-    signIn({ account: { role: 'owner', plan: 'pro3' } });
-    expect(hrefsOf(render())).not.toContain('/clients');
-    signIn();
-    expect(hrefsOf(render())).not.toContain('/clients');
+    expect(hrefsOf(render())).not.toContain('/profile/billing');
   });
 });
 
@@ -215,7 +196,7 @@ describe('header for a client user on a public page', () => {
     expect(hrefs).toContain('/client');
     for (const href of [
       '/dashboard',
-      '/profile/account',
+      '/profile',
       '/profile/billing',
       '/scheduled-scans',
       '/api-keys',

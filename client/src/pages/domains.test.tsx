@@ -9,6 +9,7 @@ import {
   render,
   settle,
   stubFetch,
+  type Reply,
 } from '../components/search-console/test-utils';
 import { csrf, field, setValue } from '../components/ai-visibility/test-fixtures';
 import { makeSites } from '../components/billing/test-fixtures';
@@ -89,6 +90,57 @@ describe('DomainsPage: paused sites', () => {
   });
 });
 
+describe('DomainsPage: the list', () => {
+  const SITES = rows([], 3).map((s, i) => ({
+    ...s,
+    verificationStatus: ['verified', 'pending', 'failed'][i],
+    latestScore: [91, null, 40][i],
+  }));
+  const list = (answer: Reply) => {
+    stubFetch({ ...csrf, '/api/domains': answer });
+    return render(<DomainsPage />);
+  };
+  const texts = () =>
+    [...document.querySelectorAll('[data-testid="domain-row"]')].map((r) => r.textContent ?? '');
+
+  it('shows the score and the state of each site, and links it', async () => {
+    await list({ body: { domains: SITES } });
+    expect([...document.querySelectorAll('h1')].map((h) => h.textContent)).toEqual(['Sites']);
+    const [first, second, third] = texts();
+    expect(first).toContain('91');
+    expect(first).toMatch(/Verified/);
+    expect(second).toContain('No score');
+    expect(second).toContain('Not verified');
+    expect(third).toContain('Verification failed');
+    const link = document.querySelector('[data-testid="domain-row"] a');
+    expect(link?.getAttribute('href')).toBe(`/dashboard/domains/${SITES[0].id}`);
+    expect(buttonByName(`Verify ${SITES[0].hostname}`)).toBeUndefined();
+    expect(buttonByName(`Verify ${SITES[1].hostname}`)).toBeDefined();
+  });
+
+  it('offers the first site, or a page scan, when there is none', async () => {
+    await list({ body: { domains: [] } });
+    expect(pageText()).toContain('You have no sites yet');
+    const buttons = [...document.querySelectorAll('button')].filter((b) =>
+      b.textContent?.includes('Add a site'),
+    );
+    expect(buttons).toHaveLength(1);
+    const scans = [...document.querySelectorAll('a')].find(
+      (a) => a.textContent === 'Scan one page',
+    );
+    expect(scans?.getAttribute('href')).toBe('/dashboard/scans');
+  });
+
+  it('says so when the list does not load', async () => {
+    await list({ status: 500, body: {} });
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      'We could not load your sites',
+    );
+    expect(pageText()).not.toContain('You have no sites yet');
+    expect(buttonByName('Try again')).toBeDefined();
+  });
+});
+
 describe('DomainsPage: Cloudflare connections', () => {
   it('gets every site of the account, to name the linked ones', async () => {
     await show([1], 2);
@@ -105,7 +157,7 @@ describe('DomainsPage: Add button limit', () => {
     account.plan = 'pro3';
     account.trialEndsAt = null;
     await show([1, 3]); // 4 sites, 2 paused: 2 active under a limit of 3
-    await click(buttonByName('Analyze a full site'));
+    await click(buttonByName('Add a site'));
     expect(pageText()).toContain('ADD MODAL OPEN');
     expect(pageText()).not.toContain('UPGRADE PROMPT OPEN');
   });
@@ -114,7 +166,7 @@ describe('DomainsPage: Add button limit', () => {
     account.plan = 'pro3';
     account.trialEndsAt = null;
     await show([], 3);
-    await click(buttonByName('Analyze a full site'));
+    await click(buttonByName('Add a site'));
     expect(pageText()).toContain('UPGRADE PROMPT OPEN');
   });
 
@@ -122,7 +174,7 @@ describe('DomainsPage: Add button limit', () => {
     account.plan = 'agency25';
     account.trialEndsAt = FUTURE;
     await show([], 10);
-    await click(buttonByName('Analyze a full site'));
+    await click(buttonByName('Add a site'));
     expect(pageText()).toContain('UPGRADE PROMPT OPEN');
   });
 
@@ -130,7 +182,7 @@ describe('DomainsPage: Add button limit', () => {
     account.plan = 'agency25';
     account.trialEndsAt = new Date(Date.now() - 86_400_000).toISOString();
     await show([], 10);
-    await click(buttonByName('Analyze a full site'));
+    await click(buttonByName('Add a site'));
     expect(pageText()).toContain('ADD MODAL OPEN');
   });
 });

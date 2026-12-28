@@ -72,9 +72,6 @@ describe('the current page', () => {
     ['/dashboard/report/a', 'Page scans'],
     ['/dashboard/domains', 'Sites'],
     ['/dashboard/scans', 'Page scans'],
-    ['/dashboard', 'Sites'],
-    ['/dashboard', 'Sites', { siteCount: undefined }],
-    ['/dashboard', 'Page scans', { siteCount: 0 }],
     ['/scheduled-scans', 'Schedules'],
     ['/clients', 'Clients', agency],
     ['/profile', 'Profile'],
@@ -92,6 +89,8 @@ describe('the current page', () => {
   it('marks nothing on an address without a page', () => {
     expect(current({ location: '/dashboard/domains/7/nope', siteId: '7' })).toEqual([]);
     expect(current({ location: '/dashboard/nope' })).toEqual([]);
+    // The start only sends on to one of the two lists.
+    expect(current({ location: '/dashboard' })).toEqual([]);
   });
 });
 

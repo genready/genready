@@ -16,7 +16,7 @@ import {
 
 // Only the addresses matter here. The pages that decide about an address are real.
 vi.mock('@/components/app-sidebar/app-sidebar', () => ({ AppSidebar: () => <nav>SIDEBAR</nav> }));
-vi.mock('@/components/dashboard-overview', () => ({ DashboardOverview: () => <p>OVERVIEW</p> }));
+vi.mock('@/pages/page-scans', () => ({ default: () => <p>PAGE SCANS</p> }));
 vi.mock('@/pages/domains', () => ({ default: () => <p>SITES</p> }));
 vi.mock('@/pages/site-analysis-progress', () => ({ default: () => <p>SITE SCAN</p> }));
 vi.mock('@/pages/profile', () => ({ default: () => <p>PROFILE</p> }));
@@ -110,6 +110,7 @@ describe('an address that has moved', () => {
     ['/report/a?tab=fixes', '/dashboard/report/a?tab=fixes', 'SIDEBAR'],
     ['/dashboard/report/b', '/report/b', 'Analyzing Your'],
     ['/dashboard/domains/7/issues?x=1', '/dashboard/domains/7?x=1', 'site-7.example'],
+    ['/dashboard?ref=mail#top', '/dashboard/scans?ref=mail#top', 'PAGE SCANS'],
   ])(
     '%s opens %s and replaces the entry in the history',
     async (from, to, text) => {
@@ -134,8 +135,7 @@ describe('an address that stays', () => {
     ['/dashboard/report/old', ADA, 'Analyzing Your'],
     // The answer came before the person signed out.
     ['/report/a', NOBODY, 'Analyzing Your'],
-    ['/dashboard', ADA, 'OVERVIEW'],
-    ['/dashboard/scans', ADA, 'OVERVIEW'],
+    ['/dashboard/scans', ADA, 'PAGE SCANS'],
     ['/dashboard/domains', ADA, 'SITES'],
     ['/dashboard/domains/7/analyze?sa=9', ADA, 'SITE SCAN'],
     ['/profile', ADA, 'PROFILE'],

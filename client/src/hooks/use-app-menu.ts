@@ -7,6 +7,7 @@ import { useLastKnown } from '@/hooks/use-last-known';
 import { appBreadcrumb, appNav, type AppNav, type BreadcrumbItem } from '@/lib/app-nav';
 import { reportIdIn, siteIdIn, type SitePart } from '@/lib/app-paths';
 import type { Domain } from '@/lib/api-domains';
+import { fetchReportStatus, getAnalysisReport } from '@/lib/api';
 import { apiRequest } from '@/lib/queryClient';
 import { isReportFinished } from '@/lib/report-prefetch';
 
@@ -17,6 +18,7 @@ export interface AppMenu {
   nav: AppNav;
   /** Undefined until the list of sites is loaded. */
   sites: readonly Domain[] | undefined;
+  sitesFailed: boolean;
   /** The open site. Undefined on the lists, and for a site that is not in the list. */
   site: Domain | undefined;
   hiddenParts: ReadonlySet<SitePart>;
@@ -35,15 +37,21 @@ function useScanCount(): number | undefined {
 
 /**
  * The report page loads the status and then the report. This reads the same
- * cache entries and never sends a request. `loading`: a finished report is on
+ * cache entries and never sends a request. The functions are those of the report
+ * page, because an entry keeps the function of the part that made it first. `loading`: a finished report is on
  * its way, or its status is. A running scan and a failed load are not loading.
  */
 function useCachedReport(id: string | undefined): { report?: CachedReport; loading: boolean } {
-  const status = useQuery<{ status?: string }>({
+  const status = useQuery({
     queryKey: ['/api/report/status', id],
+    queryFn: () => fetchReportStatus(id!),
     enabled: false,
   });
-  const report = useQuery<CachedReport>({ queryKey: ['/api/report', id], enabled: false });
+  const report = useQuery({
+    queryKey: ['/api/report', id],
+    queryFn: () => getAnalysisReport(id!),
+    enabled: false,
+  });
   const onItsWay = status.data ? isReportFinished(status.data) : !status.error;
   return { report: report.data, loading: !report.data && !report.error && onItsWay };
 }
@@ -84,5 +92,5 @@ export function useAppMenu(): AppMenu {
     reportUrl: report?.url,
     hiddenParts,
   });
-  return { location, nav, sites, site, hiddenParts, breadcrumb };
+  return { location, nav, sites, sitesFailed, site, hiddenParts, breadcrumb };
 }

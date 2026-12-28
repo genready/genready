@@ -19,7 +19,7 @@ function DomainScoreBadge({ score }: { score: number | null }) {
     'w-7 h-7 rounded-md text-xs flex items-center justify-center font-bold shrink-0 tabular-nums';
   if (score === null) {
     return (
-      <div className={cn(base, 'bg-slate-100 text-slate-400')} aria-label="Not analyzed yet">
+      <div className={cn(base, 'bg-slate-100 text-slate-400')} aria-label="Not scanned yet">
         -
       </div>
     );
@@ -129,7 +129,7 @@ export function SidebarDomainsSection({
         data-testid={`sidebar-add-domain${testIdSuffix}`}
       >
         <Plus className="h-4 w-4" />
-        {!isLoading && !isError && total === 0 ? 'Analyze your first site' : 'Analyze a full site'}
+        Add a site
       </button>
     </section>
   );

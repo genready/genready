@@ -1,7 +1,7 @@
 import { test, expect, type Response } from '@playwright/test';
 import { FIXTURE_DOMAIN } from './fixtures';
 
-// Adds a site through "Analyze a full site", waits for discovery, checks the
+// Adds a site through "Add a site", waits for discovery, checks the
 // section table, and starts the analysis. Then it pauses the run and deletes
 // the site it added.
 //
@@ -65,14 +65,14 @@ test.describe('Section curation', () => {
     test.setTimeout(120_000);
 
     await page.goto('/domains');
-    await page.getByRole('button', { name: 'Analyze a full site' }).first().click();
-    const dialog = page.getByRole('dialog', { name: 'Analyze a full site' });
+    await page.getByRole('button', { name: 'Add a site' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Add a site' });
     await dialog.getByPlaceholder('example.com').fill(CURATION_DOMAIN ?? '');
     const addResponse = page.waitForResponse((r) => isPost(r, /^\/api\/domains$/));
     const startResponse = page.waitForResponse((r) =>
       isPost(r, /^\/api\/domains\/[^/]+\/site-analyses$/),
     );
-    await dialog.getByRole('button', { name: 'Analyze site' }).click();
+    await dialog.getByRole('button', { name: 'Scan the site' }).click();
 
     // Adding the site starts discovery and opens the run page. Check both
     // answers: when the start is refused, the page opens the site without a

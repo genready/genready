@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
 import { syncPlanWithPolar, refreshPlanQueries } from '@/lib/planSync';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NoSubscriptionDialog } from '@/components/no-subscription-dialog';
@@ -89,8 +89,7 @@ export default function ProfileBilling() {
       <NoSubscriptionDialog open={noSubscription} onOpenChange={closeNoSubscriptionDialog} />
 
       <CardHeader>
-        <CardTitle>Subscription & Billing</CardTitle>
-        <CardDescription>Your current plan and billing management</CardDescription>
+        <CardTitle className="text-lg">Your plan</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center justify-between p-4 bg-slate-50 rounded-lg">
@@ -121,7 +120,7 @@ export default function ProfileBilling() {
               disabled={portalLoading}
               data-testid="button-upgrade-plan"
             >
-              <ArrowUpRight className="mr-2 h-4 w-4" />
+              <ArrowUpRight className="h-4 w-4" />
               Upgrade to {planDisplayName(upgradeKey)}
             </Button>
           </div>
@@ -153,16 +152,16 @@ export default function ProfileBilling() {
           {isPaid ? (
             <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
               {portalLoading ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <ExternalLink className="mr-2 h-4 w-4" />
+                <ExternalLink className="h-4 w-4" />
               )}
               Card, invoices and cancel
             </Button>
           ) : (
             <Button variant="outline" size="sm" asChild>
               <Link href="/pricing">
-                <ExternalLink className="mr-2 h-4 w-4" />
+                <ExternalLink className="h-4 w-4" />
                 View Plans
               </Link>
             </Button>

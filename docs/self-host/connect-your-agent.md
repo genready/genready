@@ -12,7 +12,7 @@ Your agent can then scan pages, read the reports and check its own fixes. It use
 
 ## Make an API key
 
-1. Open http://localhost:3030/api-keys. You also find this page in the account menu, under "API keys".
+1. Open http://localhost:3030/api-keys. You also find this page in the app: click "Account" in the menu, then "API keys".
 2. Click "Create API Key" and enter a name, for example `my agent`.
 3. Leave "Limit to one site" on "All sites". A key for one site does not work with `/mcp`.
 4. Choose the permissions. The ones for pages and reports are on. For a whole site, also turn on "Read site data" and "Start site analyses".

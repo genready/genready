@@ -55,7 +55,7 @@ export default function ProfileDashboard() {
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">Current Plan</CardTitle>
+              <CardTitle className="text-lg">Current plan</CardTitle>
               <Badge variant={isPaid ? 'default' : 'secondary'}>{planConfig.label}</Badge>
             </div>
             <CardDescription>{planConfig.description}</CardDescription>
@@ -65,17 +65,17 @@ export default function ProfileDashboard() {
               {isPaid ? (
                 <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
                   {portalLoading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <ArrowUpRight className="mr-2 h-4 w-4" />
+                    <ArrowUpRight className="h-4 w-4" />
                   )}
-                  Manage Subscription
+                  Manage subscription
                 </Button>
               ) : (
                 <Button size="sm" asChild>
                   <Link href="/pricing">
-                    <ArrowUpRight className="mr-2 h-4 w-4" />
-                    Upgrade Plan
+                    <ArrowUpRight className="h-4 w-4" />
+                    Upgrade plan
                   </Link>
                 </Button>
               )}
@@ -92,7 +92,7 @@ export default function ProfileDashboard() {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
                 <BarChart3 className="h-4 w-4" />
-                Scans Today
+                Scans today
               </div>
             </CardHeader>
             <CardContent>
@@ -121,7 +121,7 @@ export default function ProfileDashboard() {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
                 <Zap className="h-4 w-4" />
-                {ownText('API Credits This Month', 'API calls this month')}
+                {ownText('API credits this month', 'API calls this month')}
               </div>
             </CardHeader>
             <CardContent>

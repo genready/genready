@@ -80,7 +80,7 @@ function MarketingConsentSwitch({ consent }: { consent: boolean }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Email preferences</CardTitle>
+        <CardTitle className="text-lg">Email preferences</CardTitle>
         <CardDescription>
           We send marketing email only if you agree. You can change this at any time.
         </CardDescription>
@@ -135,7 +135,7 @@ function RegressionEmailsSwitch({ enabled }: { enabled: boolean }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Regression alerts</CardTitle>
+        <CardTitle className="text-lg">Regression alerts</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="flex items-start justify-between gap-4">
@@ -200,7 +200,7 @@ export default function ProfileAccount() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Profile Information</CardTitle>
+          <CardTitle className="text-lg">Your details</CardTitle>
           <CardDescription>Your account details and profile picture</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -293,7 +293,7 @@ export default function ProfileAccount() {
       {user && user.role !== 'admin' && inTeamOfOwner && (
         <Card>
           <CardHeader>
-            <CardTitle>Delete account</CardTitle>
+            <CardTitle className="text-lg">Delete account</CardTitle>
             <CardDescription data-testid="text-leave-team-first">
               {user.account?.role === 'client'
                 ? 'Leave the client portal first, then you can delete your account.'

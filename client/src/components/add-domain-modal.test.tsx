@@ -47,7 +47,7 @@ async function addSite(onAdded: (domainId: string, runId: string | null) => void
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const submit = [...document.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Analyze site',
+    (b) => b.textContent === 'Scan the site',
   )!;
   await act(async () => submit.click());
 }
@@ -117,8 +117,8 @@ describe('AddDomainModal with the keyboard', () => {
     expect(document.activeElement).toBe(document.querySelector('input'));
     const textOf = (attribute: string) =>
       document.getElementById(dialog()?.getAttribute(attribute) ?? '')?.textContent;
-    expect(textOf('aria-labelledby')).toBe('Analyze a full site');
-    expect(textOf('aria-describedby')).toContain('choose which ones to analyze');
+    expect(textOf('aria-labelledby')).toBe('Add a site');
+    expect(textOf('aria-describedby')).toContain('choose which ones to scan');
   });
 
   it('closes with Escape and gives the focus back', async () => {

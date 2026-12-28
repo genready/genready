@@ -488,7 +488,7 @@ describe('Clients page: hash target', () => {
 });
 
 describe('Clients page: brand name hint', () => {
-  const HINT = 'Add your brand name in Settings to show it on client reports.';
+  const HINT = 'Add your brand name in Branding to show it on client reports.';
   const routes = {
     [CLIENTS]: { body: { clients: [acme()] } },
     '/api/domains': { body: { domains: [site(SITE_A, 'a.test')] } },
@@ -497,7 +497,7 @@ describe('Clients page: brand name hint', () => {
   it('shows the hint next to the download button when the account has no brand name', async () => {
     await show(routes);
     expect(pageText()).toContain(HINT);
-    const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Settings');
+    const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Branding');
     expect(link?.getAttribute('href')).toBe('/profile/branding');
   });
 

@@ -167,7 +167,10 @@ function Panel({ sites, hasFeature, isMember }: PanelProps) {
           )}
         </div>
         {hasFeature && !isMember && !error && (
-          <ConnectButton label={connections.length ? COPY.connectAnother : COPY.connect} />
+          <ConnectButton
+            secondary
+            label={connections.length ? COPY.connectAnother : COPY.connect}
+          />
         )}
       </div>
 

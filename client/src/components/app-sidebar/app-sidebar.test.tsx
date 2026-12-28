@@ -145,6 +145,23 @@ describe('the site picker', () => {
     expect(link('All sites')?.getAttribute('href')).toBe('/dashboard/domains');
   });
 
+  it('tells a screen reader which site is open', async () => {
+    await open('/dashboard/domains/7');
+    await openMenu('example.com');
+    const marked = [...document.querySelectorAll('[role="menuitem"][aria-current]')];
+    expect(marked.map((el) => [spoken(el), el.getAttribute('aria-current')])).toEqual([
+      ['93 example.com', 'true'],
+    ]);
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  });
+
+  it('has a name when the list of sites does not load', async () => {
+    await open('/dashboard/domains/7', { '/api/domains': { status: 500, body: {} } });
+    const picker = document.querySelector('[data-testid="site-picker"]')!;
+    expect(spoken(picker)).toBe('Site: Choose a site');
+    expect(picker.getAttribute('aria-busy')).toBe('false');
+  });
+
   it.each<[string, SitePart[], string]>([
     ['/dashboard/domains/7', [], '/dashboard/domains/8'],
     ['/dashboard/domains/7/issues', [], '/dashboard/domains/8/issues'],
@@ -189,6 +206,19 @@ describe('an open report', () => {
       expect(link('Overview')).toBeUndefined();
     },
   );
+
+  // The sidebar can make the shared cache entry before the report page does.
+  it('leaves the loader of the report page on both entries', async () => {
+    await open('/dashboard/report/a', {
+      '/api/report/a/status': { body: { status: 'complete' } },
+      '/api/report/a': { body: report(null) },
+    });
+    for (const queryKey of [STATUS, REPORT]) {
+      await act(async () => void (await client.getQueryCache().find({ queryKey })!.fetch()));
+    }
+    const paths = requestedPaths(requests).filter((p) => p.startsWith('/api/report/'));
+    expect(paths).toEqual(['/api/report/a/status', '/api/report/a']);
+  });
 
   const STATUS = ['/api/report/status', 'a'];
   const REPORT = ['/api/report', 'a'];

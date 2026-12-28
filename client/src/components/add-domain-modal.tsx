@@ -8,6 +8,8 @@ import { useToast } from '@/hooks/use-toast';
 import { describeSiteRunError } from '@/lib/site-run-errors';
 import { useFocusReturn } from '@/hooks/use-focus-return';
 import { CloudOnly } from '@/components/cloud-only';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 interface Props {
@@ -33,8 +35,8 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
       {
         onSuccess: async (res) => {
           const domainId = res.domain.id;
-          // Free accounts keep the site but get no site analysis. Do not start
-          // one: the server would refuse it and the error would hide the new site.
+          // Free accounts keep the site but get no site scan. Do not start one:
+          // the server would refuse it and the error would hide the new site.
           if (getDomainLimits(user?.plan).siteAnalysesPerMonth === 0) {
             onAdded(domainId, null);
             setHostname('');
@@ -49,7 +51,7 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
             // site. Say why there is no run in a toast, which stays visible
             // after the dialog closes. The user can start a run from the site page.
             toast({
-              title: 'Site added, analysis not started',
+              title: 'Site added, scan not started',
               description: describeSiteRunError(err),
             });
             onAdded(domainId, null);
@@ -78,14 +80,16 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
         onInteractOutside={(event) => event.preventDefault()}
       >
         <DialogTitle className="mb-1 pr-6 text-xl leading-7 tracking-normal">
-          Analyze a full site
+          Add a site
         </DialogTitle>
         <DialogDescription className="mb-4 text-gray-500">
-          We'll find your site's pages right away, then you choose which ones to analyze. You can
+          We'll find your site's pages right away, then you choose which ones to scan. You can
           verify that you own the site later.
         </DialogDescription>
-        <input
-          className="w-full border border-gray-300 rounded-lg px-3 py-2 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        <Input
+          aria-label="Address of the site"
+          autoComplete="off"
+          className="mb-3 h-11 rounded-lg md:h-10"
           placeholder="example.com"
           value={hostname}
           onChange={(e) => setHostname(e.target.value)}
@@ -97,31 +101,24 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
             <p className={error.upgrade ? 'text-slate-700' : 'text-red-600'}>{error.text}</p>
             {error.upgrade && (
               <CloudOnly>
-                <a
-                  href="/pricing"
-                  className="mt-2 inline-block rounded-md bg-blue-600 px-3 py-1.5 text-white font-medium hover:bg-blue-700"
-                >
-                  See plans
-                </a>
+                <Button asChild variant="outline" size="sm" className="mt-2">
+                  <a href="/pricing">See plans</a>
+                </Button>
               </CloudOnly>
             )}
           </div>
         )}
         <div className="flex justify-end gap-2">
-          <button
-            className="px-4 py-2 text-gray-600 hover:text-gray-800 disabled:opacity-50"
-            onClick={onClose}
-            disabled={busy}
-          >
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
-          </button>
-          <button
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-            disabled={busy || !hostname}
-            onClick={submit}
-          >
-            {creating ? 'Adding site…' : startingAnalysis ? 'Starting analysis…' : 'Analyze site'}
-          </button>
+          </Button>
+          <Button disabled={busy || !hostname} onClick={submit}>
+            {creating
+              ? 'Adding the site...'
+              : startingAnalysis
+                ? 'Starting the scan...'
+                : 'Scan the site'}
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

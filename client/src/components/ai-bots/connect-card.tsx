@@ -2,22 +2,31 @@
 import { RefreshCw } from 'lucide-react';
 import { SiCloudflare } from 'react-icons/si';
 import { COPY, connectText, HELP_URL, startCloudflareConnect } from '@/lib/ai-bots';
-import { amberButton, linkClass, Message, primaryButton } from '../ai-visibility/ui';
+import {
+  amberButton,
+  linkClass,
+  Message,
+  primaryButton,
+  secondaryButton,
+} from '../ai-visibility/ui';
 import { cloudPage } from '@shared/selfHostPages';
 
 export function ConnectButton({
   domainId,
   label = COPY.connect,
+  secondary = false,
 }: {
   /** The browser comes back to this site. Without it, to the page of all sites. */
   domainId?: string;
   label?: string;
+  /** On a page that has another main button. */
+  secondary?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={() => (domainId ? startCloudflareConnect(domainId) : startCloudflareConnect())}
-      className={primaryButton}
+      className={secondary ? secondaryButton : primaryButton}
     >
       <SiCloudflare className="h-3.5 w-3.5" aria-hidden />
       {label}

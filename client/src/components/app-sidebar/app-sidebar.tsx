@@ -25,40 +25,38 @@ import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
 import { Button } from '@/components/ui/button';
 import { useLogout } from '@/hooks/use-auth';
 import type { AppMenu } from '@/hooks/use-app-menu';
-import type { AppNavGroup, AppNavItem } from '@/lib/app-nav';
+import type { AppNavGroup, AppNavId, AppNavItem } from '@/lib/app-nav';
 import { cn } from '@/lib/utils';
 import { SidebarFooter } from './sidebar-footer';
 import { rowClass } from './sidebar-row';
 import { SiteMenu } from './site-menu';
 
-/** By the label of the entry in lib/app-nav.ts. */
-const ICONS: Record<string, LucideIcon> = {
-  Sites: Globe,
-  'Page scans': FileText,
-  Overview: House,
-  'AI visibility': Eye,
-  'Google Search': Search,
-  'AI bot visits': Bot,
-  'Issues and fixes': Wrench,
-  Pages: FileText,
-  'Agent readiness': Plug,
-  'Site settings': Settings,
-  Schedules: Clock,
-  Clients: Briefcase,
-  Profile: User,
-  Billing: CreditCard,
-  Team: Users,
-  Branding: Palette,
-  'API keys': KeyRound,
-  'Connected apps': Plug,
-  Admin: Shield,
-  Content: Shield,
+const ICONS: Record<AppNavId, LucideIcon> = {
+  sites: Globe,
+  scans: FileText,
+  overview: House,
+  visibility: Eye,
+  search: Search,
+  bots: Bot,
+  issues: Wrench,
+  pages: FileText,
+  'agent-readiness': Plug,
+  settings: Settings,
+  schedules: Clock,
+  clients: Briefcase,
+  profile: User,
+  billing: CreditCard,
+  team: Users,
+  branding: Palette,
+  'api-keys': KeyRound,
+  'connected-apps': Plug,
+  staff: Shield,
 };
 
 const iconClass = 'h-[18px] w-[18px] shrink-0';
 
-function Entry({ item: { href, label, current, count } }: { item: AppNavItem }) {
-  const Icon = ICONS[label];
+function Entry({ item: { id, href, label, current, count } }: { item: AppNavItem }) {
+  const Icon = ICONS[id];
   return (
     <li>
       <Link
@@ -67,7 +65,7 @@ function Entry({ item: { href, label, current, count } }: { item: AppNavItem }) 
         aria-current={current ? 'page' : undefined}
         className={rowClass}
       >
-        {Icon && <Icon aria-hidden="true" className={iconClass} />}
+        <Icon aria-hidden="true" className={iconClass} />
         <span className="truncate">{label}</span>
         {count !== undefined && (
           <>

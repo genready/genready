@@ -1,27 +1,14 @@
 import { useRef } from 'react';
 import { Link } from 'wouter';
 import { Check, ChevronDown, Globe, Plus } from 'lucide-react';
+import { ScoreBadge } from '@/components/score-badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import type { AppMenu } from '@/hooks/use-app-menu';
 import { openSitePart } from '@/lib/app-nav';
 import { sitePath, SITES_PATH } from '@/lib/app-paths';
-import { getScoreColor } from '@/lib/score-color';
 import { cn } from '@/lib/utils';
 import { menuItemClass, SidebarMenu } from './sidebar-row';
-
-function Score({ value }: { value: number | null | undefined }) {
-  const badge = 'min-w-8 shrink-0 rounded-md px-1.5 text-center text-xs font-semibold tabular-nums';
-  if (value == null) {
-    return (
-      <span className={cn(badge, 'bg-slate-100 text-slate-600')}>
-        <span className="sr-only">No score</span>
-        <span aria-hidden="true">-</span>
-      </span>
-    );
-  }
-  return <span className={cn(badge, getScoreColor(value))}>{value}</span>;
-}
 
 interface SiteMenuProps {
   menu: AppMenu;
@@ -30,7 +17,8 @@ interface SiteMenuProps {
 
 /** The open site, and the way to the same part of another site. */
 export function SiteMenu({ menu, onAddSite }: SiteMenuProps) {
-  const { location, sites, site, hiddenParts } = menu;
+  const { location, sites, sitesFailed, site, hiddenParts } = menu;
+  const isLoading = !sites && !sitesFailed;
   const part = openSitePart(location, hiddenParts);
   const wantsNewSite = useRef(false);
 
@@ -48,12 +36,12 @@ export function SiteMenu({ menu, onAddSite }: SiteMenuProps) {
         <Button
           variant="outline"
           className="mb-2 h-11 w-full shrink-0 justify-start bg-white px-2.5 text-[15px] font-semibold text-slate-900 md:h-10"
-          aria-busy={!sites}
+          aria-busy={isLoading}
           data-testid="site-picker"
         >
           <Globe aria-hidden="true" />
           <span className="sr-only">Site: </span>
-          <span className="truncate">{site?.hostname ?? (sites ? 'Choose a site' : '')}</span>
+          <span className="truncate">{site?.hostname ?? (isLoading ? '' : 'Choose a site')}</span>
           <ChevronDown aria-hidden="true" className="ml-auto" />
         </Button>
       }
@@ -62,8 +50,13 @@ export function SiteMenu({ menu, onAddSite }: SiteMenuProps) {
       <div className="min-h-0 overflow-y-auto">
         {sites?.map(({ id, hostname, latestScore }) => (
           <DropdownMenuItem key={id} asChild className={menuItemClass}>
-            <Link href={sitePath(id, part)} data-button="">
-              <Score value={latestScore} /> <span className="min-w-0 break-words">{hostname}</span>
+            <Link
+              href={sitePath(id, part)}
+              data-button=""
+              aria-current={id === site?.id ? 'true' : undefined}
+            >
+              <ScoreBadge value={latestScore} />{' '}
+              <span className="min-w-0 break-words">{hostname}</span>
               {id === site?.id && (
                 <Check aria-hidden="true" className="ml-auto h-4 w-4 shrink-0 text-link" />
               )}

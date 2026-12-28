@@ -20,13 +20,9 @@ import {
   Shield,
   Menu,
   PanelLeftOpen,
-  Clock,
   ArrowUp,
   LayoutDashboard,
   CreditCard,
-  KeyRound,
-  Users,
-  Briefcase,
   type LucideIcon,
 } from 'lucide-react';
 import { useUsage, type UsageData } from '@/hooks/use-usage';
@@ -37,7 +33,7 @@ import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
 import { getPlanLabel } from '@shared/plans';
 import type { AccountView } from '@shared/ee/agency';
-import { showBillingLink, showTeamLink } from '@/ee/lib/account-nav';
+import { showBillingLink } from '@/ee/lib/account-nav';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
 import { cn } from '@/lib/utils';
 import { CloudOnly } from '@/components/cloud-only';
@@ -50,16 +46,16 @@ interface AccountLink {
   testId?: string;
 }
 
-/** Account menu destinations, shared by the desktop avatar menu and the mobile menu. */
+/**
+ * The account menu of the public pages, on a computer and on a phone. The other
+ * pages of the app are in its sidebar.
+ */
 const ACCOUNT_LINKS: AccountLink[] = [
   { href: '/dashboard', label: 'Open app', icon: LayoutDashboard, testId: 'dropdown-dashboard' },
-  { href: '/profile/account', label: 'Account', icon: User, testId: 'dropdown-profile' },
+  { href: '/profile', label: 'Account', icon: User, testId: 'dropdown-profile' },
   { href: '/profile/billing', label: 'Billing', icon: CreditCard, testId: 'dropdown-billing' },
-  { href: '/scheduled-scans', label: 'Scheduled scans', icon: Clock },
-  { href: '/api-keys', label: 'API keys', icon: KeyRound },
 ];
 
-const TEAM_LINK: AccountLink = { href: '/settings/team', label: 'Team', icon: Users };
 /** A client user has the portal only: no app page, no plan, no billing. */
 const PORTAL_LINK: AccountLink = {
   href: '/client',
@@ -67,17 +63,13 @@ const PORTAL_LINK: AccountLink = {
   icon: LayoutDashboard,
   testId: 'dropdown-portal',
 };
-const CLIENTS_LINK: AccountLink = { href: '/clients', label: 'Clients', icon: Briefcase };
 
-/** The account menu for a role: no Billing for a member, Team on an Agency plan. */
+/** The account menu for a role: no Billing for a member. */
 function accountLinksFor(account: AccountView | null): AccountLink[] {
   if (account?.role === 'client') return [PORTAL_LINK];
-  const links = ACCOUNT_LINKS.filter(
+  return ACCOUNT_LINKS.filter(
     ({ href }) => !isHiddenPage(href) && (href !== '/profile/billing' || showBillingLink(account)),
   );
-  if (!showTeamLink(account)) return links;
-  const at = links.findIndex(({ href }) => href === '/scheduled-scans');
-  return [...links.slice(0, at), TEAM_LINK, CLIENTS_LINK, ...links.slice(at)];
 }
 
 interface HeaderProps {

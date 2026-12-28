@@ -1,9 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Route, Switch } from 'wouter';
 import { DashboardContext } from '@/contexts/dashboard-context';
 import { AppSidebar } from '@/components/app-sidebar/app-sidebar';
 import { Breadcrumb } from '@/components/breadcrumb';
-import { DashboardOverview } from '@/components/dashboard-overview';
 import { AuthGuard } from '@/components/auth-guard';
 import { RedirectKeepQuery } from '@/components/redirect-keep-query';
 import { SelfHostFooter } from '@/components/self-host-footer';
@@ -18,7 +17,9 @@ import { selfHost } from '@/lib/self-host';
 import DomainsPage from '@/pages/domains';
 import DomainDashboardPage from '@/pages/domain-dashboard';
 import NotFound from '@/pages/not-found';
+import PageScansPage from '@/pages/page-scans';
 import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
+import StartPage from '@/pages/start';
 import { isSitePartName } from '@shared/siteParts';
 import { Menu } from 'lucide-react';
 
@@ -34,8 +35,8 @@ function AppRoutes() {
   return (
     <Suspense fallback={<div />}>
       <Switch>
-        <Route path="/dashboard">{() => <DashboardOverview />}</Route>
-        <Route path="/dashboard/scans">{() => <DashboardOverview />}</Route>
+        <Route path="/dashboard" component={StartPage} />
+        <Route path="/dashboard/scans" component={PageScansPage} />
         <Route path="/dashboard/report/:jobId" component={ReportRoute} />
         <Route path="/dashboard/domains" component={DomainsPage} />
         <Route path="/dashboard/domains/:id/analyze" component={SiteAnalysisProgressPage} />
@@ -122,6 +123,10 @@ function PhoneBar({ menu, onAddSite }: PhoneBarProps) {
         <DialogContent
           side="left"
           aria-describedby={undefined}
+          onClick={(event) => {
+            // Also the link of the open page, which does not change the address.
+            if ((event.target as Element).closest('a')) setOpen(false);
+          }}
           onEscapeKeyDown={(event) => {
             // The first Escape closes only a menu that is open in the drawer.
             if (document.querySelector('[role="dialog"] [role="menu"]')) event.preventDefault();
@@ -156,7 +161,8 @@ function AppShell() {
   const { location } = menu;
 
   // The scroll box stays from page to page. An address with a hash names its own place.
-  useEffect(() => {
+  // A layout effect: a page that goes to one of its parts does so after this.
+  useLayoutEffect(() => {
     if (main.current && !window.location.hash) main.current.scrollTop = 0;
   }, [location]);
 

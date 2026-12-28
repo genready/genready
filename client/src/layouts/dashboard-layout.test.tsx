@@ -17,7 +17,6 @@ import {
 import DashboardLayout from './dashboard-layout';
 
 // Only the frame matters here. The pages are short, the sidebar is real.
-vi.mock('@/components/dashboard-overview', () => ({ DashboardOverview: () => <h1>Scans</h1> }));
 vi.mock('@/pages/domains', () => ({ default: () => <h1>All my sites</h1> }));
 vi.mock('@/pages/domain-dashboard', () => ({ default: () => <h1>One site</h1> }));
 vi.mock('@/pages/site-analysis-progress', () => ({ default: () => <h1>Progress</h1> }));
@@ -163,7 +162,7 @@ describe('the line under the page', () => {
 
 describe('"Add a site" in the site picker', () => {
   it.each([
-    ['the dialog', 'pro3', 'Analyze a full site'],
+    ['the dialog', 'pro3', 'Scan the site'],
     ['the site limit', 'free', 'You have reached your site limit'],
   ])('opens %s, and Escape goes back to the picker', async (_name, plan, title) => {
     const usage = { body: { plan, scansToday: 0, dailyCap: null } };
@@ -212,6 +211,16 @@ describe('on a phone', () => {
     expect(drawer()).toBeNull();
   });
 
+  it('closes the drawer also for the entry of the open page', async () => {
+    await openDrawer();
+    const sites = [...document.querySelectorAll('[role="dialog"] a')].find(
+      (a) => a.getAttribute('aria-current') === 'page',
+    );
+    await click(sites);
+    expect(drawer()).toBeNull();
+    expect(window.location.pathname).toBe('/dashboard/domains');
+  });
+
   it('closes only an open menu of the drawer with the first Escape', async () => {
     await openDrawer();
     const help = [...document.querySelectorAll('button')].find((b) =>
@@ -237,7 +246,7 @@ describe('on a phone', () => {
     buttonByName('Menu')?.focus();
     await click(buttonByName('Menu'));
     await addSiteFromPicker();
-    await vi.waitFor(() => expect(pageText()).toContain('Analyze a full site'));
+    await vi.waitFor(() => expect(pageText()).toContain('Scan the site'));
     expect(pageText()).not.toContain('Help and docs');
     expect(document.activeElement).toBe(document.querySelector('[placeholder="example.com"]'));
     await pressEscape();
