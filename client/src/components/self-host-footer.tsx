@@ -13,7 +13,7 @@ const linkClass = 'text-slate-600 transition-colors hover:text-slate-900';
 export function SelfHostFooter() {
   return (
     <footer className="mt-auto border-t border-slate-200 bg-white">
-      <ul className="mx-auto flex max-w-7xl flex-wrap gap-x-6 gap-y-2 px-4 py-6 text-sm sm:px-6 lg:px-8">
+      <ul className="mx-auto flex max-w-page flex-wrap gap-x-6 gap-y-2 px-4 py-6 text-sm sm:px-6 lg:px-8">
         {LINKS.map(({ href, label }) => (
           <li key={href}>
             <CloudPageLink href={href} className={linkClass}>

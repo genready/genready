@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'wouter';
 import { ArrowRight, Loader2, Plus } from 'lucide-react';
 import { useDomainsList } from '@/hooks/use-domains';
+import { SITES_PATH } from '@/lib/app-paths';
 import { buildSidebarDomains, type SidebarDomainItem } from '@/lib/sidebar-domains';
 import { getScoreColor } from '@/lib/score-color';
 import { cn } from '@/lib/utils';
@@ -18,7 +19,7 @@ function DomainScoreBadge({ score }: { score: number | null }) {
     'w-7 h-7 rounded-md text-xs flex items-center justify-center font-bold shrink-0 tabular-nums';
   if (score === null) {
     return (
-      <div className={cn(base, 'bg-slate-100 text-slate-400')} aria-label="Not analyzed yet">
+      <div className={cn(base, 'bg-slate-100 text-slate-400')} aria-label="Not scanned yet">
         -
       </div>
     );
@@ -88,7 +89,7 @@ export function SidebarDomainsSection({
         id={`sidebar-domains-heading${testIdSuffix}`}
         className="font-semibold text-sm text-slate-700 mb-2"
       >
-        Site reports
+        Sites
       </h3>
 
       {isLoading ? (
@@ -111,7 +112,7 @@ export function SidebarDomainsSection({
 
       {hasMore && (
         <Link
-          href="/domains"
+          href={SITES_PATH}
           onClick={onNavigate}
           className="mt-1 flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
           data-testid={`sidebar-domains-view-all${testIdSuffix}`}
@@ -128,7 +129,7 @@ export function SidebarDomainsSection({
         data-testid={`sidebar-add-domain${testIdSuffix}`}
       >
         <Plus className="h-4 w-4" />
-        {!isLoading && !isError && total === 0 ? 'Analyze your first site' : 'Analyze a full site'}
+        Add a site
       </button>
     </section>
   );

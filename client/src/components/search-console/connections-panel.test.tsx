@@ -140,14 +140,14 @@ describe('ConnectionsPanel', () => {
     expect(domainsCalls()).toBe(2);
   });
 
-  it('lists the properties no site uses yet, with Add as domain', async () => {
+  it('lists the properties no site uses yet, with Add as a site', async () => {
     stubFetch({ '/api/search-console/connections': ok([active]) });
     await render(<ConnectionsPanel />);
     const list = document.querySelector('[data-testid="gsc-unlinked"]');
     expect(list?.textContent).toContain('Not monitored yet');
     expect(list?.textContent).toContain('shop.example.org');
     expect(list?.textContent).not.toContain('sc-domain:example.com');
-    expect(buttonByName('Add shop.example.org as a domain')).toBeDefined();
+    expect(buttonByName('Add shop.example.org as a site')).toBeDefined();
   });
 
   it('adds an unlinked property as a domain', async () => {
@@ -157,7 +157,7 @@ describe('ConnectionsPanel', () => {
       '/api/csrf-token': { body: { csrfToken: 't' } },
     });
     await render(<ConnectionsPanel />);
-    await click(buttonByName('Add shop.example.org as a domain'));
+    await click(buttonByName('Add shop.example.org as a site'));
     const post = fetchMock.mock.calls.find(
       ([url, init]) => String(url) === '/api/domains' && init?.method === 'POST',
     );

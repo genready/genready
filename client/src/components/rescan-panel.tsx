@@ -2,6 +2,7 @@ import { Link, useLocation } from 'wouter';
 import { CheckCircle2, XCircle, Loader2, Clock, AlertTriangle, Play } from 'lucide-react';
 import type { RescanPageView, RescanView } from '@shared/rescan';
 import { NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
+import { appReportPath, sitePath, siteScanPath } from '@/lib/app-paths';
 import { useRescan, useResumeSiteAnalysis, useStartTargetedAnalysis } from '../hooks/use-domains';
 import { useToast } from '../hooks/use-toast';
 import { describeSiteRunError } from '../lib/site-run-errors';
@@ -129,13 +130,13 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
     hour: '2-digit',
     minute: '2-digit',
   });
-  const reportHref = `/domains/${view.domainId}`;
+  const reportHref = sitePath(view.domainId);
 
   function rescanFailing() {
     rescan(
       { urls: failing.map((p) => p.url), issue: view!.issue ?? undefined },
       {
-        onSuccess: (res) => navigate(`/domains/${view!.domainId}/analyze?sa=${res.siteAnalysisId}`),
+        onSuccess: (res) => navigate(siteScanPath(view!.domainId, res.siteAnalysisId)),
         onError: (err) =>
           toast({ title: 'Re-scan not started', description: describeSiteRunError(err) }),
       },
@@ -156,7 +157,7 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
         </p>
       </div>
 
-      <div className="rounded-2xl bg-white p-5 shadow-lg shadow-slate-200/50 sm:p-6">
+      <div className="rounded-xl bg-white p-5 shadow-lg shadow-slate-200/50 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
           <p className="text-sm font-medium text-slate-800">
             {issueNamed && done > 0 ? (
@@ -221,7 +222,7 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
                   <td className="py-3 pr-4">
                     {page.after?.reportId ? (
                       <Link
-                        href={`/report/${page.after.reportId}`}
+                        href={appReportPath(page.after.reportId)}
                         className="break-all text-blue-700 hover:underline"
                       >
                         {pathOf(page.url)}
@@ -251,7 +252,7 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
       )}
 
       {finished && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-5 py-4">
           <p className="text-sm text-slate-700">
             <span className="font-medium text-slate-900">
               Site score {siteScoreChange(view.siteScore.before, view.siteScore.after)}

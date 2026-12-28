@@ -35,7 +35,7 @@ function Shell({ children }: { children: ReactNode }) {
       <h2 id="google-search-heading" className="mb-3 text-lg font-semibold">
         Google Search
       </h2>
-      <div className="overflow-hidden rounded-2xl bg-white shadow-lg shadow-slate-200/50">
+      <div className="overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-200/50">
         {children}
       </div>
     </section>

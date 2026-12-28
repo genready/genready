@@ -103,6 +103,16 @@ describe('ContentViewTabs with the visible lines the JS gap was measured on', ()
     expect(fast).not.toContain('Adura Sanya is an entrepreneur.');
   });
 
+  it('gives a line that needs JavaScript another background than the text around it', () => {
+    const deep = deepPane(render(VISIBLE_LINES));
+    const pane = deep.match(/class="([^"]*)"[^>]*aria-label="Page content as AI sees it"/)?.[1];
+    const line = deep.match(/<p class="([^"]*)"><span[^>]*>\s*Needs JavaScript/)?.[1];
+    const background = (classes?: string) => classes?.match(/\bbg-\S+/)?.[0];
+    expect(background(pane)).toBeDefined();
+    expect(background(line)).toBeDefined();
+    expect(background(line)).not.toBe(background(pane));
+  });
+
   it('shows Deep Crawlers every line and marks the ones that need JavaScript', () => {
     const deep = deepPane(render(VISIBLE_LINES));
 

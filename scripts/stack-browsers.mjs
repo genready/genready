@@ -36,11 +36,11 @@ async function signIn(browser, base, { email, password }) {
       .evaluate((img) => img.decode().then(() => img.naturalWidth));
     if (!width) throw new Error('the picture of the page is empty');
     await page.getByTestId('button-login').click();
-    await page.waitForURL('**/dashboard');
+    await page.waitForURL(/\/dashboard(\/|$)/);
     // Without the cookie, a new load leads back to the sign-in. At once, while the
-    // dashboard still loads: the app must not get in the way of a fast person.
+    // app still loads: the app must not get in the way of a fast person.
     await page.reload();
-    await page.getByRole('heading', { name: 'Analyze any page' }).waitFor();
+    await page.getByRole('heading', { level: 1, name: /^(Page scans|Sites)$/ }).waitFor();
     const names = (await context.cookies()).map(({ name }) => name);
     if (!names.includes('auth-token')) throw new Error(`the cookies are only: ${names}`);
     if (asked.length) throw new Error(`the page asked for ${asked}`);

@@ -11,14 +11,20 @@ export default {
         // text-sm and above are untouched so existing hierarchy is maintained.
         xs: ['0.875rem', { lineHeight: '1.25rem' }], // 14px (was 12px/0.75rem)
       },
+      maxWidth: {
+        // With the 32px of padding on each side, the content is 1,160px and 720px wide.
+        page: '1224px',
+        read: '784px',
+      },
       borderRadius: {
         lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
+        md: 'var(--radius)',
         sm: 'calc(var(--radius) - 4px)',
       },
       colors: {
         background: 'var(--background)',
         foreground: 'var(--foreground)',
+        brand: 'var(--brand)',
         card: {
           DEFAULT: 'var(--card)',
           foreground: 'var(--card-foreground)',

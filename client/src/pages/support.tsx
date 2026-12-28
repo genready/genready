@@ -57,7 +57,7 @@ export default function Support() {
 
       {/* Page header */}
       <div className="bg-white border-b border-slate-200">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
+        <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
             <Link href="/" className="hover:text-slate-700 transition-colors">
               Home
@@ -77,7 +77,7 @@ export default function Support() {
         </div>
       </div>
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10 flex-1 w-full">
+      <main className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full">
         <div className="grid lg:grid-cols-3 gap-8">
           {/* ── Sidebar info ── */}
           <div className="space-y-5">
@@ -115,8 +115,8 @@ export default function Support() {
 
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
               <div className="flex items-center gap-3 mb-3">
-                <div className="w-8 h-8 rounded-lg bg-violet-50 flex items-center justify-center flex-shrink-0">
-                  <MessageSquare className="w-4 h-4 text-violet-700" />
+                <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0">
+                  <MessageSquare className="w-4 h-4 text-blue-700" />
                 </div>
                 <h3 className="font-semibold text-slate-900 text-sm">Help Center</h3>
               </div>
@@ -134,7 +134,7 @@ export default function Support() {
           {/* ── Form ── */}
           <div className="lg:col-span-2">
             {status === 'success' ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-10 shadow-sm text-center">
+              <div className="bg-white border border-slate-200 rounded-xl p-10 shadow-sm text-center">
                 <div className="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center mx-auto mb-4">
                   <CheckCircle className="w-7 h-7 text-emerald-700" />
                 </div>
@@ -156,7 +156,7 @@ export default function Support() {
             ) : (
               <form
                 onSubmit={submit}
-                className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-5"
+                className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 shadow-sm space-y-5"
               >
                 <div className="grid sm:grid-cols-2 gap-5">
                   {/* Name */}

@@ -52,13 +52,23 @@ function canCatchUp({ outdated, accessLost, paused, syncError }: AiBotView): boo
   return outdated && !accessLost && !paused && !syncError;
 }
 
+export const aiBotsQuery = (domainId: string) => ({
+  queryKey: aiBotKeys.view(domainId),
+  queryFn: () => getData<AiBotView>(`/api/domains/${domainId}/ai-bots`),
+  staleTime: STALE_MS,
+});
+
+export const cloudflareConnectionsQuery = {
+  queryKey: aiBotKeys.connections,
+  queryFn: () => getData<CloudflareConnectionView[]>('/api/cloudflare/connections'),
+  staleTime: STALE_MS,
+};
+
 /** `catchingUp`: a connect was a moment ago, so the server loads the days that it missed. */
 export function useAiBots(domainId: string, enabled: boolean, catchingUp: boolean) {
   return useQuery({
-    queryKey: aiBotKeys.view(domainId),
-    queryFn: () => getData<AiBotView>(`/api/domains/${domainId}/ai-bots`),
+    ...aiBotsQuery(domainId),
     enabled,
-    staleTime: STALE_MS,
     // React Query stops the interval while the tab is hidden.
     refetchInterval: ({ state: { status, data, dataUpdateCount } }) => {
       if (status !== 'success' || !data) return false;
@@ -79,9 +89,7 @@ function allHaveSites(connections: CloudflareConnectionView[]): boolean {
 /** `linking`: a connect was a moment ago, and the server still links its sites. */
 export function useCloudflareConnections(linking = false) {
   return useQuery({
-    queryKey: aiBotKeys.connections,
-    queryFn: () => getData<CloudflareConnectionView[]>('/api/cloudflare/connections'),
-    staleTime: STALE_MS,
+    ...cloudflareConnectionsQuery,
     refetchInterval: ({ state: { data } }) =>
       linking && !(data && allHaveSites(data)) ? POLL_MS : false,
   });

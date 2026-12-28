@@ -1,6 +1,7 @@
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Link } from 'wouter';
 import { Zap } from 'lucide-react';
+import { SCANS_PATH } from '@/lib/app-paths';
 import { CloudOnly } from '@/components/cloud-only';
 
 /** Lanes drawn beside the line: a picture of busy scanning, not a count. */
@@ -48,7 +49,7 @@ function ScannerLane({ index, still }: { index: number; still: boolean }) {
   return (
     <div data-lane className="relative h-2.5 rounded-full bg-slate-200/70 overflow-hidden">
       <m.div
-        className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-gradient-to-r from-blue-400 to-violet-500"
+        className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary"
         initial={{ x: still ? '100%' : '-100%' }}
         animate={still ? { x: '100%' } : { x: ['-100%', '300%'] }}
         transition={
@@ -150,7 +151,7 @@ export function QueuePlace({
           <>
             You can leave this page. The report appears on your{' '}
             <Link
-              href="/dashboard"
+              href={SCANS_PATH}
               className="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-sm"
             >
               dashboard

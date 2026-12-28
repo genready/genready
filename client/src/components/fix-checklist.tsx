@@ -180,7 +180,7 @@ export function FixChecklist({ report, contentScoreData, crawlabilityReport }: F
 
   if (items.length === 0) {
     return (
-      <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+      <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden">
         <CardContent className="p-8 md:p-10">
           <div className="flex items-center justify-between mb-6">
             <h3 className="text-xl font-semibold text-slate-900">Fix Checklist</h3>
@@ -200,7 +200,7 @@ export function FixChecklist({ report, contentScoreData, crawlabilityReport }: F
   return (
     <Card
       id="fix-checklist"
-      className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden"
+      className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden"
     >
       <CardContent className="p-8 md:p-10">
         <div className="flex items-center justify-between mb-2">

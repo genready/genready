@@ -69,10 +69,15 @@ describe('AccountGate', () => {
     const client = view({ role: 'client', clientId: 'c1', clientName: 'Beta' });
     for (const path of [
       '/dashboard',
+      '/dashboard/scans',
+      '/dashboard/domains/7/issues',
       '/domains/7',
       '/profile/billing',
       '/settings/team',
       '/clients',
+      '/scheduled-scans',
+      '/api-keys',
+      '/connected-apps',
     ]) {
       const history = await show(path, client);
       expect(history?.at(-1), path).toBe('/client');

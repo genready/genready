@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { STALE_BUNDLE_RELOAD_GUARD_KEY, isStaleBundleError } from '@/lib/stale-bundle';
@@ -88,14 +89,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               ? 'Reload to get the latest version of GenReady.'
               : 'This page hit an unexpected error. Reloading usually fixes it.'}
           </p>
-          <button
-            onClick={this.handleReload}
-            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800"
-            data-testid="error-boundary-reload"
-          >
-            <RefreshCw className="h-4 w-4" />
+          <Button onClick={this.handleReload} className="mt-6" data-testid="error-boundary-reload">
+            <RefreshCw aria-hidden="true" />
             Reload
-          </button>
+          </Button>
           <p className="mt-4 text-xs text-slate-400">
             Still stuck? Try a hard refresh (Ctrl/Cmd + Shift + R) or{' '}
             <a href="/" className="underline hover:text-slate-600">

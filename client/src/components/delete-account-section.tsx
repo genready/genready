@@ -8,6 +8,7 @@ import {
   describeDeletionError,
   type DeletionErrorView,
 } from '@/lib/delete-account';
+import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,16 +26,37 @@ import {
 } from '@/components/ui/alert-dialog';
 import { CloudOnly } from '@/components/cloud-only';
 
-interface DeleteAccountSectionProps {
+/**
+ * The last card of the profile. Terms, Privacy and Refund promise that people
+ * can delete their account from settings; this is where they do it. Only the
+ * owner can delete an account (the server answers 403 OWNER_ONLY).
+ */
+export function DeleteAccountSection() {
+  const { user } = useAuth();
+  if (!user || user.role === 'admin') return null;
+  if (!user.account || user.account.role === 'owner') {
+    return <DeleteAccountCard email={user.email} hasPassword={!!user.hasPassword} />;
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Delete account</CardTitle>
+        <CardDescription data-testid="text-leave-team-first">
+          {user.account.role === 'client'
+            ? 'Leave the client portal first, then you can delete your account.'
+            : 'Leave the team first, then you can delete your account.'}
+        </CardDescription>
+      </CardHeader>
+    </Card>
+  );
+}
+
+interface DeleteAccountCardProps {
   email: string;
   hasPassword: boolean;
 }
 
-/**
- * Profile > Account danger zone. Terms, Privacy and Refund promise that people
- * can delete their account from settings; this is where they do it.
- */
-export function DeleteAccountSection({ email, hasPassword }: DeleteAccountSectionProps) {
+function DeleteAccountCard({ email, hasPassword }: DeleteAccountCardProps) {
   const [open, setOpen] = useState(false);
   const [typedEmail, setTypedEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -80,7 +102,7 @@ export function DeleteAccountSection({ email, hasPassword }: DeleteAccountSectio
   return (
     <Card className="border-red-200">
       <CardHeader>
-        <CardTitle className="text-red-700">Delete account</CardTitle>
+        <CardTitle className="text-lg text-red-700">Delete account</CardTitle>
         <CardDescription>
           Permanently deletes your profile, every page and site report, monitored sites and their
           history, scheduled scans, API keys, webhooks and connected apps. This can't be undone.

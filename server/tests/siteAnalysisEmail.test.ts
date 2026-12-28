@@ -5,6 +5,7 @@ vi.mock('../auth', () => ({ sendTransactionalEmail: send }));
 
 import { NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
 import {
+  sendScheduledScanCompletedEmail,
   sendSiteAnalysisCompletedEmail,
   sendSiteNotScannedEmail,
 } from '../services/emailNotifications';
@@ -50,5 +51,22 @@ describe('the email after a site analysis', () => {
       expect(body).toContain('/dashboard/domains/d1');
       expect(body).not.toMatch(/overall/i);
     }
+  });
+});
+
+describe('the email after a scheduled scan', () => {
+  it('shows the address as text', async () => {
+    const url = 'https://example.com/?a=1&b=<b>"x"</b>';
+    await sendScheduledScanCompletedEmail({
+      to: payload.to,
+      url,
+      overall: 80,
+      reportId: 'r1',
+      scheduledScanId: 's1',
+    });
+    expect(mail().html).toContain(
+      '<strong>https://example.com/?a=1&amp;b=&lt;b&gt;&quot;x&quot;&lt;/b&gt;</strong>',
+    );
+    expect(mail().text).toContain(url);
   });
 });

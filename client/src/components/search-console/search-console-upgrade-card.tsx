@@ -13,7 +13,7 @@ function ChartSketch() {
   return (
     <svg
       viewBox="0 0 160 64"
-      className="h-16 w-40 shrink-0 text-indigo-300"
+      className="h-16 w-40 shrink-0 text-blue-300"
       aria-hidden
       focusable="false"
     >
@@ -55,7 +55,7 @@ export function SearchConsoleUpgradeCard({ domainId }: { domainId: string }) {
   return (
     <CloudOnly>
       <div
-        className="flex flex-col gap-4 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 p-4 sm:flex-row sm:items-center sm:p-5"
+        className="flex flex-col gap-4 rounded-xl border border-dashed border-blue-200 bg-blue-50/40 p-4 sm:flex-row sm:items-center sm:p-5"
         data-testid="gsc-upgrade"
       >
         <ChartSketch />
@@ -67,7 +67,7 @@ export function SearchConsoleUpgradeCard({ domainId }: { domainId: string }) {
           </p>
         </div>
         <Link
-          href="~/pricing"
+          href="/pricing"
           className="inline-flex shrink-0 items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
         >
           See plans

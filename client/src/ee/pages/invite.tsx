@@ -140,7 +140,7 @@ function Frame({
         <div className="mb-6 text-center">
           <img
             src="/attached_assets/uploads/Genready-ai-logo2_1765299151603_12b00670e51c76b7.png"
-            alt="Gen Ready AI"
+            alt="GenReady"
             className="mx-auto mb-3 h-14 w-14 object-contain"
           />
         </div>

@@ -30,3 +30,15 @@ describe('UrlInputForm labels', () => {
     expect(fors).toEqual(ids);
   });
 });
+
+describe('UrlInputForm in the app', () => {
+  it('says "scan", in a main button of the app', () => {
+    const app = renderToString(<UrlInputForm inApp onSubmit={() => {}} />);
+    expect(app).toContain('Scan page');
+    expect(app.replace(/<[^>]*>/g, ' ')).not.toMatch(/analyz|domain/i);
+    expect(app).not.toContain('rounded-full');
+    const busy = renderToString(<UrlInputForm inApp isLoading onSubmit={() => {}} />);
+    expect(busy).toContain('Starting the scan');
+    expect(renderToString(<UrlInputForm onSubmit={() => {}} />)).toContain('Analyze');
+  });
+});

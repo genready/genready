@@ -315,13 +315,13 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
                 Read the raw HTML. In tests, they run no JavaScript.
               </p>
             </div>
-            <div className="rounded-lg border border-purple-100 bg-purple-50 p-4">
+            <div className="rounded-lg border border-slate-100 bg-slate-50 p-4">
               <div className="flex items-center gap-2 mb-2">
-                <Search className="h-4 w-4 text-purple-600" />
-                <span className="text-sm font-semibold text-purple-900">Deep Crawlers</span>
-                <span className="text-xs text-purple-600">Googlebot, Bingbot</span>
+                <Search className="h-4 w-4 text-slate-600" />
+                <span className="text-sm font-semibold text-slate-900">Deep Crawlers</span>
+                <span className="text-xs text-slate-600">Googlebot, Bingbot</span>
               </div>
-              <p className="text-sm text-purple-800">Can run JavaScript, like a browser.</p>
+              <p className="text-sm text-slate-800">Can run JavaScript, like a browser.</p>
             </div>
             <p className="text-sm text-slate-600 bg-slate-50 rounded-lg px-4 py-3 border border-slate-200">
               Your content is currently only fully accessible to deep crawlers. Fast crawlers miss{' '}
@@ -585,13 +585,13 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
                 Read the raw HTML. In tests, they run no JavaScript.
               </p>
             </div>
-            <div className="rounded-lg border border-purple-100 bg-purple-50 p-3">
+            <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
               <div className="flex items-center gap-2 mb-1">
-                <Search className="h-4 w-4 text-purple-600" />
-                <span className="text-sm font-semibold text-purple-900">Deep Crawlers</span>
-                <span className="text-xs text-purple-600">Googlebot, Bingbot</span>
+                <Search className="h-4 w-4 text-slate-600" />
+                <span className="text-sm font-semibold text-slate-900">Deep Crawlers</span>
+                <span className="text-xs text-slate-600">Googlebot, Bingbot</span>
               </div>
-              <p className="text-sm text-purple-800">
+              <p className="text-sm text-slate-800">
                 Render JavaScript with a headless browser. Slower, more expensive.
               </p>
             </div>

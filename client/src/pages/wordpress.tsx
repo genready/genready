@@ -1,6 +1,8 @@
 import { PLANS } from '@shared/plans';
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'wouter';
+import { cn } from '@/lib/utils';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { UrlInputForm } from '@/components/url-input-form';
@@ -19,7 +21,7 @@ import { JsonLd } from '@/components/json-ld';
  * Flip to true when the plugin is live in the WordPress.org directory. The
  * hero and the install section then link to WP_ORG_URL and show the steps.
  */
-const WP_ORG_LIVE = false;
+const WP_ORG_LIVE = true;
 const WP_ORG_URL = 'https://wordpress.org/plugins/genready/';
 const SOURCE_URL = 'https://github.com/odb366/genready-wordpress-plugin';
 
@@ -30,7 +32,7 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.0.0). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.2.3). */
 
 const FREE_FEATURES = [
   {
@@ -77,7 +79,7 @@ const FIXES = [
 /** The readme "External services" section, per button. */
 const DATA_SENT = [
   {
-    when: '"Check this page" and "Scan again", without an account',
+    when: '"Check AI readiness" and "Scan again", without an account',
     what: 'Your site address, the page address, the plugin version and the WordPress version. GenReady then loads that public page from the internet, like a crawler.',
   },
   {
@@ -110,13 +112,13 @@ const REQUIREMENTS = [
   { label: 'WordPress', value: '6.5 or newer, tested up to 7.1' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.0.0' },
+  { label: 'Version', value: '1.2.3' },
 ] as const;
 
 const FAQS = [
   {
     q: 'Do I need a GenReady account?',
-    a: 'No. "Check this page" shows the score of any public page on your site, 3 times a day. A free account saves your site and your results. The fixes need a paid GenReady plan.',
+    a: 'No. "Check AI readiness" shows the score of any public page on your site, 3 times a day. A free account saves your site and your results. The fixes need a paid GenReady plan.',
   },
   {
     q: 'Does it change what Google may crawl?',
@@ -139,22 +141,22 @@ const FAQS = [
 /* ─── Pieces ─── */
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2';
 
-const PRIMARY_BUTTON = `inline-flex items-center justify-center rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 ${FOCUS_RING}`;
-const SECONDARY_BUTTON = `inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50 ${FOCUS_RING}`;
-const TEXT_LINK = `font-semibold text-violet-700 underline decoration-violet-300 underline-offset-4 hover:decoration-violet-700 rounded-sm ${FOCUS_RING}`;
+const PRIMARY_BUTTON = cn(buttonVariants({ size: 'lg' }), 'text-base');
+const SECONDARY_BUTTON = cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'text-base');
+const TEXT_LINK = `font-semibold text-blue-700 underline decoration-blue-300 underline-offset-4 hover:decoration-blue-700 rounded-sm ${FOCUS_RING}`;
 
 function CtaLink({ link, className }: { link: InstallLink; className: string }) {
   if (link.external) {
     return (
-      <a href={link.href} className={className} rel="noopener">
+      <a href={link.href} data-button="" className={className} rel="noopener">
         {link.label}
       </a>
     );
   }
   return (
-    <Link href={link.href} className={className}>
+    <Link href={link.href} data-button="" className={className}>
       {link.label}
     </Link>
   );
@@ -230,11 +232,11 @@ export default function WordPressPlugin() {
 
       <main className="flex-1">
         {/* 1. Hero */}
-        <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-violet-50/40 to-slate-50 py-16 md:py-24">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-violet-100/50 via-transparent to-transparent" />
-          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-50 py-16 md:py-24">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-blue-100/50 via-transparent to-transparent" />
+          <div className="relative max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <m.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
-              <span className="inline-flex items-center gap-2 rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-violet-800 mb-5">
+              <span className="inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-800 mb-5">
                 WordPress plugin
               </span>
               <h1 className="text-4xl md:text-5xl lg:text-[3.4rem] font-bold text-slate-900 mb-5 tracking-tight leading-[1.08]">
@@ -268,7 +270,7 @@ export default function WordPressPlugin() {
                 { v: '0', l: 'scripts or cookies added to your public pages' },
                 { v: '2', l: 'robots.txt parsers check each change' },
               ].map((s) => (
-                <div key={s.l} className="border-l-2 border-violet-300 pl-4">
+                <div key={s.l} className="border-l-2 border-blue-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
                     {s.v}
                   </dt>
@@ -284,17 +286,17 @@ export default function WordPressPlugin() {
           aria-labelledby="free"
           className="py-16 md:py-24 bg-white border-y border-slate-200"
         >
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeading id="free">What you get without an account</SectionHeading>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
-              Install the plugin, open Settings → GenReady and click &quot;Check this page&quot;.
+              Install the plugin, open Settings → GenReady and click &quot;Check AI readiness&quot;.
               You see the score inside WordPress.
             </p>
             <div className="grid gap-4 md:grid-cols-2">
               {FREE_FEATURES.map((f, i) => (
                 <div
                   key={f.title}
-                  className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md ${
+                  className={`rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md ${
                     i === 0 ? 'md:col-span-2 md:bg-slate-50/80' : ''
                   }`}
                 >
@@ -308,7 +310,7 @@ export default function WordPressPlugin() {
 
         {/* 3. Free account */}
         <section aria-labelledby="account" className="py-16 md:py-24 bg-slate-50">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeading id="account">A free account in one click</SectionHeading>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
               A free account saves your site and your results. The plugin makes it for you.
@@ -317,15 +319,15 @@ export default function WordPressPlugin() {
               {ACCOUNT_STEPS.map((step, i) => (
                 <li
                   key={step}
-                  className="flex gap-5 rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+                  className="flex gap-5 rounded-xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
                 >
                   <span
                     aria-hidden="true"
-                    className="pt-0.5 font-mono text-sm font-bold text-violet-700"
+                    className="pt-0.5 font-mono text-sm font-bold text-blue-700"
                   >
                     {String(i + 1).padStart(2, '0')}
                   </span>
-                  <p className="text-[15px] text-slate-700 leading-relaxed">{step}</p>
+                  <p className="max-w-2xl text-[15px] text-slate-700 leading-relaxed">{step}</p>
                 </li>
               ))}
             </ol>
@@ -339,7 +341,7 @@ export default function WordPressPlugin() {
 
         {/* 4. Fixes */}
         <section aria-labelledby="fixes" className="py-16 md:py-24 bg-white">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeading id="fixes">Fixes with a paid plan</SectionHeading>
             <p className="text-slate-600 mb-8 max-w-2xl leading-relaxed">
               The GenReady service generates the fixes. The plugin previews, applies, serves and
@@ -357,7 +359,7 @@ export default function WordPressPlugin() {
                       →
                     </span>
                   )}
-                  <span className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-violet-800">
+                  <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-blue-800">
                     {s}
                   </span>
                 </li>
@@ -372,7 +374,7 @@ export default function WordPressPlugin() {
               {FIXES.map((f) => (
                 <div
                   key={f.name}
-                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                  className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
                 >
                   <h3 className="font-mono text-lg font-bold text-slate-900 mb-2">{f.name}</h3>
                   <p className="text-[15px] text-slate-600 leading-relaxed">{f.body}</p>
@@ -394,7 +396,7 @@ export default function WordPressPlugin() {
           aria-labelledby="works-with"
           className="py-16 md:py-20 bg-slate-50 border-y border-slate-200"
         >
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeading id="works-with">Works with your SEO plugin</SectionHeading>
             <ul className="mt-6 mb-6 flex flex-wrap gap-3">
               {['Yoast SEO', 'Rank Math', 'All in One SEO'].map((name) => (
@@ -417,7 +419,7 @@ export default function WordPressPlugin() {
 
         {/* 6. Privacy */}
         <section aria-labelledby="privacy" className="py-16 md:py-24 bg-white">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeading id="privacy">What the plugin sends, and when</SectionHeading>
             <ul className="mt-6 mb-10 grid gap-3 sm:grid-cols-3">
               {[
@@ -427,7 +429,7 @@ export default function WordPressPlugin() {
               ].map((t) => (
                 <li
                   key={t}
-                  className="rounded-2xl border-2 border-violet-200 bg-violet-50/60 p-5 text-[15px] font-medium text-slate-800 leading-relaxed"
+                  className="rounded-xl border-2 border-blue-200 bg-blue-50/60 p-5 text-[15px] font-medium text-slate-800 leading-relaxed"
                 >
                   {t}
                 </li>
@@ -435,7 +437,7 @@ export default function WordPressPlugin() {
             </ul>
 
             <h3 className="text-lg font-bold text-slate-900 mb-4">Button by button</h3>
-            <dl className="divide-y divide-slate-200 rounded-2xl border border-slate-200">
+            <dl className="divide-y divide-slate-200 rounded-xl border border-slate-200">
               {DATA_SENT.map((row) => (
                 <div
                   key={row.when}
@@ -447,7 +449,7 @@ export default function WordPressPlugin() {
               ))}
             </dl>
 
-            <p className="mt-6 text-[15px] text-slate-600 leading-relaxed">
+            <p className="mt-6 max-w-2xl text-[15px] text-slate-600 leading-relaxed">
               When you verify the site or start a scan, GenReady fetches your public pages and
               robots.txt from the internet, like a crawler. The plugin stores your keys and tokens
               encrypted in your WordPress database. Read the{' '}
@@ -465,8 +467,8 @@ export default function WordPressPlugin() {
 
         {/* 7. Agencies */}
         <section aria-labelledby="agencies" className="py-16 md:py-20 bg-slate-50">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="relative rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50/60 to-white p-7 md:p-10 shadow-md">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="relative rounded-xl border-2 border-blue-300 bg-gradient-to-br from-blue-50/60 to-white p-7 md:p-10 shadow-md">
               <SectionHeading id="agencies">For agencies</SectionHeading>
               <p className="text-slate-700 max-w-2xl leading-relaxed">
                 One GenReady account covers all your client sites. The {PLANS.agency10.label} plan
@@ -474,12 +476,9 @@ export default function WordPressPlugin() {
                 sites, by size. Each site has its own connection, so a problem on one site does not
                 reach your other sites.
               </p>
-              <Link
-                href="/for-agencies"
-                className={`mt-6 inline-flex items-center justify-center rounded-xl bg-violet-700 px-5 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-violet-800 ${FOCUS_RING}`}
-              >
-                GenReady for agencies
-              </Link>
+              <Button asChild size="lg" className="mt-6 text-base">
+                <Link href="/for-agencies">GenReady for agencies</Link>
+              </Button>
             </div>
           </div>
         </section>
@@ -489,7 +488,7 @@ export default function WordPressPlugin() {
           aria-labelledby="install"
           className="py-16 md:py-24 bg-white border-y border-slate-200"
         >
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 grid gap-10 md:grid-cols-2">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 grid gap-10 md:grid-cols-2">
             <div>
               <SectionHeading id="install">Install</SectionHeading>
               <p className="text-slate-600 leading-relaxed">{INSTALL.status}</p>
@@ -512,7 +511,7 @@ export default function WordPressPlugin() {
             </div>
             <div>
               <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-6">Requirements</h2>
-              <dl className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-slate-50/60">
+              <dl className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/60">
                 {REQUIREMENTS.map((r) => (
                   <div key={r.label} className="flex justify-between gap-4 px-5 py-3.5">
                     <dt className="font-semibold text-slate-900">{r.label}</dt>
@@ -526,7 +525,7 @@ export default function WordPressPlugin() {
 
         {/* 9. FAQ */}
         <section aria-labelledby="faq" className="py-16 md:py-24 bg-slate-50">
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8">
             <h2 id="faq" className="text-2xl md:text-3xl font-bold text-slate-900 mb-10">
               Questions people ask
             </h2>
@@ -534,7 +533,7 @@ export default function WordPressPlugin() {
               {FAQS.map((f) => (
                 <div
                   key={f.q}
-                  className="rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+                  className="rounded-xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
                 >
                   <dt className="font-bold text-slate-900 mb-2">{f.q}</dt>
                   <dd className="text-[15px] text-slate-600 leading-relaxed">{f.a}</dd>

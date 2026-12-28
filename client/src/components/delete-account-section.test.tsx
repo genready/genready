@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Router } from 'wouter';
-import ProfileAccount from './account';
+import { DeleteAccountSection } from './delete-account-section';
 
 const auth = vi.hoisted(() => ({ user: null as Record<string, unknown> | null }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: auth.user }) }));
@@ -31,12 +31,12 @@ const render = () =>
   renderToString(
     <QueryClientProvider client={new QueryClient()}>
       <Router ssrPath="/profile/account">
-        <ProfileAccount />
+        <DeleteAccountSection />
       </Router>
     </QueryClientProvider>,
   ).replace(/<!-- -->/g, '');
 
-describe('Profile account page: delete account', () => {
+describe('the card to delete an account', () => {
   beforeEach(() => {
     auth.user = null;
   });
@@ -61,6 +61,11 @@ describe('Profile account page: delete account', () => {
     expect(html).not.toContain('data-testid="button-delete-account"');
     expect(html).toContain(LEAVE_PORTAL_FIRST);
     expect(html).not.toContain(LEAVE_FIRST);
+  });
+
+  it('is not there for an admin, who cannot delete the account here', () => {
+    auth.user = { ...userWith('owner'), role: 'admin' };
+    expect(render()).toBe('');
   });
 
   it('shows the delete action when an old server answer has no account block', () => {

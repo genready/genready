@@ -159,7 +159,7 @@ test.describe('Search Console UI', () => {
     await expect(
       page.getByText('Connected. 1 site linked, 1 verified.', { exact: true }),
     ).toBeVisible();
-    await expect(page).toHaveURL(/\/domains$/);
+    await expect(page).toHaveURL(/\/dashboard\/domains$/);
 
     const panel = page.getByRole('region', { name: 'Google Search Console', exact: true });
     await expect(panel.getByText('owner@example.com')).toBeVisible();

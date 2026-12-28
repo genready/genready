@@ -81,7 +81,7 @@ describe('describeAddDomainError', () => {
 
   it('asks for a valid hostname on bad input', () => {
     expect(describeAddDomainError('invalid input', 'pro').text).toBe(
-      'Enter a domain such as example.com.',
+      'Enter an address such as example.com.',
     );
   });
 

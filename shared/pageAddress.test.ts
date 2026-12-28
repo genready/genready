@@ -24,7 +24,9 @@ describe('the recorded address of a page', () => {
   it.each(APP_ROUTE_PATTERNS)('of %s keeps the campaign and nothing else of the query', (route) => {
     const { pathname, search, hash } = new URL(recordedAddress(addressOf(route), HOST));
     expect([search, hash]).toEqual(['?utm_source=mail', '']);
-    if (!/:slug|:section/.test(route)) expect(pathname).toBe(route);
+    // A part of a site is one of a fixed list of names. Anything else is no page.
+    const expected = route.endsWith('/:part') ? '/:unknown' : route;
+    if (!/:slug|:section/.test(route)) expect(pathname).toBe(expected);
   });
 
   it.each([
@@ -36,6 +38,7 @@ describe('the recorded address of a page', () => {
     ['/auth/login?returnTo=%2Foauth%2Fauthorize%3Fstate%3DSECRET', '/auth/login'],
     ['/report/SECRET#SECRET', '/report/:jobId'],
     ['/dashboard/report/SECRET', '/dashboard/report/:jobId'],
+    ['/dashboard/domains/SECRET/issues?x=SECRET', '/dashboard/domains/:id/issues'],
     // No page of the router: it is not known what these hold.
     ['/invite/SECRET/more', '/:unknown'],
     ['/oauth/authorize?state=SECRET', '/:unknown'],

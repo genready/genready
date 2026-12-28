@@ -2694,8 +2694,8 @@ function AnalyticsTab() {
                 <RechartsTooltip />
                 <Bar
                   dataKey="count"
-                  fill="#8b5cf6"
-                  label={{ position: 'top', fill: '#8b5cf6', fontSize: 12 }}
+                  fill="#2563eb"
+                  label={{ position: 'top', fill: '#2563eb', fontSize: 12 }}
                 />
               </BarChart>
             </ResponsiveContainer>

@@ -88,5 +88,6 @@ curl -s https://genready.ai/pricing | grep -o 'rel="canonical" href="[^"]*"'
 - No em dashes in client/shared copy (pre-commit auto-replaces with hyphens).
 - Validation with Zod at boundaries; Drizzle for all DB access (no raw SQL in routes).
 - A step of a scan that reads the page uses `readPage(html)` and must not change the tree: all steps share it. A step that removes or changes elements uses `copyPage(html, selector)` (`server/utils/pageTree.ts`). `server/tests/sharedPageTree.test.ts` checks both, and that long steps have `await giveTurn()` between them.
-- Scans of very large pages run one at a time (`server/workers/largePages.ts`). A normal scan never waits for one.
+- Scans of very large pages run one at a time (`server/workers/largePages.ts`). A normal scan never waits for one, but the long steps of a page just below that size can wait for the second process (next line).
+- The long steps of such a scan (`server/workers/analysis/pageSteps.ts`) run in a second process (`pageProcess.ts`, in the build `dist/pageProcess.js`), one at a time, with a limit for memory and time. At a limit the scan takes the simple text. Keep `pageSteps.ts` free of logger, database and state. It is a process and not a worker thread, because threads share the memory settings of the app.
 - Secrets via `.env` (gitignored; see `.env.example` for the variables, and `.env.cloud.example` for the ones that only the cloud uses). Never hardcode keys.

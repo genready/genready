@@ -41,14 +41,18 @@ function render(domains: Domain[], currentHostname: string | null = null) {
 }
 
 describe('SidebarDomainsSection', () => {
-  it('shows at most 3 domains, a View all link with the total, and Analyze a full site', () => {
+  it('has the title that the app uses for the list', () => {
+    expect(render([domain('a', 'a.com')])).toMatch(/<h3[^>]*>Sites<\/h3>/);
+  });
+
+  it('shows at most 3 domains, a View all link with the total, and Add a site', () => {
     const html = render(
       ['a', 'b', 'c', 'd'].map((id) => domain(id, `${id}.com`, { latestScore: 60 })),
     );
     expect(html.match(/data-testid="sidebar-domain-link-/g)).toHaveLength(3);
-    expect(html).toContain('href="/domains"');
+    expect(html).toContain('href="/dashboard/domains"');
     expect(html).toMatch(/View all \(<!-- -->4<!-- -->\)/);
-    expect(html).toContain('Analyze a full site');
+    expect(html).toContain('Add a site');
   });
 
   it('omits View all when every domain fits', () => {
@@ -58,19 +62,19 @@ describe('SidebarDomainsSection', () => {
 
   it('links to the domain dashboard and shows its score', () => {
     const html = render([domain('abc', 'acme.io', { latestScore: 91 })]);
-    expect(html).toContain('href="/domains/abc"');
+    expect(html).toContain('href="/dashboard/domains/abc"');
     expect(html).toContain('Site score 91');
   });
 
   it('marks never-analyzed domains and the site the report belongs to', () => {
     const html = render([domain('m', 'mine.com')], 'mine.com');
-    expect(html).toContain('Not analyzed yet');
+    expect(html).toContain('Not scanned yet');
     expect(html).toContain('This site');
   });
 
   it('invites the first site on an empty account', () => {
     const html = render([]);
-    expect(html).toContain('Analyze your first site');
+    expect(html).toContain('Add a site');
     expect(html).not.toContain('sidebar-domain-link-');
   });
 });

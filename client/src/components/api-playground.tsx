@@ -119,7 +119,7 @@ export function ApiPlayground() {
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <div>
           <Label>Scope</Label>
           <div className="flex gap-2 mt-1">

@@ -37,7 +37,7 @@ The output never shows a key. Keep the file `.env` private, because the keys are
 
 Do you run GenReady from a clone of the source code, without Docker? Then `.env` counts only when it has the line `SELF_HOSTED=1`, and the check is `npm run doctor`.
 
-**More than one AI key:** Gemini, Groq, OpenAI and Anthropic all write the same AI text, so one is enough. With more than one, GenReady uses the first one of this list: Groq, OpenAI, Anthropic, Gemini. To choose another one, open the account menu, click "Admin Panel", then "AI Settings", and change "AI Provider".
+**More than one AI key:** Gemini, Groq, OpenAI and Anthropic all write the same AI text, so one is enough. With more than one, GenReady uses the first one of this list: Groq, OpenAI, Anthropic, Gemini. To choose another one, click "Account" in the menu, then "Admin", then "AI Settings", and change "AI Provider".
 
 ## Gemini
 

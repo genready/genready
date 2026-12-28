@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'wouter';
 import { Footer } from '@/components/footer';
+import { Button } from '@/components/ui/button';
 import { Header } from '@/components/header';
 import { SourceLink } from '@/components/source-link';
 import { setPageSEO } from '@/lib/seo';
@@ -223,7 +224,7 @@ export default function HowTheScoreWorks() {
     <div className="flex min-h-screen flex-col bg-slate-50">
       <Header />
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12 sm:px-6 md:py-16">
+      <main className="mx-auto w-full max-w-read flex-1 px-4 py-12 sm:px-6 lg:px-8 md:py-16">
         <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 text-sm">
           <Link href="/" className="text-slate-600 transition-colors hover:text-slate-900">
             Home
@@ -272,12 +273,9 @@ export default function HowTheScoreWorks() {
             asks for them. Examples are HTTPS, page size and server speed.
           </p>
           <p className="mt-6">
-            <Link
-              href="/"
-              className="inline-flex items-center rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white transition-colors hover:bg-blue-700"
-            >
-              Check a page for free
-            </Link>
+            <Button asChild size="lg" className="text-base">
+              <Link href="/">Check a page for free</Link>
+            </Button>
           </p>
         </section>
       </main>

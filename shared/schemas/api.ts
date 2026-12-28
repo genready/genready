@@ -1,4 +1,5 @@
 import { isApiScope } from '../apiScopes';
+import { limitedList } from '../limitedList';
 import { sql } from 'drizzle-orm';
 import {
   pgTable,
@@ -70,10 +71,11 @@ export const createApiKeyRequestSchema = z.object({
   // An omitted `scopes` means "use the defaults". An empty array used to mean
   // the same thing, which silently granted four scopes to a caller who had
   // explicitly asked for none.
-  scopes: z
-    .array(z.string().refine(isApiScope, 'Unknown scope'))
-    .min(1, 'Pick at least one permission')
-    .optional(),
+  scopes: limitedList(
+    z.array(z.string().refine(isApiScope, 'Unknown scope')).min(1, 'Pick at least one permission'),
+    50,
+    'Pick at most 50 permissions',
+  ).optional(),
   // Limit the key to one of the owner's sites. The server then ignores `scopes`
   // and grants the WordPress set; see routes/apiKeys.ts.
   domainId: z.string().uuid('Invalid site').optional(),

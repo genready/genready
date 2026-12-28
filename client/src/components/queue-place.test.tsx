@@ -61,16 +61,16 @@ describe('QueuePlace', () => {
     expect(html).not.toMatch(/scanner/i);
   });
 
-  it('tells a signed-in user that the report waits on the dashboard', () => {
+  it('tells a signed-in user that the report waits in the list of scans', () => {
     const html = render(<QueuePlace position={2} estimatedStartSeconds={13} signedIn />);
     expect(html).toContain('You can leave this page');
-    expect(html).toContain('href="/dashboard"');
+    expect(html).toContain('href="/dashboard/scans"');
   });
 
   it('tells a visitor to keep the page open', () => {
     const html = render(<QueuePlace position={2} estimatedStartSeconds={13} signedIn={false} />);
     expect(html).toContain('Keep this page open');
-    expect(html).not.toContain('href="/dashboard"');
+    expect(html).not.toContain('href="/dashboard/scans"');
   });
 });
 

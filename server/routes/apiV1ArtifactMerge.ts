@@ -9,6 +9,7 @@
  */
 import { Router, type Response } from 'express';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 import {
   bindingAllowsDomainId,
@@ -205,15 +206,16 @@ const llmsSchema = z.object({
   site: z.object({
     name: z.string().trim().min(1).max(200),
     tagline: z.string().trim().max(500),
-    pages: z
-      .array(
+    pages: limitedList(
+      z.array(
         z.object({
           title: z.string().trim().max(300),
           url: z.string().url().max(2048),
           type: z.enum(['page', 'post']),
         }),
-      )
-      .max(200),
+      ),
+      200,
+    ),
   }),
 });
 

@@ -14,7 +14,7 @@ export function Shell({ aside, children }: { aside?: string; children: ReactNode
         </h2>
         {aside && <p className={`text-sm ${quietText}`}>{aside}</p>}
       </div>
-      <div className="overflow-hidden rounded-2xl bg-white shadow-lg shadow-slate-200/50 dark:bg-card dark:shadow-none">
+      <div className="overflow-hidden rounded-xl bg-white shadow-lg shadow-slate-200/50 dark:bg-card dark:shadow-none">
         {children}
       </div>
     </section>

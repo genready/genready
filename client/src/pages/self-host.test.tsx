@@ -15,7 +15,6 @@ import App from '../App';
 import { getQueryFn } from '../lib/queryClient';
 import {
   cleanup,
-  ok,
   pageText,
   render,
   requestedPaths,
@@ -72,7 +71,11 @@ let observer: MutationObserver;
 async function open(path: string, routes: Routes) {
   window.history.pushState({}, '', path);
   const fetchMock = stubFetch(
-    Object.assign(routes, { '/api/usage': USAGE, '/api/domains': ok([]) }),
+    Object.assign(routes, {
+      '/api/usage': USAGE,
+      '/api/domains': { body: { domains: [] } },
+      '/api/my-reports': { body: { reports: [], total: 0 } },
+    }),
   );
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, queryFn: getQueryFn({ on401: 'throw' }) } },
@@ -82,7 +85,9 @@ async function open(path: string, routes: Routes) {
   await vi.waitFor(
     async () => {
       await settle();
-      expect(document.querySelector('h1, h2, form')).not.toBeNull();
+      // The sidebar has a heading too, and it is there before the page.
+      const page = document.querySelector('main') ?? document;
+      expect(page.querySelector('h1, h2, form')).not.toBeNull();
     },
     { timeout: 20_000 },
   );
@@ -104,6 +109,7 @@ const links = () => [...document.querySelectorAll('a')].map((a) => a.getAttribut
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', () => {});
+  Element.prototype.scrollIntoView = () => {};
   class NoObserver {
     observe() {}
     unobserve() {}
@@ -155,12 +161,10 @@ describe('the start page of a self-hosted copy', () => {
     expect(links()).toContainEqual(expect.stringContaining('/auth/register'));
   }, 60_000);
 
-  it('opens the dashboard with the scan form for a person who is signed in', async () => {
+  it('opens the page scans for a person who is signed in', async () => {
     await open('/', { '/api/auth/user': ADMIN, '/api/public-settings': CLOSED });
-    await vi.waitFor(() => expect(pageText()).toContain('Analyze any page for AI readiness'), {
-      timeout: 20_000,
-    });
-    expect(window.location.pathname).toBe('/dashboard');
+    await vi.waitFor(() => expect(pageText()).toContain('No page scans yet'), { timeout: 20_000 });
+    expect(window.location.pathname).toBe('/dashboard/scans');
     expect(document.querySelector('main form')).not.toBeNull();
   }, 60_000);
 
@@ -202,7 +206,7 @@ describe('the sign-up page of a self-hosted copy', () => {
     60_000,
   );
 
-  it('says that the first account is there, and opens the dashboard', async () => {
+  it('says that the first account is there, and opens the app', async () => {
     const routes: Routes = {
       '/api/auth/user': NOBODY,
       '/api/public-settings': FIRST,
@@ -220,7 +224,9 @@ describe('the sign-up page of a self-hosted copy', () => {
     await settle();
     expect(pageText()).toContain('Account created!');
     expect(pageText()).not.toContain('Sign-up is closed');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/dashboard'), { timeout: 5_000 });
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/dashboard/scans'), {
+      timeout: 5_000,
+    });
     await settle();
   }, 60_000);
 
@@ -293,6 +299,7 @@ describe('a self-hosted copy without email', () => {
 describe('the signed-in pages of a self-hosted copy', () => {
   const PAGES = [
     '/dashboard',
+    '/dashboard/scans',
     '/domains',
     '/profile',
     '/profile/account',

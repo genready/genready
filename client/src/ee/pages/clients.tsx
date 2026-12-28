@@ -4,9 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Lock, Mail, Pencil, Trash2, UserMinus } from 'lucide-react';
 import { isAgencyPlan } from '@shared/ee/agency';
 import { planFamilyLabel } from '@shared/plans';
-import { AuthGuard } from '@/components/auth-guard';
-import { Footer } from '@/components/footer';
-import { Header } from '@/components/header';
+import { AppPage } from '@/components/app-page';
 import { Alert } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -61,11 +59,7 @@ function Pill({ children }: { children: string }) {
 function UpgradeCard() {
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Clients</CardTitle>
-        <CardDescription>Give each client a login to read their reports</CardDescription>
-      </CardHeader>
-      <CardContent>
+      <CardContent className="pt-6">
         <div className="flex flex-col items-center py-8 text-center">
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
             <Lock className="h-5 w-5 text-slate-500" aria-hidden />
@@ -127,7 +121,7 @@ function AddClientForm() {
           className="sm:max-w-sm"
         />
         <Button type="submit" disabled={create.isPending || !name.trim()}>
-          {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+          {create.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
           Add client
         </Button>
       </div>
@@ -173,7 +167,7 @@ function FromNames() {
         disabled={make.isPending}
         onClick={() => make.mutate()}
       >
-        {make.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+        {make.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
         Create clients from your existing client names
       </Button>
     </Alert>
@@ -346,7 +340,7 @@ function SitePicker({
             Cancel
           </Button>
           <Button disabled={save.isPending} onClick={() => save.mutate()}>
-            {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+            {save.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             Save sites
           </Button>
         </DialogFooter>
@@ -404,7 +398,7 @@ function UserRow({ client, user }: { client: ClientRow; user: ClientUser }) {
         aria-label={`Remove ${user.name}`}
         onClick={() => setConfirming(true)}
       >
-        <UserMinus className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+        <UserMinus className="h-3.5 w-3.5" aria-hidden />
         Remove
       </Button>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
@@ -537,13 +531,14 @@ function InviteForm({ client }: { client: ClientRow }) {
         />
         <Button
           type="submit"
+          variant="outline"
           aria-label={`Send invite to ${client.name}`}
           disabled={invite.isPending || !email.trim()}
         >
           {invite.isPending ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           ) : (
-            <Mail className="mr-2 h-4 w-4" aria-hidden />
+            <Mail className="h-4 w-4" aria-hidden />
           )}
           Send invite
         </Button>
@@ -573,7 +568,7 @@ function ClientCard({ client, domains, onDelete, marked = false }: ClientCardPro
       data-testid="client-card"
       data-marked={marked ? 'true' : undefined}
       className={cn(
-        'scroll-mt-24 transition-shadow',
+        'scroll-mt-6 transition-shadow',
         marked && 'ring-2 ring-blue-400 bg-blue-50/40',
       )}
     >
@@ -597,7 +592,7 @@ function ClientCard({ client, domains, onDelete, marked = false }: ClientCardPro
                   aria-label={`Rename ${client.name}`}
                   onClick={() => setRenaming(true)}
                 >
-                  <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                  <Pencil className="h-3.5 w-3.5" aria-hidden />
                   Rename
                 </Button>
                 <Button
@@ -606,7 +601,7 @@ function ClientCard({ client, domains, onDelete, marked = false }: ClientCardPro
                   aria-label={`Delete ${client.name}`}
                   onClick={() => onDelete(client)}
                 >
-                  <Trash2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden />
                   Delete
                 </Button>
               </div>
@@ -696,7 +691,7 @@ function useHashMark(clients: ClientRow[] | undefined): string | null {
   return marked;
 }
 
-/** The content of the page, without the site header. The page below wraps it. */
+/** The content of the page, without its head. The page below wraps it. */
 export function ClientsContent() {
   const { user, account } = useAuth();
   const agency = isAgencyPlan(account?.plan);
@@ -758,7 +753,7 @@ export function ClientsContent() {
         <p className="text-sm text-slate-500">
           Add your brand name in{' '}
           <Link href="/profile/branding" className="underline underline-offset-2">
-            Settings
+            Branding
           </Link>{' '}
           to show it on client reports.
         </p>
@@ -785,15 +780,8 @@ export function ClientsContent() {
 
 export default function ClientsPage() {
   return (
-    <AuthGuard>
-      <div className="flex min-h-screen flex-col bg-slate-50">
-        <Header />
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
-          <h1 className="mb-6 text-2xl font-bold text-slate-900">Clients</h1>
-          <ClientsContent />
-        </main>
-        <Footer />
-      </div>
-    </AuthGuard>
+    <AppPage title="Clients" intro="Give each client a login to read their reports.">
+      <ClientsContent />
+    </AppPage>
   );
 }

@@ -37,7 +37,7 @@ export function SectionGrades({ pages }: SectionGradesProps) {
         {sections.map((s) => (
           <div
             key={s.section}
-            className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6 flex flex-col items-center text-center"
+            className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white p-5 sm:p-6 flex flex-col items-center text-center"
           >
             <div
               className={`text-sm text-slate-700 truncate w-full ${

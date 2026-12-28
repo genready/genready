@@ -1,6 +1,6 @@
 /**
  * "Not monitored yet": Search Console properties that no site of the user
- * uses. "Add as domain" adds the property's host as a site; the normal site
+ * uses. "Add as a site" adds the property's host as a site; the normal site
  * limits of the plan apply (the server enforces them and the error says why).
  * After a site is added the server links the properties in the background,
  * so the list is reloaded.
@@ -82,7 +82,7 @@ export function UnlinkedProperties({ connections }: { connections: ConnectionVie
                   type="button"
                   onClick={() => p.host && add(p.host)}
                   disabled={create.isPending}
-                  aria-label={`Add ${p.host} as a domain`}
+                  aria-label={`Add ${p.host} as a site`}
                   className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
                 >
                   {busy ? (
@@ -90,7 +90,7 @@ export function UnlinkedProperties({ connections }: { connections: ConnectionVie
                   ) : (
                     <Plus className="h-3.5 w-3.5" aria-hidden />
                   )}
-                  Add as domain
+                  Add as a site
                 </button>
               )}
             </li>

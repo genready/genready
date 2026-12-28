@@ -12,6 +12,7 @@ import {
   Customized,
 } from 'recharts';
 import { Card, CardContent } from '@/components/ui/card';
+import { useReportPath } from '@/contexts/dashboard-context';
 import { getSessionId } from '@/lib/session';
 import type { AnalysisReport } from '@shared/schemas/reports';
 
@@ -32,7 +33,7 @@ interface HistoryDataPoint {
 }
 
 const SCORE_LINES = [
-  { key: 'overall', label: 'Overall', color: '#6366f1' },
+  { key: 'overall', label: 'Overall', color: '#0f172a' },
   { key: 'content', label: 'Content', color: '#3b82f6' },
   { key: 'crawlability', label: 'Crawlability', color: '#f59e0b' },
 ];
@@ -158,6 +159,7 @@ export function ScoreHistoryChart({
   printMode = false,
 }: ScoreHistoryChartProps) {
   const [, setLocation] = useLocation();
+  const reportPath = useReportPath();
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
 
   const { data: reports, isLoading } = useQuery<AnalysisReport[]>({
@@ -178,9 +180,9 @@ export function ScoreHistoryChart({
     // the data lands (the PDF renderer waits for network idle).
     if (printMode) return null;
     return (
-      <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+      <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden">
         <CardContent className="p-8 md:p-10 flex items-center justify-center h-40">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500" />
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
         </CardContent>
       </Card>
     );
@@ -203,7 +205,7 @@ export function ScoreHistoryChart({
 
   const handleNavigate = (id: string) => {
     if (id !== currentReportId) {
-      setLocation(`/report/${id}`);
+      setLocation(reportPath(id));
     }
   };
 
@@ -229,7 +231,7 @@ export function ScoreHistoryChart({
 
   return (
     <Card
-      className={`mb-10 border-0 rounded-2xl overflow-hidden ${
+      className={`mb-10 border-0 rounded-xl overflow-hidden ${
         printMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'
       }`}
       style={printMode ? { pageBreakBefore: 'always', breakBefore: 'page' } : undefined}

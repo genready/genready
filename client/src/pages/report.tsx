@@ -1,7 +1,7 @@
 import { useParams, useLocation, Link } from 'wouter';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { getAnalysisReport, analyzeUrl, fetchReportStatus } from '@/lib/api';
+import { getAnalysisReport, analyzeUrl, fetchReportStatus, type ReportStatus } from '@/lib/api';
 import { reportStatusPollInterval } from '@/lib/report-prefetch';
 import { withScheme } from '@/components/url-input-form';
 import { Header } from '@/components/header';
@@ -49,7 +49,9 @@ import { FixChecklist } from '@/components/fix-checklist';
 import { ReportFixFiles } from '@/components/fix-files-section';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildHelpReportData } from '@/lib/help-report-data';
+import { appReportPath, publicReportPath, reportPathFor, SITES_PATH } from '@/lib/app-paths';
 import { trackEvent } from '@/lib/analytics';
+import { RedirectKeepQuery } from '@/components/redirect-keep-query';
 import { useDashboardContext } from '@/contexts/dashboard-context';
 import { selfHost } from '@/lib/self-host';
 import { ReportSignupBanner } from '@/components/report-signup-banner';
@@ -61,8 +63,50 @@ const ScoreHistoryChart = lazy(() =>
   import('@/components/score-history-chart').then((m) => ({ default: m.ScoreHistoryChart })),
 );
 
+/** Before the data arrives: the same outline that the server put in the report shell. */
+function ReportOutline() {
+  const { insideDashboard } = useDashboardContext();
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      {!insideDashboard && <Header />}
+      <ReportSkeletonBody />
+    </div>
+  );
+}
+
+/**
+ * The account of a report reads it in the app, everyone else at the public
+ * address. Both addresses decide from the `isOwner` of the status, so they
+ * never send a person back and forth. While it is missing, nobody is sent.
+ */
 export default function Report() {
   const { jobId } = useParams();
+  const { insideDashboard } = useDashboardContext();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  // Lightweight status polling - only fetches status + finalScores (tiny payload)
+  const { data: status } = useQuery({
+    queryKey: ['/api/report/status', jobId],
+    // Same fetcher entry-client.tsx prefetches with (lib/report-prefetch.ts).
+    queryFn: () => fetchReportStatus(jobId!),
+    enabled: !!jobId,
+    // v5 passes the query, not its data.
+    refetchInterval: (query) => reportStatusPollInterval(query.state.data),
+  });
+
+  // The report can arrive before its status (lib/report-prefetch.ts asks for both
+  // at once), so wait for the status: the page and its address depend on it.
+  if (!jobId || !status) return <ReportOutline />;
+  if (insideDashboard && status.isOwner === false) {
+    return <RedirectKeepQuery to={publicReportPath(jobId)} />;
+  }
+  if (!insideDashboard && status.isOwner) {
+    if (authLoading) return <ReportOutline />;
+    if (isAuthenticated) return <RedirectKeepQuery to={appReportPath(jobId)} />;
+  }
+  return <ReportView jobId={jobId} statusData={status} />;
+}
+
+function ReportView({ jobId, statusData }: { jobId: string; statusData: ReportStatus }) {
   const [urlDraft, setUrlDraft] = useState<UrlDraft | null>(null);
   const urlInput = draftForReport(urlDraft, jobId);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -97,25 +141,15 @@ export default function Report() {
     setSidebarCollapsed(false);
   }, [isMobile]);
 
-  // Lightweight status polling - only fetches status + finalScores (tiny payload)
-  const { data: statusData } = useQuery({
-    queryKey: ['/api/report/status', jobId],
-    // Same fetcher entry-client.tsx prefetches with (lib/report-prefetch.ts).
-    queryFn: () => fetchReportStatus(jobId!),
-    enabled: !!jobId,
-    // v5 passes the query, not its data.
-    refetchInterval: (query) => reportStatusPollInterval(query.state.data),
-  });
-
   // Full report - only fetched once status is terminal (complete/failed)
-  const isTerminal = statusData?.status === 'complete' || statusData?.status === 'failed';
+  const isTerminal = statusData.status === 'complete' || statusData.status === 'failed';
 
   // Screenshot: shared with the domain Site Health Report hero - the hook
   // owns the lazy capture POST and the SSE listener.
   const resolvedScreenshotUrl = useLazyScreenshot({
     reportId: jobId,
-    existingUrl: statusData?.screenshotUrl ?? null,
-    enabled: isTerminal && statusData?.status === 'complete' && !readOnly,
+    existingUrl: statusData.screenshotUrl ?? null,
+    enabled: isTerminal && statusData.status === 'complete' && !readOnly,
   });
   const { data: report, isLoading } = useQuery({
     queryKey: ['/api/report', jobId],
@@ -266,7 +300,7 @@ export default function Report() {
       trackEvent('scan_started', { url: processedUrl, domain });
       const response = await analyzeUrl(processedUrl);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
-      setLocation(`/report/${response.jobId}`);
+      setLocation(reportPathFor(response.jobId, isAuthenticated));
     } catch (error: unknown) {
       const action = classifyScanError(error);
       if (action.kind === 'signup') {
@@ -294,8 +328,6 @@ export default function Report() {
     }
   }, [(report as any)?.status]);
 
-  // Show loading while we don't have even status data, or while waiting for full report after completion
-  const currentStatus = (report as any)?.status || statusData?.status;
   const showBelowScores = useAfterFirstPaint((report as any)?.status === 'complete');
 
   const reportMeta = (report as any)?.meta as
@@ -332,14 +364,7 @@ export default function Report() {
 
   // Same placeholder the server already painted from the report shell
   // (server/static.ts), so mounting before the data arrives changes nothing.
-  if (!currentStatus || (isTerminal && !report)) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col">
-        {!insideDashboard && <Header />}
-        <ReportSkeletonBody />
-      </div>
-    );
-  }
+  if (isTerminal && !report) return <ReportOutline />;
 
   // While analysis is still running, show the full progress tracker
   if (!isTerminal) {
@@ -414,9 +439,9 @@ export default function Report() {
             />
           )}
           <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden">
-            {(report as any).domainId && !readOnly && (
+            {(report as any).domainId && !readOnly && !insideDashboard && (
               <div className="text-sm text-gray-500 mb-3">
-                <Link href="/domains" className="hover:text-gray-700">
+                <Link href={SITES_PATH} className="hover:text-gray-700">
                   &larr; Back to domains
                 </Link>
               </div>
@@ -512,7 +537,7 @@ export default function Report() {
               <>
                 {renderAIPromptResults('top')}
 
-                <div className="print-hide bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
+                <div className="print-hide bg-white rounded-xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
                   <div className="mb-5">
                     <h3 className="text-sm font-medium text-slate-500">
                       Report from{' '}
@@ -546,7 +571,7 @@ export default function Report() {
                           if (e.key === 'Enter' && !isAnalyzing) handleAnalyze();
                         }}
                         placeholder="Enter website URL..."
-                        className="h-11 sm:h-16 pl-4 sm:pl-6 pr-24 sm:pr-36 text-sm sm:text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
+                        className="h-14 sm:h-16 pl-4 sm:pl-6 pr-24 sm:pr-36 text-sm sm:text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
                         disabled={isAnalyzing}
                         data-testid="input-url"
                       />
@@ -580,7 +605,7 @@ export default function Report() {
                   detectedFramework={(report?.deterministicData as any)?.detectedFramework ?? null}
                 />
 
-                <Card className="mb-10 border-0 rounded-2xl overflow-hidden print-avoid-break shadow-lg shadow-slate-200/50">
+                <Card className="mb-10 border-0 rounded-xl overflow-hidden print-avoid-break shadow-lg shadow-slate-200/50">
                   <CardContent className="p-8 md:p-10">
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
                       <ScoreRingCluster
@@ -676,7 +701,7 @@ export default function Report() {
                     {showUrgency && jobId && (
                       <UrgencyPanel
                         triggers={urgency}
-                        reportPath={`/report/${jobId}`}
+                        reportPath={publicReportPath(jobId)}
                         onSignUpClick={() =>
                           trackEvent('urgency_panel_clicked', { reportId: jobId })
                         }
@@ -701,7 +726,7 @@ export default function Report() {
                     {renderAIPromptResults('before-analysis')}
 
                     {(report.readabilityMarkdown || report.extractedText || report.cleanedHtml) && (
-                      <Card className="mb-10 mt-10 border-0 rounded-2xl overflow-hidden shadow-lg shadow-slate-200/50">
+                      <Card className="mb-10 mt-10 border-0 rounded-xl overflow-hidden shadow-lg shadow-slate-200/50">
                         <CardContent className="p-8 md:p-10">
                           <div className="flex items-center justify-between mb-2">
                             <h3 className="text-lg sm:text-xl font-semibold text-slate-900">

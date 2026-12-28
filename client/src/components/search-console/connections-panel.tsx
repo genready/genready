@@ -1,7 +1,7 @@
 /**
  * Google Search Console connections on the domains page: Connect, the list
  * of Google accounts with Disconnect / Reconnect, and the properties that no
- * monitored site uses yet, each with "Add as domain".
+ * monitored site uses yet, each with "Add as a site".
  *
  * The OAuth callback lands here with `?gsc=...`. The panel shows that result
  * once as a toast and removes the parameters, so a reload does not repeat it.
@@ -69,6 +69,9 @@ function useCallbackToast(): void {
 const buttonBase =
   'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50';
 
+const SECONDARY =
+  'border border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50';
+
 /** "Not configured", with a link to the help article that explains the setup. */
 export function NotConfiguredText() {
   if (selfHost()) return <NotConfigured />;
@@ -85,12 +88,18 @@ export function NotConfiguredText() {
   );
 }
 
-export function ConnectButton({ label = COPY.connect }: { label?: string }) {
+interface ConnectButtonProps {
+  label?: string;
+  /** On a page that has another main button. */
+  secondary?: boolean;
+}
+
+export function ConnectButton({ label = COPY.connect, secondary = false }: ConnectButtonProps) {
   return (
     <button
       type="button"
       onClick={startGoogleConnect}
-      className={`${buttonBase} bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800`}
+      className={`${buttonBase} ${secondary ? SECONDARY : 'bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800'}`}
     >
       <SiGoogle className="h-3.5 w-3.5" aria-hidden />
       {label}
@@ -147,7 +156,7 @@ function ConnectionRow({
             onClick={onDisconnect}
             disabled={busy}
             aria-label={`Disconnect ${connection.googleEmail}`}
-            className={`${buttonBase} border border-slate-300 text-slate-700 hover:border-slate-400 hover:bg-slate-50`}
+            className={`${buttonBase} ${SECONDARY}`}
           >
             {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
             Disconnect
@@ -217,7 +226,10 @@ export function ConnectionsPanel() {
           </p>
         </div>
         {!isMember && (
-          <ConnectButton label={connections.length ? 'Connect another account' : COPY.connect} />
+          <ConnectButton
+            secondary
+            label={connections.length ? 'Connect another account' : COPY.connect}
+          />
         )}
       </div>
 

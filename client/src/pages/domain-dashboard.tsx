@@ -34,8 +34,10 @@ import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildDomainHelpReportData } from '@/lib/help-report-data-domain';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
+import { RedirectKeepQuery } from '@/components/redirect-keep-query';
 import { useDashboardContext } from '@/contexts/dashboard-context';
 import { useToast } from '@/hooks/use-toast';
+import { sitePath, SITES_PATH } from '@/lib/app-paths';
 import { dayName, describeRunRefusal, describeSiteRunError } from '@/lib/site-run-errors';
 import { ToastAction } from '@/components/ui/toast';
 import { trackEvent } from '@/lib/analytics';
@@ -114,8 +116,8 @@ export default function DomainDashboardPage() {
     return homepage?.report?.id ?? homepage?.analysisReportId ?? null;
   }, [reportPages]);
 
-  // Rendered standalone at /domains/:id and nested under /dashboard, which
-  // brings its own chrome - same split the single-URL report makes.
+  // /domains/:id is the public address of a shared report. /dashboard/domains/:id
+  // is the page of the owner, inside the app layout. The page report has the same split.
   const { insideDashboard } = useDashboardContext();
 
   // A deleted site, or someone else's, answers 404. Without this branch the
@@ -128,6 +130,10 @@ export default function DomainDashboardPage() {
   }
   if (isLoading || !domainData) {
     return <div className="max-w-5xl mx-auto p-6 text-slate-500">Loading...</div>;
+  }
+
+  if (!insideDashboard && domainData.isOwner !== false) {
+    return <RedirectKeepQuery to={sitePath(domainData.domain.id)} />;
   }
 
   const { domain } = domainData;
@@ -237,14 +243,6 @@ export default function DomainDashboardPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {!insideDashboard && <Header />}
       <main className="flex-1 w-full max-w-5xl mx-auto p-6">
-        {!readOnly && (
-          <div className="mb-4">
-            <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
-              &larr; Sites
-            </Link>
-          </div>
-        )}
-
         <DomainIdentityBar
           hostname={domain.hostname}
           verificationStatus={domain.verificationStatus}
@@ -263,7 +261,7 @@ export default function DomainDashboardPage() {
         {paused && <PausedSiteNotice />}
 
         {isUnverified && (
-          <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex flex-wrap items-start gap-x-4 gap-y-3">
+          <div className="mb-6 border border-amber-200 bg-amber-50 rounded-xl px-5 py-4 flex flex-wrap items-start gap-x-4 gap-y-3">
             <ShieldCheck className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
             {/* min-w lets the button drop below the text on a phone instead of
                 squeezing the text into a one-word column. */}
@@ -286,7 +284,7 @@ export default function DomainDashboardPage() {
         {/* No analysis yet - show a single prominent CTA. */}
         {!latest && !readOnly && !siteAnalysisIncluded && (
           <CloudOnly>
-            <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+            <div className="border border-dashed border-slate-300 rounded-xl p-8 text-center bg-white">
               <div className="text-slate-700 font-medium mb-1">
                 Site analysis is included with paid plans
               </div>
@@ -295,7 +293,7 @@ export default function DomainDashboardPage() {
                 get a score for each section.
               </div>
               <Link
-                href="~/pricing"
+                href="/pricing"
                 className="inline-block px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
               >
                 See plans
@@ -304,7 +302,7 @@ export default function DomainDashboardPage() {
           </CloudOnly>
         )}
         {!latest && !readOnly && siteAnalysisIncluded && (
-          <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+          <div className="border border-dashed border-slate-300 rounded-xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">Start your first site analysis</div>
             <div className="text-sm text-slate-500 mb-4">
               We'll crawl your sitemap (or fall back to a link crawler), then let you choose which
@@ -335,7 +333,7 @@ export default function DomainDashboardPage() {
         <HelpPanelProvider reportData={helpReportData}>
           {latestFailed && (
             <div
-              className={`py-6 px-5 border border-red-200 bg-red-50 rounded-2xl ${report ? 'mb-6' : ''}`}
+              className={`py-6 px-5 border border-red-200 bg-red-50 rounded-xl ${report ? 'mb-6' : ''}`}
             >
               <div className="text-red-700 font-medium">Last analysis failed</div>
               <div className="text-red-600 text-sm mt-1">{latest.errorMessage}</div>
@@ -524,7 +522,7 @@ export function DomainNotFound({
       <p className="mt-1 text-sm text-slate-600">
         This site may have been deleted, or it belongs to a different account.
       </p>
-      <Link href="/domains" className="mt-4 inline-block text-sm text-blue-700 hover:underline">
+      <Link href={SITES_PATH} className="mt-4 inline-block text-sm text-blue-700 hover:underline">
         &larr; Back to your sites
       </Link>
     </div>

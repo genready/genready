@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { hasFeature } from '@shared/plans';
 import { ApiError, apiRequest } from '@/lib/queryClient';
 import type {
   AiVisibilityOverview,
@@ -59,6 +60,11 @@ export function isUnavailable(err: unknown): boolean {
   return err instanceof ApiError && err.status === 404;
 }
 
+/** The plan tracks AI answers. Without it, the account has the free snapshot only. */
+export function hasAiTracking(user: { plan?: string } | null | undefined, isAdmin: boolean) {
+  return isAdmin || hasFeature(user?.plan ?? null, 'tracking.citations');
+}
+
 export function isPlanRequired(err: unknown): boolean {
   return apiErrorCode(err) === 'PLAN_REQUIRED';
 }
@@ -94,14 +100,18 @@ function isMoving(
   return openRun === undefined && overview.state === 'active' && overview.latestWeek === null;
 }
 
+export const aiVisibilityQuery = (domainId: string, range: OverviewRange) => ({
+  queryKey: aiVisibilityKeys.overview(domainId, range),
+  queryFn: () =>
+    getData<AiVisibilityOverview>(`/api/domains/${domainId}/ai-visibility?range=${range}`),
+  staleTime: STALE_MS,
+});
+
 export function useAiVisibility(domainId: string, range: OverviewRange, enabled: boolean) {
   const openRun = useHasOpenRun(domainId);
   return useQuery({
-    queryKey: aiVisibilityKeys.overview(domainId, range),
-    queryFn: () =>
-      getData<AiVisibilityOverview>(`/api/domains/${domainId}/ai-visibility?range=${range}`),
+    ...aiVisibilityQuery(domainId, range),
     enabled,
-    staleTime: STALE_MS,
     refetchInterval: (query) => (isMoving(query.state.data, openRun) ? POLL_MS : false),
     // The old range stays on screen while the new one loads, never another domain.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === domainId ? prev : undefined),
@@ -174,12 +184,16 @@ export function useAiAnswer(domainId: string, runId: string | null) {
 }
 
 /** Free plans only. */
+export const aiSnapshotQuery = (domainId: string) => ({
+  queryKey: aiVisibilityKeys.snapshot(domainId),
+  queryFn: () => getData<SnapshotView>(`/api/domains/${domainId}/ai-visibility/snapshot`),
+  staleTime: STALE_MS,
+});
+
 export function useAiSnapshot(domainId: string, enabled: boolean) {
   return useQuery({
-    queryKey: aiVisibilityKeys.snapshot(domainId),
-    queryFn: () => getData<SnapshotView>(`/api/domains/${domainId}/ai-visibility/snapshot`),
+    ...aiSnapshotQuery(domainId),
     enabled,
-    staleTime: STALE_MS,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       return status === 'queued' || status === 'running' ? POLL_MS : false;

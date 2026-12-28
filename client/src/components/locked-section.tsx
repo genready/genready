@@ -45,7 +45,7 @@ export function LockedSection({
     <CloudOnly>
       <div
         data-testid={testId ?? (sectionId ? `locked-section-${sectionId}` : 'locked-section')}
-        className="relative mb-10 overflow-hidden rounded-2xl border-0 bg-white p-8 shadow-lg shadow-slate-200/50 md:p-10"
+        className="relative mb-10 overflow-hidden rounded-xl border-0 bg-white p-8 shadow-lg shadow-slate-200/50 md:p-10"
       >
         <div
           aria-hidden

@@ -44,8 +44,8 @@ test('the start page leads to the first account, and then to the scan form', asy
   await page.getByLabel('Email').fill(ACCOUNT.email);
   await page.getByLabel('Password').fill(ACCOUNT.password);
   await page.getByTestId('button-register').click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole('heading', { name: 'Analyze any page' })).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard\/scans$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Page scans' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText(CLOUD_TEXT);
   expect(asked).toEqual([]);
 });
@@ -63,8 +63,17 @@ test('the signed-in pages have no upgrade text', async ({ page }) => {
   await page.getByLabel('Email or username').fill(ACCOUNT.email);
   await page.getByLabel('Password').fill(ACCOUNT.password);
   await page.getByTestId('button-login').click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  for (const path of ['/domains', '/profile', '/profile/account', '/api-keys', '/admin']) {
+  await expect(page).toHaveURL(/\/dashboard\/scans$/);
+  const pages = [
+    '/dashboard/scans',
+    '/dashboard/domains',
+    '/scheduled-scans',
+    '/profile',
+    '/api-keys',
+    '/connected-apps',
+    '/admin',
+  ];
+  for (const path of pages) {
     await page.goto(path);
     await expect(page.locator('h1, h2').first()).toBeVisible();
     await expect(page.locator('body'), path).not.toContainText(CLOUD_TEXT);

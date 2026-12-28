@@ -222,9 +222,9 @@ function ShareButtons({
 
 function AuthorCard() {
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+    <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
       <div className="flex items-start gap-4">
-        <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-violet-600 flex items-center justify-center flex-shrink-0">
+        <div className="w-12 h-12 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
           <User className="w-6 h-6 text-white" />
         </div>
         <div>
@@ -441,7 +441,7 @@ export default function ArticlePage() {
     return (
       <div className="min-h-screen bg-slate-50">
         <Header />
-        <main className="max-w-3xl mx-auto px-4 py-20 text-center">
+        <main className="max-w-read mx-auto px-4 py-20 text-center">
           <h1 className="text-2xl font-bold text-slate-900 mb-3">Article not found</h1>
           <p className="text-slate-500 mb-6">This article doesn't exist or has been removed.</p>
           <Button asChild>
@@ -474,7 +474,7 @@ export default function ArticlePage() {
       <div className="border-b border-slate-200 bg-white">
         <nav
           aria-label="Breadcrumb"
-          className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-1.5 text-sm text-slate-500 min-w-0"
+          className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-1.5 text-sm text-slate-500 min-w-0"
         >
           <Link href="/" className="hover:text-slate-700 transition-colors">
             Home
@@ -504,7 +504,7 @@ export default function ArticlePage() {
         </nav>
       </div>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+      <main className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="flex gap-10">
           {/* ── Article body ──────────────────────────────────────────────── */}
           <div className="flex-1 min-w-0">
@@ -518,7 +518,7 @@ export default function ArticlePage() {
               </Button>
             )}
 
-            <article className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <article className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
               {article.featuredImage && (
                 <div className="aspect-video overflow-hidden">
                   <img
@@ -634,7 +634,7 @@ export default function ArticlePage() {
 
             {/* ── Section list on small screens (the sidebar is desktop-only) ── */}
             {neighbors.category && neighbors.siblings.length > 1 && (
-              <div className="lg:hidden mt-6 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+              <div className="lg:hidden mt-6 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
                 <SectionArticleList
                   title={neighbors.category.title}
                   articles={neighbors.siblings}
@@ -646,7 +646,7 @@ export default function ArticlePage() {
             {/* ── Feedback / Share ──────────────────────────────────────────── */}
             {isHelp ? (
               /* Help: Was this helpful? */
-              <div className="mt-6 bg-white border border-slate-200 rounded-2xl p-6 text-center shadow-sm">
+              <div className="mt-6 bg-white border border-slate-200 rounded-xl p-6 text-center shadow-sm">
                 {feedback === null ? (
                   <>
                     <p className="text-sm font-medium text-slate-700 mb-4">
@@ -695,7 +695,7 @@ export default function ArticlePage() {
               </div>
             ) : (
               /* Blog: Enjoyed this? Share it */
-              <div className="mt-6 bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl p-6 text-white shadow-sm">
+              <div className="mt-6 bg-gradient-to-br from-slate-800 to-slate-900 rounded-xl p-6 text-white shadow-sm">
                 <p className="font-semibold text-base mb-1">Found this useful?</p>
                 <p className="text-slate-300 text-sm mb-5">
                   Share it with someone who's trying to improve their AI visibility.

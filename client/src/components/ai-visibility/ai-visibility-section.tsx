@@ -5,10 +5,10 @@
  * the snapshot route. Owner-only, like the Search Console section.
  */
 import { useState } from 'react';
-import { hasFeature } from '@shared/plans';
 import type { AiVisibilityOverview } from '@shared/aiVisibilityTypes';
 import { useAuth } from '@/hooks/use-auth';
 import {
+  hasAiTracking,
   isPlanRequired,
   isUnavailable,
   useAiProfile,
@@ -207,9 +207,8 @@ export function AiVisibilitySection(props: AiVisibilitySectionProps) {
   const { user, isAdmin, isLoading } = useAuth();
   // Until the plan is known, neither the paid nor the free routes may be called.
   if (isLoading || !user) return null;
-  const paid = isAdmin || hasFeature(user.plan ?? null, 'tracking.citations');
   // The key drops an open dialog and its form when the page changes to another domain.
-  return paid ? (
+  return hasAiTracking(user, isAdmin) ? (
     <PaidSection key={props.domainId} {...props} />
   ) : (
     <SnapshotCard key={props.domainId} domainId={props.domainId} />

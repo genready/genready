@@ -8,7 +8,7 @@ type Props = Pick<Domain, 'connectedVia' | 'pluginVersion' | 'lastSeenAt'>;
 export function WordPressBadge({ connectedVia }: Pick<Props, 'connectedVia'>) {
   if (connectedVia !== 'wordpress') return null;
   return (
-    <Badge variant="secondary" className="ml-2 align-middle" data-testid="wordpress-badge">
+    <Badge variant="secondary" className="align-middle" data-testid="wordpress-badge">
       WordPress
     </Badge>
   );
