@@ -1,4 +1,4 @@
-import { apiRequest } from './queryClient';
+import { ApiError, apiRequest } from './queryClient';
 import type { AnalysisReport } from '@shared/schemas/reports';
 
 export interface AnalyzeResponse {
@@ -30,6 +30,6 @@ export interface ReportStatus extends Pick<
 /** Lightweight report status (status, progress, finalScores). Polled while a scan runs. */
 export async function fetchReportStatus(jobId: string): Promise<ReportStatus> {
   const res = await fetch(`/api/report/${jobId}/status`, { credentials: 'include' });
-  if (!res.ok) throw new Error('Failed to fetch status');
+  if (!res.ok) throw new ApiError(res.status, {}, 'Failed to fetch status');
   return res.json();
 }

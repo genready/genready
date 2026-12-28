@@ -3,10 +3,9 @@
  * Report: one large ring for the overall score, the colour legend, then a row
  * of smaller rings and an optional count badge.
  *
- * Sub-items take an optional onClick. The single-URL report passes
- * scroll-to-section handlers; the domain report has no section anchors and
- * passes none, so those items render as static text rather than as buttons that
- * do nothing.
+ * Sub-items take an optional onClick. In the page report they open the tab of
+ * the score; the domain report passes none, so those items render as static text
+ * rather than as buttons that do nothing.
  */
 import { CircularProgress } from '@/components/ui/circular-progress';
 import { CloudPageLink } from '@/components/cloud-only';
@@ -116,7 +115,7 @@ export function ScoreRingCluster({
 
       <div className="mt-8 pt-8 border-t border-slate-100">
         {/* Wraps on a phone: at 320 px the third card was cut off by the card edge. */}
-        <div className="flex flex-wrap justify-center sm:justify-between items-center gap-3 sm:gap-6">
+        <div className="flex flex-wrap justify-center sm:justify-between items-stretch gap-3 sm:gap-6">
           {items.map((item) => (
             <SubItem key={item.key} onClick={item.onClick} testId={item.testId}>
               <CircularProgress value={item.value} label="" size="sm" showLabel={false} />

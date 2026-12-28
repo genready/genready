@@ -13,8 +13,11 @@ import { cn } from '@/lib/utils';
  * state. <details> content is always present in the DOM; only CSS hides it
  * when closed, so crawlers see the text regardless of JS.
  *
- * API surface matches the two current call sites (pricing.tsx, home.tsx)
- * only - not the full Radix Accordion API.
+ * `group/accordion` has a name, so that `group-hover:` inside an item does not
+ * answer to the whole item.
+ *
+ * API surface matches the current call sites only - not the full Radix
+ * Accordion API. An item takes `open` and `onToggle` of <details>.
  */
 
 const AccordionGroupContext = React.createContext<string | undefined>(undefined);
@@ -48,7 +51,12 @@ const AccordionItem = React.forwardRef<HTMLDetailsElement, AccordionItemProps>(
   ({ className, value: _value, ...props }, ref) => {
     const groupName = React.useContext(AccordionGroupContext);
     return (
-      <details ref={ref} name={groupName} className={cn('group border-b', className)} {...props} />
+      <details
+        ref={ref}
+        name={groupName}
+        className={cn('group/accordion border-b', className)}
+        {...props}
+      />
     );
   },
 );
@@ -65,7 +73,7 @@ const AccordionTrigger = React.forwardRef<HTMLElement, React.HTMLAttributes<HTML
       {...props}
     >
       {children}
-      <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180" />
+      <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-open/accordion:rotate-180" />
     </summary>
   ),
 );

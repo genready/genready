@@ -109,9 +109,9 @@ test.describe('Site health report', () => {
   //    locked in the shorter height (collapsible-metric.tsx:43-47).
   // 2. With the Fix 1 wiring in place, HelpPanelProvider fires
   //    GET /api/help/keys as soon as `report` data exists
-  //    (client/src/pages/report.tsx:402,442) - page load, well before the
+  //    (client/src/pages/report/complete-report.tsx) - page load, well before the
   //    crawlability card can even render, since that card is gated behind
-  //    `isComplete` (report.tsx:405,655) and a real scan reaching `complete`
+  //    the status `complete` (report-page.tsx) and a real scan reaching `complete`
   //    takes far longer than a same-origin JSON fetch. Under real,
   //    unintercepted timing there is no reachable window in which a panel
   //    can be opened before the keys resolve, so a faithful run of this test

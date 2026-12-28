@@ -16,8 +16,8 @@ export function AiPageDescription({ aiPromptResults }: AiPageDescriptionProps) {
   const description = stored?.page_description?.result;
   if (description) {
     return (
-      <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
-        <p className="text-xs font-medium text-slate-500 mb-1">How AI understands your page</p>
+      <div className="rounded-lg border border-slate-100 bg-slate-50 p-4">
+        <h3 className="mb-1 text-sm font-semibold text-slate-900">How AI understands your page</h3>
         <p className="text-sm text-slate-700 leading-relaxed">{description}</p>
       </div>
     );
@@ -25,5 +25,5 @@ export function AiPageDescription({ aiPromptResults }: AiPageDescriptionProps) {
 
   const reason = stored?.ai_status?.reason;
   const text = reason && AI_UNAVAILABLE_TEXT[reason];
-  return text ? <p className="text-sm text-slate-600 mt-4">{text}</p> : null;
+  return text ? <p className="text-sm text-slate-600">{text}</p> : null;
 }

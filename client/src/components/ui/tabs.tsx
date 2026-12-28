@@ -16,8 +16,10 @@ import { cn } from '@/lib/utils';
  * other, and doesn't depend on TabsContent being a direct child of Tabs -
  * both matter since real call sites do both.
  *
- * API surface matches the current call sites (api-docs.tsx, mcp-docs.tsx,
- * admin.tsx, content-view-tabs.tsx) only - not the full Radix Tabs API.
+ * With `value` and `onValueChange` the page decides which tab is open, for
+ * example from its address (pages/report). Without them the browser does it.
+ *
+ * API surface matches the current call sites only - not the full Radix Tabs API.
  */
 
 function escapeCssString(value: string): string {
@@ -26,7 +28,9 @@ function escapeCssString(value: string): string {
 
 interface TabsContextValue {
   name: string;
-  defaultValue: string;
+  defaultValue?: string;
+  value?: string;
+  onValueChange?: (value: string) => void;
 }
 
 const TabsContext = React.createContext<TabsContextValue | null>(null);
@@ -38,14 +42,17 @@ function useTabsContext(component: string): TabsContextValue {
 }
 
 interface TabsProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'defaultValue'> {
-  defaultValue: string;
+  defaultValue?: string;
+  /** The open tab, when the page decides it. Give `onValueChange` with it. */
+  value?: string;
+  onValueChange?: (value: string) => void;
 }
 
 const Tabs = React.forwardRef<HTMLDivElement, TabsProps>(
-  ({ defaultValue, className, children, ...props }, ref) => {
+  ({ defaultValue, value, onValueChange, className, children, ...props }, ref) => {
     const name = React.useId();
     return (
-      <TabsContext.Provider value={{ name, defaultValue }}>
+      <TabsContext.Provider value={{ name, defaultValue, value, onValueChange }}>
         <div ref={ref} className={cn('tabs-root', className)} {...props}>
           {children}
         </div>
@@ -75,7 +82,11 @@ interface TabsTriggerProps extends React.LabelHTMLAttributes<HTMLLabelElement> {
 
 const TabsTrigger = React.forwardRef<HTMLLabelElement, TabsTriggerProps>(
   ({ value, className, children, ...props }, ref) => {
-    const { name, defaultValue } = useTabsContext('TabsTrigger');
+    const tabs = useTabsContext('TabsTrigger');
+    const checked =
+      tabs.value === undefined
+        ? { defaultChecked: value === tabs.defaultValue }
+        : { checked: value === tabs.value };
     return (
       <label
         ref={ref}
@@ -89,9 +100,10 @@ const TabsTrigger = React.forwardRef<HTMLLabelElement, TabsTriggerProps>(
             clicking anywhere in the label checks it. */}
         <input
           type="radio"
-          name={name}
+          name={tabs.name}
           value={value}
-          defaultChecked={value === defaultValue}
+          {...checked}
+          onChange={() => tabs.onValueChange?.(value)}
           className="sr-only"
         />
         {children}

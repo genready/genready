@@ -79,3 +79,19 @@ describe('bySeverity', () => {
     expect(sorted).toEqual(['critical', 'high', 'medium', 'low', 'low']);
   });
 });
+
+describe('an open row in print', () => {
+  const html = (defaultOpen: boolean) =>
+    renderToString(
+      h(CollapsibleMetric, { status: 'pass', name: 'Row', defaultOpen, children: 'body' }),
+    );
+
+  // In a hidden tab the row measures no height, and print would cut it.
+  it('has its full height, whatever it measured', () => {
+    expect(html(true)).toContain('print:!max-h-none');
+  });
+
+  it('stays closed when it is closed', () => {
+    expect(html(false)).not.toContain('print:!max-h-none');
+  });
+});

@@ -20,6 +20,6 @@ describe('the colors of the design', () => {
 
   it('only a scan field has the round button', () => {
     const files = linesWith(/variant=.*['"]primary['"]/).map((line) => line.split(':')[0]);
-    expect(files.sort()).toEqual(['components/url-input-form.tsx', 'pages/report.tsx']);
+    expect(files).toEqual(['components/url-input-form.tsx']);
   });
 });

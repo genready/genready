@@ -51,6 +51,8 @@ const SITE_PAGES: { part: string; title: string }[] = [
   { part: 'agent-readiness', title: 'Agent readiness' },
   { part: 'settings', title: 'Site settings' },
 ];
+/** The tabs of a page report in ?tab=. The Summary is the page without it. */
+const REPORT_TABS = ['fixes', 'content', 'crawlability', 'agent-readiness', 'ai-view', 'history'];
 const PHONE = 390;
 const WIDTHS = [PHONE, 800, 1440];
 
@@ -198,6 +200,20 @@ for (const width of WIDTHS) {
       await expect(breadcrumb(page)).toContainText(['Sites', FIXTURE_DOMAIN, 'Pages']);
     });
 
+    test('the tabs of a page report', async ({ page }) => {
+      const id = process.env.E2E_REPORT_ID;
+      test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
+      for (const tab of REPORT_TABS) {
+        const path = `/dashboard/report/${id}?tab=${tab}`;
+        await checkPage(page, { path, entry: 'Pages' }, width);
+        await expect(page).toHaveURL(new RegExp(`[?&]tab=${tab}$`));
+        // A phone shows the closed sections too. A History that was never open is not a report-part.
+        const shown = page.locator('.report-part:visible');
+        if (width < 768) await expect(shown).not.toHaveCount(0);
+        else await expect(shown).toHaveCount(1);
+      }
+    });
+
     test('the start opens the sites', async ({ page }) => {
       await page.goto('/dashboard?ref=mail');
       await expect(page).toHaveURL(/\/dashboard\/domains\?ref=mail$/);
@@ -205,3 +221,64 @@ for (const width of WIDTHS) {
     });
   });
 }
+
+test('the arrow keys move between the tabs of a report, and Back leaves it', async ({ page }) => {
+  const id = process.env.E2E_REPORT_ID;
+  test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
+  await page.goto('/dashboard/scans');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.goto(`/dashboard/report/${id}`);
+  const tab = (name: string) => page.getByRole('radio', { name, exact: true });
+  await tab('Summary').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('Fixes')).toBeChecked();
+  await expect(page).toHaveURL(/[?&]tab=fixes$/);
+  await expect(page.getByText('Fix Checklist')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(page).toHaveURL(/[?&]tab=content$/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).toHaveURL(/[?&]tab=fixes$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dashboard\/scans$/);
+});
+
+test('the score rings open their tab and move the focus to it', async ({ page }) => {
+  const id = process.env.E2E_REPORT_ID;
+  test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
+  await page.goto(`/dashboard/report/${id}`);
+  // The scan field is far down: the page must not jump to it.
+  await expect(page.getByTestId('input-url')).not.toBeFocused();
+  await page
+    .getByRole('button', { name: /Crawlability/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/[?&]tab=crawlability$/);
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Crawlability', exact: true }),
+  ).toBeFocused();
+});
+
+test('print shows the whole report without the menu', async ({ page }) => {
+  const id = process.env.E2E_REPORT_ID;
+  test.skip(!id, 'Set E2E_REPORT_ID to a complete report of this account');
+  await page.goto(`/dashboard/report/${id}?tab=content`);
+  await expect(page.getByRole('radio', { name: 'Content', exact: true })).toBeChecked();
+  await expect(page.locator('.report-part')).toHaveCount(6);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
+  for (const name of [
+    'Summary',
+    'Fixes',
+    'Content',
+    'Crawlability',
+    'Agent readiness',
+    'What AI reads',
+  ]) {
+    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+  }
+  // A History that nobody opened has no chart.
+  await expect(page.getByRole('heading', { level: 2, name: 'History', exact: true })).toBeHidden();
+  // Nothing is cut: the paper is as high as the page.
+  const cut = await page.locator('main').evaluate((main) => main.scrollHeight - main.clientHeight);
+  expect(cut).toBeLessThanOrEqual(1);
+});

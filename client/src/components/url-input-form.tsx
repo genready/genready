@@ -19,6 +19,8 @@ interface UrlInputFormProps {
   variant?: 'light' | 'dark';
   /** The look and the words of the signed-in app. */
   inApp?: boolean;
+  /** 'outline' beside another main button: a view has only one. */
+  buttonVariant?: 'default' | 'outline';
 }
 
 interface ValidationState {
@@ -37,6 +39,7 @@ export function UrlInputForm({
   autoFocus = false,
   variant = 'light',
   inApp = false,
+  buttonVariant = 'default',
 }: UrlInputFormProps) {
   // Home renders this form twice, so a fixed id would point both labels at the first input.
   const inputId = useId();
@@ -51,9 +54,9 @@ export function UrlInputForm({
     }
   }, [initialUrl]);
 
-  // Auto-select text on mount
+  // Auto-select text on mount. In Chrome, select() also takes the focus.
   useEffect(() => {
-    if (inputRef.current && url) {
+    if (autoFocus && inputRef.current && url) {
       inputRef.current.select();
     }
   }, []);
@@ -237,7 +240,7 @@ export function UrlInputForm({
         <div className={inApp ? 'contents' : 'absolute inset-y-0 right-0 flex items-center pr-2'}>
           <Button
             type="submit"
-            variant={inApp ? 'default' : 'primary'}
+            variant={inApp ? buttonVariant : 'primary'}
             size={inApp ? 'lg' : undefined}
             disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
             data-testid="button-analyze"
