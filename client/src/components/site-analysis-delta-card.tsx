@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
+import { useReportPath } from '@/contexts/dashboard-context';
 import { useSiteAnalysisDelta } from '../hooks/use-domains';
 import type { ScoreDelta, PageDeltaEntry } from '../lib/api-domains';
 
@@ -47,6 +48,7 @@ function pathname(url: string): string {
 }
 
 function PageRow({ entry }: { entry: PageDeltaEntry }) {
+  const reportPath = useReportPath();
   const content = (
     <div className="flex items-center justify-between gap-3 py-1.5 px-3 text-sm hover:bg-slate-50 transition-colors">
       <span className="truncate text-blue-700">{pathname(entry.url)}</span>
@@ -61,7 +63,7 @@ function PageRow({ entry }: { entry: PageDeltaEntry }) {
   );
   if (entry.reportId) {
     return (
-      <Link href={`/report/${entry.reportId}`} className="block">
+      <Link href={reportPath(entry.reportId)} className="block">
         {content}
       </Link>
     );

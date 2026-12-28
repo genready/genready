@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
+import { usesAppLayout } from '../client/src/lib/app-paths';
 import { APP_ROUTE_PATTERNS, isKnownAppPath } from './appRoutes';
+import { SITE_PART_NAMES } from './siteParts';
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -11,26 +13,29 @@ function routePaths(file: string): string[] {
   return [...source.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]);
 }
 
-function dashboardPaths(): string[] {
-  return routePaths('client/src/layouts/dashboard-layout.tsx').map((p) =>
-    p === '/' ? '/dashboard' : `/dashboard${p}`,
-  );
-}
+const APP = 'client/src/App.tsx';
+const LAYOUT = 'client/src/layouts/dashboard-layout.tsx';
 
 describe('APP_ROUTE_PATTERNS', () => {
   // A client route missing here would render fine but answer HTTP 404, so
   // crawlers would drop the page. This is the guard against that drift.
   it('covers every top-level client route', () => {
-    const missing = routePaths('client/src/App.tsx').filter((p) => !APP_ROUTE_PATTERNS.includes(p));
+    const missing = routePaths(APP).filter((p) => !APP_ROUTE_PATTERNS.includes(p));
     expect(missing).toEqual([]);
   });
 
-  it('covers every route nested under /dashboard', () => {
-    expect(dashboardPaths().filter((p) => !APP_ROUTE_PATTERNS.includes(p))).toEqual([]);
+  it('covers every route of the app layout', () => {
+    expect(routePaths(LAYOUT).filter((p) => !APP_ROUTE_PATTERNS.includes(p))).toEqual([]);
+  });
+
+  // App.tsx gives these addresses to the layout before it looks at its own routes.
+  it('has each route in the file that renders it', () => {
+    expect(routePaths(LAYOUT).filter((p) => !usesAppLayout(p))).toEqual([]);
+    expect(routePaths(APP).filter(usesAppLayout)).toEqual([]);
   });
 
   it('lists no route the client does not have', () => {
-    const client = new Set([...routePaths('client/src/App.tsx'), ...dashboardPaths()]);
+    const client = new Set([...routePaths(APP), ...routePaths(LAYOUT)]);
     expect(APP_ROUTE_PATTERNS.filter((p) => !client.has(p))).toEqual([]);
   });
 });
@@ -42,6 +47,10 @@ describe('isKnownAppPath', () => {
       '/report/abc-123',
       '/domains/7/analyze',
       '/dashboard/report/abc',
+      '/dashboard/scans',
+      '/dashboard/domains/7/analyze?sa=9',
+      '/dashboard/domains/7/Issues/',
+      ...SITE_PART_NAMES.map((part) => `/dashboard/domains/7/${part}`),
       '/Pricing',
       '/pricing/',
       '/docs/mcp?client=cursor',
@@ -65,6 +74,10 @@ describe('isKnownAppPath', () => {
       '/report',
       '/r/abc',
       '/admin-guide',
+      '/dashboard/domains/7/nope',
+      '/dashboard/domains/7/overview',
+      '/dashboard/domains/7/issues/2',
+      '/domains/7/issues',
       '//',
     ]) {
       expect(isKnownAppPath(p), p).toBe(false);

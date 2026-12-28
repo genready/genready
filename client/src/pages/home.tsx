@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
+import { useAuth } from '@/hooks/use-auth';
+import { reportPathFor } from '@/lib/app-paths';
 import { UrlInputForm } from '@/components/url-input-form';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
@@ -163,6 +165,7 @@ export default function Home() {
 
 function CloudHome() {
   const [, setLocation] = useLocation();
+  const { isAuthenticated } = useAuth();
   const { toast } = useToast();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [initialUrl, setInitialUrl] = useState('');
@@ -210,7 +213,7 @@ function CloudHome() {
       trackEvent('scan_started', { url, domain });
       const response = await analyzeUrl(url);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
-      setLocation(`/report/${response.jobId}`);
+      setLocation(reportPathFor(response.jobId, isAuthenticated));
     } catch (error: unknown) {
       const action = classifyScanError(error);
       if (action.kind === 'signup') {

@@ -7,9 +7,11 @@ import request from 'supertest';
  * poll any report's status; the owner's user id must not ride along.
  */
 
-const { mockGetReportStatus, mockGetQueuePlace } = vi.hoisted(() => ({
+const { mockGetReportStatus, mockGetQueuePlace, viewer } = vi.hoisted(() => ({
   mockGetReportStatus: vi.fn(),
   mockGetQueuePlace: vi.fn(),
+  /** Who asks. Empty: a person without an account. */
+  viewer: { current: {} as { user?: object; account?: object } },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -46,7 +48,10 @@ vi.mock('../services/ai', () => ({ aiService: {} }));
 vi.mock('../services/pdfRender', () => ({ renderPdf: vi.fn() }));
 vi.mock('../auth', () => ({
   authenticateToken: (_req: any, _res: any, next: any) => next(),
-  optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
+  optionalAuthenticateToken: (req: any, _res: any, next: any) => {
+    Object.assign(req, viewer.current);
+    next();
+  },
   requireAdmin: (_req: any, _res: any, next: any) => next(),
 }));
 
@@ -62,6 +67,7 @@ async function app() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  viewer.current = {};
 });
 
 describe('GET /api/report/:jobId/status', () => {
@@ -76,8 +82,44 @@ describe('GET /api/report/:jobId/status', () => {
     const res = await request(await app()).get(`/api/report/${REPORT_ID}/status`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id: REPORT_ID, status: 'processing', url: 'https://example.com/' });
+    expect(res.body).toEqual({
+      id: REPORT_ID,
+      status: 'processing',
+      url: 'https://example.com/',
+      isOwner: false,
+    });
     expect(JSON.stringify(res.body)).not.toContain('owner-1');
+  });
+
+  // The app shows a report in its own layout only to the account that has it.
+  describe('isOwner', () => {
+    const as = (id: string, ownerId: string, role = 'user') => ({
+      user: { id, role },
+      account: { actorId: id, ownerId },
+    });
+    it.each([
+      ['the owner', as('owner-1', 'owner-1'), 'owner-1', true],
+      ['a member of the team of the owner', as('member-1', 'owner-1'), 'owner-1', true],
+      ['another account', as('other-1', 'other-1'), 'owner-1', false],
+      ['an admin', as('admin-1', 'admin-1', 'admin'), 'owner-1', false],
+      ['a person without an account', {}, 'owner-1', false],
+      ['an account, for a report without an owner', as('u-1', 'u-1'), null, false],
+      ['nobody, for a report without an owner', {}, null, false],
+    ])('%s', async (_who, who, userId, isOwner) => {
+      viewer.current = who;
+      mockGetQueuePlace.mockResolvedValue(undefined);
+      for (const status of ['queued', 'complete']) {
+        mockGetReportStatus.mockResolvedValue({
+          id: REPORT_ID,
+          userId,
+          status,
+          createdAt: new Date(),
+        });
+        const res = await request(await app()).get(`/api/report/${REPORT_ID}/status`);
+        expect(res.body.isOwner, status).toBe(isOwner);
+        expect(res.body).not.toHaveProperty('userId');
+      }
+    });
   });
 
   it('tells a queued scan its place in line and when it should start', async () => {

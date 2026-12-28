@@ -1,9 +1,10 @@
 import { isHiddenPage } from './selfHostPages';
+import { SITE_PART_NAMES } from './siteParts';
 
 /**
  * Every path the client router renders a real page for, mirrored from the
- * <Route path> declarations in client/src/App.tsx and, under /dashboard, from
- * client/src/layouts/dashboard-layout.tsx.
+ * <Route path> declarations in client/src/App.tsx and, for the pages of the
+ * signed-in app, in client/src/layouts/dashboard-layout.tsx.
  *
  * The SPA fallback in server/static.ts answers any other path with HTTP 404
  * (the client still renders its not-found view from the same shell). Without
@@ -57,22 +58,23 @@ export const APP_ROUTE_PATTERNS: readonly string[] = [
   '/domains',
   '/domains/:id/analyze',
   '/domains/:id',
-  // Nested router: dashboard-layout.tsx renders these relative to /dashboard.
   '/dashboard',
+  '/dashboard/scans',
   '/dashboard/report/:jobId',
   '/dashboard/domains/:id/analyze',
+  '/dashboard/domains/:id/:part',
   '/dashboard/domains/:id',
   '/dashboard/domains',
 ];
 
+function segmentSource(segment: string): string {
+  // A site has a fixed list of parts. Any other name is a page that does not exist.
+  if (segment === ':part') return `(?:${SITE_PART_NAMES.join('|')})`;
+  return segment.startsWith(':') ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function toMatcher(pattern: string): RegExp {
-  const body = pattern
-    .split('/')
-    .filter(Boolean)
-    .map((segment) =>
-      segment.startsWith(':') ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-    )
-    .join('/');
+  const body = pattern.split('/').filter(Boolean).map(segmentSource).join('/');
   // Case-insensitive with an optional trailing slash, because Express serves
   // `/Pricing` and `/pricing/` to the same handler and a false 404 on a real
   // page is worse than the soft 200 this replaces.

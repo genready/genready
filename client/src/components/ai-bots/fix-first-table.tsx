@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { AiBotPage } from '@shared/aiBotTypes';
+import { appReportPath } from '@/lib/app-paths';
 import { botNames, COPY, pagesCaption, problemText } from '@/lib/ai-bots';
 import { formatCount } from '@shared/numberText';
 import { pagePath } from '@/lib/page-path';
@@ -27,7 +28,12 @@ function RowAction({ page, path, hasIssues }: RowProps & { path: string }) {
   const label = `${COPY.open} ${path}`;
   if (page.reportId) {
     return (
-      <Link href={`/report/${page.reportId}`} data-button aria-label={label} className={linkButton}>
+      <Link
+        href={appReportPath(page.reportId)}
+        data-button
+        aria-label={label}
+        className={linkButton}
+      >
         {COPY.open}
       </Link>
     );

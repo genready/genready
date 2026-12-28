@@ -583,7 +583,10 @@ Contact us today to get started...`;
                   className="h-7 px-2 text-xs"
                 >
                   <Zap className="w-3 h-3 mr-1" />
-                  Fast Crawlers
+                  <span>
+                    Fast
+                    <span className="max-sm:hidden"> Crawlers</span>
+                  </span>
                 </Button>
                 <Button
                   variant={activeTab === 'deep' ? 'default' : 'outline'}
@@ -592,7 +595,10 @@ Contact us today to get started...`;
                   className="h-7 px-2 text-xs"
                 >
                   <Search className="w-3 h-3 mr-1" />
-                  Deep Crawlers
+                  <span>
+                    Deep
+                    <span className="max-sm:hidden"> Crawlers</span>
+                  </span>
                 </Button>
               </div>
             </div>

@@ -74,6 +74,34 @@ describe('page views', () => {
     expect(sent.map(({ url }) => url)).toEqual([`${window.location.origin}/auth/login`]);
   });
 
+  it('counts one view when a counted page replaces its address', async () => {
+    const { origin } = window.location;
+    await open('/report/a');
+    await wait();
+    const { continuePageView } = await import('./page-views');
+    await act(async () => {
+      continuePageView();
+      window.history.replaceState(null, '', '/dashboard/report/a');
+    });
+    await wait();
+    expect(sent.map(({ url }) => url)).toEqual([`${origin}/report/:jobId`]);
+    // The next page counts again.
+    await go('/api-keys');
+    await wait();
+    expect(sent.map(({ url }) => url)).toEqual([`${origin}/report/:jobId`, `${origin}/api-keys`]);
+  });
+
+  it('counts the new address when the page forwards before it is counted', async () => {
+    await open('/domains');
+    const { continuePageView } = await import('./page-views');
+    await act(async () => {
+      continuePageView();
+      window.history.replaceState(null, '', '/dashboard/domains');
+    });
+    await wait();
+    expect(sent.map(({ url }) => url)).toEqual([`${window.location.origin}/dashboard/domains`]);
+  });
+
   it('does nothing without the script', async () => {
     vi.stubGlobal('umami', undefined);
     await open('/pricing');

@@ -154,7 +154,7 @@ export default function ForgotPasswordPage() {
                   Remember your password?{' '}
                   <Button
                     variant="link"
-                    className="p-0 h-auto text-blue-600 hover:text-blue-800 font-medium"
+                    className="p-0 h-auto max-md:min-h-0 text-blue-600 hover:text-blue-800 font-medium"
                     onClick={() => setLocation('/auth/login')}
                     type="button"
                     data-testid="link-login"

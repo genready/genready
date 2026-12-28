@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Router, Route } from 'wouter';
+import { Router } from 'wouter';
 import type { FixFilesResponse } from '@shared/fixFiles';
 import { FixFilesSection, ReportFixFiles } from './fix-files-section';
 import { DomainFixFilesCard, DomainFixFilesView } from './domain-fix-files-card';
@@ -63,16 +63,8 @@ function proResponse(domainId: string | null = null): FixFilesResponse {
   };
 }
 
-/** Renders at `path`, either top-level or inside the /dashboard nest. */
-function render(node: ReactNode, path = '/report/abc'): string {
-  return renderToString(
-    <Router ssrPath={path}>
-      <Route path="/dashboard" nest>
-        {node}
-      </Route>
-      <Route path="/report/:id">{node}</Route>
-    </Router>,
-  );
+function render(node: ReactNode): string {
+  return renderToString(<Router ssrPath="/report/abc">{node}</Router>);
 }
 
 function hrefsOf(html: string): string[] {
@@ -177,7 +169,7 @@ describe('FixFilesSection', () => {
     expect(html).not.toContain('Nothing to change');
   });
 
-  it('points a Pro viewer at their site report for llms.txt, from inside the dashboard too', () => {
+  it('points a Pro viewer at their site report for llms.txt', () => {
     const DOMAIN = '22222222-2222-2222-2222-222222222222';
     const node = (
       <FixFilesSection
@@ -187,10 +179,7 @@ describe('FixFilesSection', () => {
         isAuthenticated
       />
     );
-    expect(hrefsOf(render(node))).toContain(`/domains/${DOMAIN}`);
-    const nested = hrefsOf(render(node, '/dashboard/report/abc'));
-    expect(nested).toContain(`/domains/${DOMAIN}`);
-    expect(nested).not.toContain(`/dashboard/domains/${DOMAIN}`);
+    expect(hrefsOf(render(node))).toContain(`/dashboard/domains/${DOMAIN}`);
   });
 
   it('sends a Pro viewer without that site to the domains page', () => {
@@ -202,7 +191,7 @@ describe('FixFilesSection', () => {
         isAuthenticated
       />,
     );
-    expect(hrefsOf(html)).toContain('/domains');
+    expect(hrefsOf(html)).toContain('/dashboard/domains');
   });
 
   it('explains to everyone else that llms.txt needs a site analysis', () => {

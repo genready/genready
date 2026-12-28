@@ -20,11 +20,13 @@ const buttonVariants = cva(
         ghost: 'rounded-lg hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
+      // On a phone every button is 44 px high, for a finger. A minimum, so that
+      // a height from the caller counts only on a larger screen.
       size: {
-        default: 'h-10 px-4 py-2',
-        sm: 'h-9 px-3',
+        default: 'h-10 px-4 py-2 max-md:min-h-11',
+        sm: 'h-9 px-3 max-md:min-h-11',
         lg: 'h-11 px-8',
-        icon: 'h-10 w-10',
+        icon: 'h-10 w-10 max-md:min-h-11 max-md:min-w-11',
       },
     },
     compoundVariants: [

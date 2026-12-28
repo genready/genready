@@ -4,6 +4,7 @@ import { useStartTargetedAnalysis } from '../hooks/use-domains';
 import type { AggregatedIssue } from '../lib/api-domains';
 import { IssueCard } from './issue-card';
 import { useToast } from '../hooks/use-toast';
+import { siteScanPath } from '@/lib/app-paths';
 import { describeSiteRunError } from '../lib/site-run-errors';
 
 interface Props {
@@ -55,7 +56,7 @@ export function DomainIssuesSection({ issues, isLoading, domainId, readOnly }: P
       { urls, issue: { metric: issue.metric, title: issue.metric } },
       {
         onSuccess: (res) => {
-          navigate(`/domains/${domainId}/analyze?sa=${res.siteAnalysisId}`);
+          navigate(siteScanPath(domainId, res.siteAnalysisId));
         },
         onError: (err) => {
           toast({ title: 'Re-scan not started', description: describeSiteRunError(err) });

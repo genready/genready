@@ -20,7 +20,7 @@ describe('DomainNotFound', () => {
 
     expect(html).toContain('Site not found');
     expect(html).toContain('may have been deleted');
-    expect(html).toContain('href="/domains"');
+    expect(html).toContain('href="/dashboard/domains"');
   });
 });
 

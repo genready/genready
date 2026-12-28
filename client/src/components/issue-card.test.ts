@@ -45,8 +45,9 @@ function issue(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function render(props: Record<string, unknown>) {
+async function render(props: Record<string, unknown>, insideDashboard = false) {
   const { IssueCard } = await import('./issue-card');
+  const { DashboardContext } = await import('@/contexts/dashboard-context');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   // wouter's default location hook reads window.location, which does not
   // exist under vitest's node environment; a static hook stands in for it.
@@ -58,7 +59,11 @@ async function render(props: Record<string, unknown>) {
       createElement(
         Router as any,
         { hook: staticHook as any },
-        createElement(IssueCard as any, { onToggle: () => {}, ...props }),
+        createElement(
+          DashboardContext.Provider,
+          { value: { insideDashboard } },
+          createElement(IssueCard as any, { onToggle: () => {}, ...props }),
+        ),
       ),
     ),
   ).replace(/<!-- -->/g, '');
@@ -92,6 +97,13 @@ describe('IssueCard', () => {
       expect(html).toContain(`/report/r${i}`);
     }
     expect(html).toContain('Example pages (25 shown)');
+  });
+
+  // The same card is on the public page of a shared site report.
+  it('links to the report in the app, and to the public report for a link viewer', async () => {
+    const props = { issue: issue(), expanded: true };
+    expect(await render(props, true)).toContain('href="/dashboard/report/r0"');
+    expect(await render(props)).toContain('href="/report/r0"');
   });
 
   it('collapses the shared middle of a path so chips stay distinguishable', async () => {
