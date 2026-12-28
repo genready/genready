@@ -106,7 +106,7 @@ export function DomainAnalysisReset() {
         <CardDescription>
           Wipe a site's scan history so a fresh section-based run can be started and tested end to
           end. This also clears the weekly/monthly frequency limit for that site, since the limit is
-          derived from the analysis rows being deleted. Remove takes a site out of its account, for
+          derived from the site scans being deleted. Remove takes a site out of its account, for
           example when another account cannot connect it. Removed sites stay in the list with a
           Removed mark.
         </CardDescription>
@@ -129,7 +129,7 @@ export function DomainAnalysisReset() {
                   <th className="text-left p-3 font-medium">Hostname</th>
                   <th className="text-left p-3 font-medium">Owner</th>
                   <th className="text-left p-3 font-medium">Verification</th>
-                  <th className="text-left p-3 font-medium">Analyses</th>
+                  <th className="text-left p-3 font-medium">Site scans</th>
                   <th className="text-left p-3 font-medium">Latest Status</th>
                   <th className="text-left p-3 font-medium">Latest Run</th>
                   <th className="text-left p-3 font-medium">Actions</th>
@@ -216,7 +216,7 @@ export function DomainAnalysisReset() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Reset analysis history for {confirmDomain?.hostname}?
+              Reset the scan history for {confirmDomain?.hostname}?
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmDomain && formatResetConfirmationCopy(confirmDomain)}
@@ -228,7 +228,7 @@ export function DomainAnalysisReset() {
               disabled={resetMutation.isPending}
               onClick={() => confirmDomain && resetMutation.mutate(confirmDomain.id)}
             >
-              {resetMutation.isPending ? 'Resetting...' : 'Reset analyses'}
+              {resetMutation.isPending ? 'Resetting...' : 'Reset site scans'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -59,9 +59,9 @@ export function monthlyEquivalent(annualPrice: number): number {
 export function proBullets(sites: number): string[] {
   return [
     'Everything in Free',
-    `${siteWord(sites)}, each checked every week`,
+    `${siteWord(sites)}, each with a weekly site scan`,
     'Ready-to-commit robots.txt, llms.txt and JSON-LD',
-    'Each weekly check shows which fixes worked and which still hold',
+    'Each weekly site scan shows which fixes worked and which still hold',
     'Search Console history and fix before/after',
     'AI bot visits from Cloudflare: who came, who was refused',
     'PDF reports with score history',
@@ -75,7 +75,7 @@ export function proBullets(sites: number): string[] {
 export function agencyBullets(sites: number, seats: number): string[] {
   return [
     'Everything in Pro',
-    `${sites} client sites, each checked every week`,
+    `${sites} client sites, each with a weekly site scan`,
     `${seats} seats: you and ${seats - 1} colleagues`,
     'Read-only client logins under your name and colors',
     'White-label PDF report with your brand',
@@ -187,7 +187,7 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
           label: 'Pages you can scan on a schedule',
           values: perPlan((p) => (p.scheduledScans ? fmt(p.scheduledScans) : 'None')),
         },
-        { label: 'Score changes between checks', values: paidOnly(true) },
+        { label: 'Score changes between site scans', values: paidOnly(true) },
       ],
     },
     {
@@ -341,7 +341,7 @@ export const faqs = [
   },
   {
     q: 'Why should I pay for AI readiness analysis?',
-    a: 'Scanning is free, so start there. Pay when you want your AI agent to do the work. Add GenReady to your agent and it runs the analysis and the fixes. The weekly check then shows whether each fix still holds.',
+    a: 'Scanning is free, so start there. Pay when you want your AI agent to do the work. Add GenReady to your agent and it runs the analysis and the fixes. The weekly site scan then shows whether each fix still holds.',
   },
 ];
 
@@ -356,7 +356,7 @@ export const OFFER_TIERS = PUBLIC_PLAN_NAMES.map((key) => {
     name: planDisplayName(key),
     price: String(p.monthlyPrice),
     description: p.monthlyPrice
-      ? `${siteWord(p.monitoredDomains)}, each checked every week. ${p.description}`
+      ? `${siteWord(p.monitoredDomains)}, each with a weekly site scan. ${p.description}`
       : `Single page scans with full scores, ${siteWord(p.monitoredDomains)}, fix checklist on every scan`,
   };
 });

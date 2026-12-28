@@ -324,7 +324,7 @@ export function CrawlabilityAnalysis({
     visibilityStatus = 'average';
     visibilityMessage = `Your site appears to be built with ${framework}. In tests, most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) read only the raw HTML. We couldn't fully measure how much of your content is visible without JavaScript.`;
     visibilityRecommendation =
-      'Re-run the analysis or ensure your site responds to our test crawler.';
+      'Scan the page again or ensure your site responds to our test crawler.';
   } else if (isListingPage && missingPercent != null && missingPercent < 10) {
     visibilityStatus = 'pass';
     visibilityMessage = `Your site is built with ${framework} and serves this listing page through server-side rendering, so its content is in the initial HTML and AI crawlers can read it without running JavaScript.`;
@@ -417,7 +417,7 @@ export function CrawlabilityAnalysis({
   let extractableMessage: string;
   if (!extractableContent) {
     extractableMessage =
-      'Not measured for this report. Run the analysis again to see how much of this page AI text extractors keep.';
+      'Not measured for this report. Scan the page again to see how much of this page AI text extractors keep.';
   } else if (extractablePercent == null) {
     extractableMessage = `Not measured: this page has only ${mainTextWords} words of main text, too few to judge.`;
   } else if (extractableFails) {

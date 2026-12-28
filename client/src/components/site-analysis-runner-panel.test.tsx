@@ -72,7 +72,7 @@ describe('SiteAnalysisRunnerPanel', () => {
 
   it('says how many pages could not be scanned', () => {
     const html = render('complete', false, { completedPages: 9, failedPages: 1 });
-    expect(html.replace(/<!-- -->/g, '')).toContain('9 / 10 pages analyzed');
+    expect(html.replace(/<!-- -->/g, '')).toContain('9 / 10 pages scanned');
     expect(html).toContain('1 page could not be scanned.');
     expect(render('complete')).not.toContain('could not be scanned');
   });

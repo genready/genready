@@ -89,7 +89,9 @@ describe('Pricing page', () => {
   });
 
   it('states the site count on every card', () => {
-    expect(card('pro')).toContain(`${PLANS.pro3.monitoredDomains} sites, each checked every week`);
+    expect(card('pro')).toContain(
+      `${PLANS.pro3.monitoredDomains} sites, each with a weekly site scan`,
+    );
     expect(card('agency')).toContain(`${PLANS.agency10.monitoredDomains} client sites`);
   });
 

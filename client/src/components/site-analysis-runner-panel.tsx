@@ -102,7 +102,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
             Found {siteAnalysis.discoveredUrls.length} pages
           </h2>
           <p className="text-gray-600 mb-5 text-sm">
-            Choose which pages to analyze. Utility pages (contact, privacy, etc.) are excluded by
+            Choose which pages to scan. Utility pages (contact, privacy, etc.) are excluded by
             default.
           </p>
           <PageTypeCurationTable
@@ -129,7 +129,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
     return (
       <div>
         <div className="flex items-center justify-between mb-1">
-          <h2 className="text-xl font-semibold">{isPaused ? 'Paused' : 'Analyzing…'}</h2>
+          <h2 className="text-xl font-semibold">{isPaused ? 'Paused' : 'Scanning…'}</h2>
           {isPaused ? (
             <Button type="button" onClick={() => resumeRun()} disabled={resuming}>
               <Play aria-hidden />
@@ -172,7 +172,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
       <div>
         <h2 className="text-xl font-semibold mb-1">Scan complete</h2>
         <div className="text-gray-600 mb-5 text-sm">
-          {done} / {total} pages analyzed
+          {done} / {total} pages scanned
           {unscanned && <div>{unscanned}</div>}
         </div>
         {pages.length > 0 && <RankedPagesTable pages={pages} />}

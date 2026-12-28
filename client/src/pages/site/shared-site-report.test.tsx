@@ -148,7 +148,7 @@ const REPORT = [
 ];
 /** A request to scan, and words about the sites of the reader. */
 const NOT_FOR_A_READER =
-  /Scan the site|Scan again|Run a new analysis|Run the same kind|your sites|start a new analysis|try again/i;
+  /Scan the site|Scan again|Run a new analysis|Scan the page again|Run the same kind|your sites|start a new analysis|try again/i;
 
 const blocked = { bot: 'GPTBot', purpose: 'training', fullyBlocked: true, blockedSections: [] };
 const CHECKS = {
@@ -458,7 +458,7 @@ describe('a check that the report does not have', () => {
   it('asks the owner for a new scan', () => {
     view.real = true;
     expect(renderToString(<AiAccessMap check={undefined} />)).toContain(
-      'Run a new analysis to get this check.',
+      'Scan the site again to get this check.',
     );
   });
 });

@@ -208,8 +208,8 @@ export default function Pricing() {
           <p className="text-lg text-slate-500 max-w-2xl mx-auto">
             Scanning and scores are free, forever: up to {PLANS.free.scansPerDayPerUser} scans a day
             on Free, with no limit on paid plans. Paid plans cover {SMALLEST_PAID_SITES} to{' '}
-            {LARGEST_PAID_SITES} sites, and each site gets a weekly check and ready-to-commit fix
-            files. Add GenReady to your AI agent. It runs the analysis and the fixes.
+            {LARGEST_PAID_SITES} sites, and each site gets a weekly site scan and ready-to-commit
+            fix files. Add GenReady to your AI agent. It runs the analysis and the fixes.
           </p>
         </div>
       </div>

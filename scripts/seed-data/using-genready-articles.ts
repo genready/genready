@@ -45,13 +45,14 @@ export const usingGenreadyArticles: SeedArticle[] = [
       'Add your site, prove that you own it with a DNS record, a meta tag or a file, and follow its score over time.',
     content: `
 <h2>Why verify a site</h2>
-<p>Anyone can scan a single page. When you add a site, you also get what works across many pages: a site scan, a score history, and a list of the problems that repeat. Verification proves that the site is yours. After it, page scans of the site join its history, no other account can claim it, and you can track its AI visibility and its AI bot visits.</p>
-<p>The number of sites that you can add depends on your plan, and site scans are part of the paid plans. See the <a href="/pricing">pricing page</a> for current limits.</p>
+<p>Anyone can scan a single page. When you add a site, you also get what works across many pages: a site scan, a score history, and a list of the problems that repeat. Verification proves that the site is yours. After it, page scans of the site join its history and no other account can claim it. AI visibility tracking and AI bot visits also need a verified site.</p>
+<p>The number of sites that you can add depends on your plan, and site scans, AI visibility tracking and AI bot visits are part of the paid plans. See the <a href="/pricing">pricing page</a> for current limits.</p>
 
 <h2>Add the site</h2>
 <ol>
 <li>Click <a href="/dashboard/domains">Sites</a> in the sidebar, then click <strong>Add a site</strong>.</li>
 <li>Enter the address of your site, for example <code>example.com</code>, and click <strong>Scan the site</strong>. On a Free account, GenReady adds the site and does not scan it.</li>
+<li>On a paid plan, the scan starts and GenReady finds the pages of the site. Choose which sections to scan, then click <strong>Scan the site</strong>. GenReady scans the pages only after this click.</li>
 </ol>
 
 <h2>Verify the site</h2>
@@ -82,8 +83,9 @@ export const usingGenreadyArticles: SeedArticle[] = [
 </ul>
 <p>Leave the record, tag or file in place after verifying. We recheck ownership from time to time.</p>
 
-<h2>Scan the site</h2>
-<p>Open the site and click <strong>Scan the site</strong>. GenReady finds the pages, and you choose which sections to scan. Your plan sets how many pages one site scan can cover. <strong>Overview</strong> then shows the score of the site and how it moves between scans. <strong>Issues and fixes</strong> in the sidebar lists the problems that affect the most pages. To repeat the scan later, click <strong>Scan again</strong>.</p>
+<h2>Read the results</h2>
+<p>Your plan sets how many pages one site scan can cover. When the scan is complete, <strong>Overview</strong> shows the score of the site and how it moves between scans. <strong>Issues and fixes</strong> in the sidebar lists the problems that affect the most pages. To repeat the scan later, click <strong>Scan again</strong>.</p>
+<p>A site without a scan, for example one that you added on a Free account before you changed to a paid plan, has the button <strong>Scan the site</strong> on <strong>Overview</strong>.</p>
 
 <div class="tip">
 <h3>💡 Quick win</h3>

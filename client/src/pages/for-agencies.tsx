@@ -108,7 +108,7 @@ const TEAM_AND_CLIENTS = [
 const FAQS = [
   {
     q: 'How is this different from running scans one page at a time?',
-    a: 'A page scan tells you about that URL. A site scan discovers the site, classifies every page by type, clusters it into sections, and answers questions that only exist at site level: does robots.txt admit each AI crawler, does llms.txt cover the pages worth quoting, which template is missing its schema, which section is dragging the average down.',
+    a: 'A page scan tells you about one URL. A site scan finds the pages of the site, classifies every page by type, clusters it into sections, and answers questions that only exist at site level: does robots.txt admit each AI crawler, does llms.txt cover the pages worth quoting, which template is missing its schema, which section is dragging the average down.',
   },
   {
     q: 'What does white-label actually change?',
@@ -124,7 +124,7 @@ const FAQS = [
   },
   {
     q: 'What if I only manage a couple of sites?',
-    a: `Then Pro is the right plan. It covers ${PRO.monitoredDomains} to ${PRO5.monitoredDomains} sites for one person, each checked every week, with full recommendations and PDF export. ${AGENCY.label} is for ${AGENCY.monitoredDomains} to ${AGENCY50.monitoredDomains} client sites, ${SEATS_SMALL} to ${SEATS_LARGE} seats, client logins and your own branding on the output.`,
+    a: `Then Pro is the right plan. It covers ${PRO.monitoredDomains} to ${PRO5.monitoredDomains} sites for one person, each with a weekly site scan, full recommendations and PDF export. ${AGENCY.label} is for ${AGENCY.monitoredDomains} to ${AGENCY50.monitoredDomains} client sites, ${SEATS_SMALL} to ${SEATS_LARGE} seats, client logins and your own branding on the output.`,
   },
   {
     q: 'Do my colleagues need their own paid plan?',
@@ -249,7 +249,7 @@ export default function ForAgencies() {
                   v: AGENCY50.monitoredDomains,
                   l: `client sites on the largest ${AGENCY50.label} plan`,
                 },
-                { v: 'Weekly', l: 'check of every site' },
+                { v: 'Weekly', l: 'site scan of every site' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-blue-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
@@ -365,7 +365,8 @@ export default function ForAgencies() {
                 <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
                   <li>
-                    {PRO.monitoredDomains} to {PRO5.monitoredDomains} sites, each checked every week
+                    {PRO.monitoredDomains} to {PRO5.monitoredDomains} sites, each with a weekly site
+                    scan
                   </li>
                   <li>Ready-to-commit fix files</li>
                   <li>PDF export with score history</li>
@@ -384,8 +385,8 @@ export default function ForAgencies() {
                 <p className="mt-1 text-sm text-slate-500">{AGENCY.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-700">
                   <li className="font-medium">
-                    {AGENCY.monitoredDomains} to {AGENCY50.monitoredDomains} client sites, each
-                    checked every week
+                    {AGENCY.monitoredDomains} to {AGENCY50.monitoredDomains} client sites, each with
+                    a weekly site scan
                   </li>
                   <li className="font-medium">
                     {AGENCY.seats} to {AGENCY50.seats} seats for your team

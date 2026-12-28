@@ -34,3 +34,22 @@ export function linesWith(pattern: RegExp, { allow = [], only }: Scope = {}): st
       .flatMap((line, i) => (pattern.test(line) ? [`${name}:${i + 1}: ${line.trim()}`] : []));
   });
 }
+
+/**
+ * Each match in a file, as `file: text around it`. It reads the whole file with
+ * one space for each run of white space, so a text over two lines counts.
+ * Comments do not count.
+ */
+export function textsWith(pattern: RegExp, { allow = [] }: Pick<Scope, 'allow'> = {}): string[] {
+  const global = new RegExp(pattern.source, `${pattern.flags.replace('g', '')}g`);
+  return sourceFiles(ROOT).flatMap((file) => {
+    const name = relative(ROOT, file);
+    if (allow.includes(name)) return [];
+    const text = readFileSync(file, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1')
+      .replace(/\s+/g, ' ');
+    return [...text.matchAll(global)].map(
+      (match) => `${name}: ${text.slice(Math.max(0, match.index - 40), match.index + 60)}`,
+    );
+  });
+}

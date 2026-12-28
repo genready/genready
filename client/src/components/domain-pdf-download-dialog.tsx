@@ -149,7 +149,7 @@ function PdfDownloadForm(props: DomainPdfDownloadDialogProps) {
       <DialogHeader>
         <DialogTitle>Download PDF report</DialogTitle>
         <DialogDescription>
-          You get the full site report as a PDF to share or print.
+          You get the report of the whole site as a PDF to share or print.
         </DialogDescription>
       </DialogHeader>
 

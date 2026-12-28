@@ -547,7 +547,7 @@ export function registerGenReadyTools(
     {
       title: 'Scan a whole site',
       description:
-        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
+        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run. Returns immediately. Over an API key it requires the Start site scans (site:analyze) scope.',
       inputSchema: {
         domain_id: z.string().uuid().describe('Domain ID from list_domains'),
         max_pages: z
