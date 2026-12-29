@@ -35,6 +35,7 @@ async function shot(page, size, name, full = false) {
 }
 
 let refusedId;
+let otherSiteId;
 /** The menu of the signed-in app: who is signed in, no plan name, nothing too wide. */
 async function checkMenu(page, where) {
   const nav = page
@@ -49,6 +50,75 @@ async function checkMenu(page, where) {
     problems.push(`${where}: plan name in the menu: ${footer}`);
   const wide = await nav.evaluate((el) => el.scrollWidth - el.clientWidth);
   if (wide > 0) problems.push(`${where}: the menu is ${wide} px too wide`);
+  // The open site stands as text above its parts. The control for the choice of a site is gone.
+  const onSite = /\/dashboard\/domains\/[^/]+/.test(page.url());
+  const openSite = nav.getByTestId('open-site');
+  const name = (await openSite.count()) ? (await openSite.innerText()).trim() : null;
+  if (onSite !== (name !== null) || (onSite && !name))
+    problems.push(`${where}: open site in the menu: ${name}`);
+}
+
+/** The width of the menu: keys, saved values, small windows. */
+async function checkWidth(page, size, siteId, otherId) {
+  const handle = page.getByRole('separator', { name: 'Width of the menu' });
+  const now = async () => Math.round((await handle.locator('..').boundingBox()).width);
+  const expect = (what, got, low, high = low) => {
+    console.log(`${size} width ${what}: ${got}`);
+    if (got < low || got > high)
+      problems.push(`${size} width ${what}: ${got}, not ${low} to ${high}`);
+  };
+  await page.goto(`/dashboard/domains/${siteId}`);
+  expect('at the start', await now(), 288);
+  await handle.focus();
+  await page.keyboard.press('ArrowRight');
+  expect('after one key', await now(), 304);
+  await page.keyboard.press('End');
+  expect('widest', await now(), 480);
+  await page.reload();
+  expect('widest after a reload', await now(), 480);
+  await shot(page, size, 'width-widest');
+  for (const width of [1280, 1024, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of [
+      '/dashboard/scans',
+      '/dashboard/domains',
+      `/dashboard/domains/${siteId}/pages`,
+      '/api-keys',
+      '/admin',
+    ]) {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle').catch(() => {});
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (over > 0) problems.push(`${width} px, widest menu, ${path}: ${over} px too wide`);
+    }
+    if (await handle.count()) console.log(`${width} px: menu ${await now()}`);
+    await shot(page, size, `width-window-${width}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const [saved, low, high] of [
+    ['broken', 288, 288],
+    ['-50', 288, 288],
+    ['Infinity', 288, 288],
+    ['99999', 480, 480],
+    ['5', 220, 220],
+  ]) {
+    await page.evaluate((v) => localStorage.setItem('genready_sidebar_width', v), saved);
+    await page.reload();
+    expect(`with the saved value ${saved}`, await now(), low, high);
+  }
+  await shot(page, size, 'width-smallest');
+  await handle.dblclick();
+  expect('after a double click', await now(), 288);
+  // The list of sites is now the way to change the site.
+  await page.goto(`/dashboard/domains/${siteId}/issues`);
+  await page.getByRole('list', { name: 'List of sites' }).getByText('example.org').click();
+  await page
+    .waitForURL(new RegExp(`/dashboard/domains/${otherId}`), { timeout: 10_000 })
+    .catch(() => problems.push(`${size}: a click on the other site stays on ${page.url()}`));
+  await shot(page, size, 'other-site');
+  const open = await page.getByTestId('open-site').innerText();
+  console.log(`other site: ${page.url().replace(copy.url(), '')} ${open}`);
+  if (open.trim() !== 'example.org') problems.push(`${size}: open site is ${open}`);
 }
 async function tour(browser, size, viewport, reportId, siteId, state) {
   const context = await browser.newContext({
@@ -126,6 +196,10 @@ async function tour(browser, size, viewport, reportId, siteId, state) {
       `${size} ${state}-${name} ${answer?.status()} ${page.url().replace(copy.url(), '')}`,
     );
   }
+  if (state === 'used' && viewport.width > 500)
+    await checkWidth(page, size, siteId, otherSiteId).catch((e) =>
+      problems.push(`${size}: check of the width stopped: ${e.message.slice(0, 200)}`),
+    );
   await page.goto('/dashboard/scans');
   if (viewport.width < 500) {
     const open = page.getByRole('button', { name: /menu/i }).first();
@@ -267,6 +341,8 @@ try {
   const site = await visitor.post('/api/domains', { hostname: 'example.com' });
   console.log('site', site.status, site.text.slice(0, 200));
   const siteId = site.data?.domain?.id ?? site.data?.id;
+  const other = await visitor.post('/api/domains', { hostname: 'example.org' });
+  otherSiteId = other.data?.domain?.id ?? other.data?.id;
   for (const [size, viewport] of sizes)
     await tour(browser, size, viewport, data.jobId, siteId, 'used');
 } finally {
