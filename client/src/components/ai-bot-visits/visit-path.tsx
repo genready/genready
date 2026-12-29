@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from 'react';
 import { Ban, Check, Minus } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { EXAMPLE } from './example-data';
 
 interface StepProps {
@@ -13,16 +14,25 @@ interface StepProps {
   line?: ReactNode;
   verdict: ReactNode;
   children: ReactNode;
+  stacked: boolean;
 }
 
-// The line runs down on a phone and to the right from 768 px.
-const lineBase =
-  'absolute left-[15px] top-8 bottom-0 border-l-2 md:left-8 md:right-0 md:bottom-auto md:top-[15px] md:border-l-0 md:border-t-2';
+// The line runs down on a phone, and to the right from 768 px if the path has the full width.
+const lineClass = (stacked: boolean) =>
+  cn(
+    'absolute left-[15px] top-8 bottom-0 border-l-2',
+    !stacked && 'md:left-8 md:right-0 md:bottom-auto md:top-[15px] md:border-l-0 md:border-t-2',
+  );
 const nodeBase = 'absolute left-0 top-0 flex h-8 w-8 items-center justify-center rounded-full';
 
-function Step({ place, node, line, verdict, children }: StepProps) {
+function Step({ place, node, line, verdict, children, stacked }: StepProps) {
   return (
-    <li className="relative pb-8 pl-12 last:pb-0 md:pb-0 md:pl-0 md:pr-6 md:pt-12 md:last:pr-0">
+    <li
+      className={cn(
+        'relative pb-8 pl-12 last:pb-0',
+        !stacked && 'md:pb-0 md:pl-0 md:pr-6 md:pt-12 md:last:pr-0',
+      )}
+    >
       {line}
       {node}
       <p className="text-sm font-medium text-slate-600">{place}</p>
@@ -32,15 +42,21 @@ function Step({ place, node, line, verdict, children }: StepProps) {
   );
 }
 
-export function VisitPath() {
+/** `stacked` keeps the steps one under the other, for a card that has half of the page. */
+export function VisitPath({ stacked = false }: { stacked?: boolean }) {
+  const lineBase = lineClass(stacked);
   return (
     <>
       <p id="visit-path-title" className="mb-6 text-lg font-semibold text-slate-900">
         Example: <span className="font-mono text-[0.95em]">{EXAMPLE.warning.bot}</span> asks for a
         page
       </p>
-      <ol aria-labelledby="visit-path-title" className="md:grid md:grid-cols-[1fr_1.2fr_1fr]">
+      <ol
+        aria-labelledby="visit-path-title"
+        className={stacked ? undefined : 'md:grid md:grid-cols-[1fr_1.2fr_1fr]'}
+      >
         <Step
+          stacked={stacked}
           place="robots.txt"
           line={
             <span
@@ -58,6 +74,7 @@ export function VisitPath() {
           A robots.txt check looks here. It finds no problem.
         </Step>
         <Step
+          stacked={stacked}
           place="Your firewall"
           line={<span aria-hidden className={`${lineBase} border-dashed border-slate-300`} />}
           node={
@@ -75,6 +92,7 @@ export function VisitPath() {
           The bot gets error 403: access forbidden. GenReady looks here.
         </Step>
         <Step
+          stacked={stacked}
           place="Your page"
           node={
             <span

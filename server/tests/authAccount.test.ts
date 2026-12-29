@@ -325,6 +325,39 @@ describe('optionalAuthenticateToken', () => {
     expect(seen).toHaveLength(0);
   });
 
+  // A shared report needs no account, so a login with no access reads it like a visitor.
+  it.each(['/api/domains/d1', '/api/domains/d1/score-history', '/api/report/r1'])(
+    'reads GET %s for a client user as a person without an account',
+    async (path) => {
+      const res = await request(makeApp(optionalAuthenticateToken))
+        .get(path)
+        .set('Cookie', `auth-token=${tokenFor('c1')}`);
+      expect(res.status).toBe(200);
+      expect(seen[0].user).toBeUndefined();
+      expect(seen[0].account).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['get', '/api/my-reports'],
+    ['post', '/api/report/r1/screenshot'],
+    ['delete', '/api/report/r1'],
+  ] as const)('still refuses a client user on %s %s', async (method, path) => {
+    const res = await request(makeApp(optionalAuthenticateToken))
+      [method](path)
+      .set('Cookie', `auth-token=${tokenFor('c1')}`);
+    expect(res.status).toBe(403);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('never opens a route that needs an account to a client user', async () => {
+    const res = await request(makeApp(authenticateToken))
+      .get('/api/domains/d1')
+      .set('Cookie', `auth-token=${tokenFor('c1')}`);
+    expect(res.status).toBe(403);
+    expect(seen).toHaveLength(0);
+  });
+
   it('continues as anonymous without req.user when the membership read fails', async () => {
     vi.spyOn(fakeDb.db, 'select').mockImplementationOnce(() => {
       throw new Error('db down');

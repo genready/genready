@@ -28,6 +28,13 @@ export interface Domain {
   lastAnalyzedAt?: string | null;
 }
 
+/** The public link of a site report (server/utils/siteReportAccess.ts). */
+export interface SiteSharing {
+  on: boolean;
+  /** False when the account shares every site. */
+  canStop: boolean;
+}
+
 export interface SiteAnalysisSummary {
   id: string;
   status: string;
@@ -232,7 +239,13 @@ export const domainsApi = {
       /** Only after a failed run: why the limit refuses a new one now. */
       nextRunRefusal?: { error: string; nextAvailable: string | null } | null;
       isOwner?: boolean;
+      /** Only for the owner. */
+      sharing?: SiteSharing;
     };
+  },
+  setSharing: async (id: string, on: boolean) => {
+    const res = await apiRequest(`/api/domains/${id}/sharing`, 'PUT', { on });
+    return (await res.json()) as { sharing: SiteSharing };
   },
   verify: async (id: string, method: 'dns' | 'meta' | 'file') => {
     const res = await apiRequest(`/api/domains/${id}/verify`, 'POST', { method });

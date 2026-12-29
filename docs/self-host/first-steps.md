@@ -56,6 +56,8 @@ What to do with the report:
 
 "Overview" shows the score of the site. "Issues and fixes" in the menu lists the problems that repeat on many pages. To scan the site again later, click "Scan again". GenReady does not repeat a scan of a whole site by itself.
 
+To show the report to another person, click "Share", then "Create link". Everyone who can open your copy and has the link sees the overview, the issues, the pages and the agent readiness, without an account. Until you create the link, only you can open the report. "Stop sharing" closes it again. Links to the reports of single pages stay open.
+
 ## Check a page every week
 
 1. Open the report of an important page, for example your home page.

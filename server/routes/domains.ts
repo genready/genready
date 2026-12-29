@@ -14,6 +14,7 @@ import {
   getOwnedSiteAnalysis,
   getReadableDomain,
   getReadableSiteAnalysis,
+  setDomainShared,
 } from '../services/domainService';
 import { clientNameForDomain, clientOfDomains } from '../ee/clients';
 import { resumeSitesAfterRemoval } from '../services/resumeAfterRemoval';
@@ -42,7 +43,7 @@ import {
   RESCAN_PAGE_CAP,
 } from '@shared/plans';
 import { db } from '../db';
-import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
+import { siteAnalyses, siteAnalysisPages, type Domain } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
 import { hasScanResult } from '@shared/scanResult';
 import { and, desc, eq, inArray } from 'drizzle-orm';
@@ -60,6 +61,7 @@ import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPla
 import { isExtrapolatedRun } from '../services/runRegime';
 import { pageScores, runForCurationPage, runSummary } from '../services/siteAnalysisPayload';
 import type { SiteChecks } from '@shared/siteChecks';
+import { siteSharing } from '../utils/siteReportAccess';
 import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { pdfExportLimiter } from '../middleware/pdfRateLimit';
@@ -81,23 +83,25 @@ function isValidUUID(value: string): boolean {
 
 const router = Router();
 
-// A link viewer (see siteReportAccess) gets the report, not the account
-// behind it: no owner id, no verification secret, no client name, no client.
-function publicDomain<
-  T extends { userId: unknown; verificationToken: unknown; clientName: unknown; client?: unknown },
->(domain: T): Omit<T, 'userId' | 'verificationToken' | 'clientName' | 'client'> {
-  const { userId: _u, verificationToken: _t, clientName: _c, client: _cl, ...rest } = domain;
-  return rest;
+// A link viewer (see siteReportAccess) gets the report, not the account behind
+// it. The fields are named one by one, so a new column stays private.
+function publicDomain(domain: Domain) {
+  const { id, hostname, displayName, verificationStatus, verifiedAt, createdAt, pausedAt } = domain;
+  return { id, hostname, displayName, verificationStatus, verifiedAt, createdAt, pausedAt };
 }
 
 function siteRunRefusal(gate: CanStartSiteAnalysisResult) {
   return { error: gate.reason, nextAvailable: gate.nextAvailable ?? null };
 }
 
-function viewerRun<T extends { userId?: unknown }>(run: T, isOwner: boolean) {
+/** A link viewer sees no owner, API key or run settings, no stored error text and no list of found pages. */
+function viewerRun<T extends { userId?: unknown; apiKeyId?: unknown; autoCuration?: unknown }>(
+  run: T,
+  isOwner: boolean,
+) {
   if (isOwner) return run;
-  const { userId: _u, ...rest } = run;
-  return rest;
+  const { userId: _u, apiKeyId: _k, autoCuration: _a, ...rest } = run;
+  return { ...rest, errorMessage: null, discoveredUrls: null };
 }
 
 // --- Domains CRUD ---
@@ -217,7 +221,23 @@ router.get(
       // The same body that POST /site-analyses answers when it refuses.
       nextRunRefusal: gate && !gate.allowed ? siteRunRefusal(gate) : null,
       isOwner,
+      ...(isOwner && { sharing: siteSharing(domain.sharedAt, req.account!.owner.email) }),
     });
+  },
+);
+
+const sharingSchema = z.object({ on: z.boolean() });
+
+// Start or stop the public link of a site report (/domains/:id).
+router.put(
+  '/api/domains/:id/sharing',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const parsed = sharingSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'invalid input' });
+    const domain = await setDomainShared(req.params.id, req.account!.ownerId, parsed.data.on);
+    if (!domain) return res.status(404).json({ error: 'not found' });
+    return res.json({ sharing: siteSharing(domain.sharedAt, req.account!.owner.email) });
   },
 );
 

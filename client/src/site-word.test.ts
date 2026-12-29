@@ -28,6 +28,11 @@ describe('one word for a site', () => {
     expect(texts(OLD)).toEqual([]);
   });
 
+  // Nothing starts a site scan by itself: a person or an agent does, at most once a week.
+  it('promises no scan that runs by itself every week', () => {
+    expect(textsWith(/\bweekly site (?:scan|report)s?\b|\bweekly scans?\b/i)).toEqual([]);
+  });
+
   it('has no file on the allow list without a match', () => {
     const matched = [...textsWith(ANALYSIS), ...textsWith(OLD)].map((text) => text.split(':')[0]);
     expect(ALLOW.filter((file) => !matched.includes(file))).toEqual([]);

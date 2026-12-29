@@ -502,7 +502,11 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       const count = async () =>
         (
           await pool.query(
-            'SELECT (SELECT count(*) FROM ai_briefs) AS b, (SELECT count(*) FROM ai_tracking_runs) AS r',
+            // Only this owner's sites: parallel CI runs share the database.
+            `WITH s AS (SELECT id FROM domains WHERE user_id = $1)
+             SELECT (SELECT count(*) FROM ai_briefs WHERE domain_id IN (SELECT id FROM s)) AS b,
+                    (SELECT count(*) FROM ai_tracking_runs WHERE domain_id IN (SELECT id FROM s)) AS r`,
+            [owner.id],
           )
         ).rows[0];
       const before = await count();

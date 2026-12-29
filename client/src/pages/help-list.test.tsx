@@ -64,9 +64,9 @@ describe('HelpList', () => {
       article('report-not-loading', 'troubleshooting'),
       article('bot-access-rules', 'crawlability'),
     ]);
-    expect(html.indexOf('Crawlability &amp; access')).toBeGreaterThan(-1);
-    expect(html.indexOf('Crawlability &amp; access')).toBeLessThan(html.indexOf('Troubleshooting'));
-    expect(html).not.toContain('Agent readiness');
+    expect(html.indexOf('id="crawlability"')).toBeGreaterThan(-1);
+    expect(html.indexOf('id="crawlability"')).toBeLessThan(html.indexOf('id="troubleshooting"'));
+    expect(html).not.toContain('id="agent-readiness"');
     expect(html).not.toContain('More articles');
   });
 
@@ -84,6 +84,7 @@ describe('HelpList', () => {
   it('shows Getting started as the Start here cards', () => {
     const html = render([article('understanding-your-scores', 'getting-started')]);
     expect(html).toContain('Start here');
+    expect(html).toContain('id="getting-started"');
     expect(html).not.toContain('>Getting started</h2>');
   });
 });

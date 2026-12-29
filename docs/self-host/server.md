@@ -104,7 +104,8 @@ Give an account only to people whom you trust with your network. Their scans run
 
 - Each person sees only their own sites and reports.
 - Two people cannot add the same site. The second one sees "Another account on this server already has this site."
-- Everyone with the link of a shared report can read the report and its fix list, without an account.
+- Everyone with the link of a page report can read the report and its fix list, without an account.
+- The report of a whole site is private until its owner clicks "Share", then "Create link".
 
 ## Use your own Postgres
 

@@ -30,7 +30,7 @@ import {
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { scrubClientErrorText } from '@shared/clientErrors';
-import { postLoginPath } from '@shared/post-login';
+import { GOOGLE_SESSION_COOKIE, postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
 import { isEmailConfigured } from './utils/emailConfigured';
 import { ownAddress, secureCookies } from './utils/ownAddress';
@@ -41,7 +41,13 @@ import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/user
 import { resolveGoogleSignIn } from './services/googleSignIn';
 import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
-import { accountView, attachAccount, startMembershipRead, type Account } from './ee/account';
+import {
+  accountView,
+  attachAccount,
+  readsSharedReport,
+  startMembershipRead,
+  type Account,
+} from './ee/account';
 import { brandFields } from './utils/pdfBranding';
 import { refusedGoogle, refusedSignup, refuseSignup, SignupClosedError } from './selfHost/signup';
 
@@ -278,6 +284,16 @@ export async function issueSessionToken(user: {
   return { token, expiresAt };
 }
 
+/** The scans that this browser made before the sign-in join the account, as after a password sign-in. */
+async function claimBrowserScans(sessionId: unknown, userId: string): Promise<void> {
+  if (typeof sessionId !== 'string' || !/^[0-9a-f]{64}$/.test(sessionId)) return;
+  try {
+    await storage.transferSessionReportsToUser(sessionId, userId);
+  } catch (error) {
+    console.error('Could not move the scans of the browser session (Google sign-in):', error);
+  }
+}
+
 async function finishGoogleSignIn(req: Request, res: Response, user: User): Promise<void> {
   try {
     const { token } = await issueSessionToken(user);
@@ -391,6 +407,7 @@ export function setupAuth(app: Express) {
     // Read once and always clear, whatever the outcome.
     const marketingChosen = req.cookies?.[GOOGLE_MARKETING_COOKIE] === '1';
     res.clearCookie(GOOGLE_MARKETING_COOKIE, GOOGLE_STATE_COOKIE_OPTIONS);
+    res.clearCookie(GOOGLE_SESSION_COOKIE, GOOGLE_STATE_COOKIE_OPTIONS);
     if (!googleStateMatches(req.query.state, expectedState)) {
       return res.redirect('/auth/login');
     }
@@ -424,6 +441,7 @@ export function setupAuth(app: Express) {
               console.error('Failed to store marketing consent (Google signup):', consentError);
             }
           }
+          await claimBrowserScans(req.cookies?.[GOOGLE_SESSION_COOKIE], user.id);
           await finishGoogleSignIn(req, res, user);
         })();
       },
@@ -969,7 +987,8 @@ export async function optionalAuthenticateToken(
     // Attach user to request
     req.user = user;
     // A refusal is answered there. A failed read throws to the catch below.
-    if (!(await attachAccount(req as Request, res, 'json', membership))) return;
+    const orVisitor = readsSharedReport(req.method, req.originalUrl);
+    if (!(await attachAccount(req as Request, res, 'json', membership, { orVisitor }))) return;
     next();
   } catch (error) {
     // On any error, just continue without user (anonymous access). A user

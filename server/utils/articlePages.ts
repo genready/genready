@@ -11,6 +11,9 @@ import { dropPrerenderedPage, prerenderPage } from './prerender';
 type ArticlePlace = Pick<Article, 'category' | 'slug' | 'status'>;
 
 const listOf = ({ category }: ArticlePlace) => (category === 'help' ? '/help' : '/blog');
+/** The pages that show a list of articles. The home page has the newest ones of the blog. */
+const listPagesOf = (article: ArticlePlace) =>
+  article.category === 'help' ? ['/help'] : ['/blog', '/'];
 const pageOf = (article: ArticlePlace) => `${listOf(article)}/${article.slug}`;
 const isLive = (article?: ArticlePlace | null) => article?.status === 'published';
 
@@ -26,7 +29,9 @@ function isServedBySsr(urlPath: string): boolean {
  * each request.
  */
 export function articleChanged(before?: ArticlePlace | null, after?: ArticlePlace | null): void {
-  const lists = new Set([before, after].flatMap((article) => (article ? [listOf(article)] : [])));
+  const lists = new Set(
+    [before, after].flatMap((article) => (article ? listPagesOf(article) : [])),
+  );
   for (const list of lists) cachePurgeSection(list);
 
   const page = after && isLive(after) ? pageOf(after) : null;

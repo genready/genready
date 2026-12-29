@@ -43,6 +43,16 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
     description:
       'Free AI readiness scans, up to 30 a day. Paid plans add scheduled monitoring, score history, whole-site reports, and fix verification for the sites you care about.',
   },
+  '/site-scans': {
+    title: 'Site Scans | Is Your Whole Site Ready for AI?',
+    description:
+      'Scan your whole site and get a score for each section. See which section holds you back, what changed since the last scan, and what to fix first.',
+  },
+  '/ai-visibility': {
+    title: 'AI Visibility | See If ChatGPT and Google AI Name You',
+    description:
+      'See how often ChatGPT, Gemini and Google AI name your brand and link to your site. Then see the places that AI answers cite, so you know where to add your site.',
+  },
   '/js-rendering': {
     title: 'Does ChatGPT See Your React Site? | JavaScript Rendering & AI Crawlers',
     description:
@@ -69,7 +79,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
       'Research and practical guides on GEO, AI crawlers, llms.txt, and getting cited by AI search engines.',
   },
   '/help': {
-    title: 'Help Center | GenReady',
+    title: 'Docs and help | GenReady',
     description:
       'Guides for running scans, reading your AI readiness report, and fixing what it finds.',
   },

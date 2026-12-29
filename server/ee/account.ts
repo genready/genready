@@ -233,6 +233,14 @@ export function accessRefusal(
   return null;
 }
 
+/** What a shared report reads. Anyone with the link may, without an account. */
+const SHARED_REPORT_READS = ['/api/domains/', '/api/site-analyses/', '/api/report/'] as const;
+
+export function readsSharedReport(method: string, path: string): boolean {
+  const p = normalPath(path);
+  return method.toUpperCase() === 'GET' && SHARED_REPORT_READS.some((r) => p.startsWith(r));
+}
+
 /** A pre-read is used only for the user it was started for. */
 function depsFor(user: Express.User, preRead?: MembershipPreRead): AccountDeps {
   return preRead && preRead.userId === user.id
@@ -244,12 +252,16 @@ function depsFor(user: Express.User, preRead?: MembershipPreRead): AccountDeps {
  * Set req.account for req.user. Answers and returns false when the account
  * may not use the route (403) or its owner row is gone (401). A failed read
  * throws to the caller, which must not call next().
+ *
+ * With `orVisitor`, a refused account goes on as a person without an account.
+ * Only for a route that serves such a person too.
  */
 export async function attachAccount(
   req: Request,
   res: Response,
   style: 'json' | 'api',
   preRead?: MembershipPreRead,
+  { orVisitor = false }: { orVisitor?: boolean } = {},
 ): Promise<boolean> {
   const account = req.user ? await resolveAccount(req.user, depsFor(req.user, preRead)) : null;
   if (!account) {
@@ -259,6 +271,10 @@ export async function attachAccount(
   }
 
   const refused = accessRefusal(account, req.method, req.originalUrl);
+  if (refused && orVisitor) {
+    req.user = undefined;
+    return true;
+  }
   if (refused) {
     if (style === 'api') apiError(res, 403, refused.code, refused.message);
     else res.status(403).json(refused);

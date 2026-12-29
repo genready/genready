@@ -15,7 +15,7 @@ export function CodeBlock({ code, language = '' }: { code: string; language?: st
   return (
     <div className="relative group">
       <pre
-        className="bg-slate-900 text-slate-100 rounded-lg p-4 overflow-x-auto text-sm leading-relaxed font-mono"
+        className={`bg-slate-900 text-slate-100 rounded-lg p-4 overflow-x-auto text-sm leading-relaxed font-mono ${language ? 'pt-8' : ''}`}
         tabIndex={0}
         aria-label={language ? `${language} example` : 'Code example'}
       >
@@ -40,7 +40,7 @@ export function CodeBlock({ code, language = '' }: { code: string; language?: st
 
 export function InlineCode({ children }: { children: React.ReactNode }) {
   return (
-    <code className="bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded text-sm font-mono">
+    <code className="bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded text-sm font-mono [overflow-wrap:anywhere]">
       {children}
     </code>
   );
@@ -58,7 +58,7 @@ export function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-20">
+    <section id={id} className="scroll-mt-24">
       <div className="flex items-center gap-2 mb-4">
         {Icon && <Icon className="w-5 h-5 text-blue-600" />}
         <h2 className="text-2xl font-bold text-slate-900">{title}</h2>
