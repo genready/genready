@@ -19,7 +19,7 @@ export function ReportSection() {
         <div>
           <p className="text-lg leading-relaxed text-slate-600">
             Each page scan puts the problems in order and tells you how to fix them. The score shows
-            if a change helped: compare your page with itself.
+            if a change helped: compare it with the last score of the same page.
           </p>
           <p className="mt-4 leading-relaxed text-slate-600">
             The score has three parts: access, content and standards for AI agents.{' '}

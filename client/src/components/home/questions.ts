@@ -12,7 +12,7 @@ export const HOME_QUESTIONS: readonly Question[] = [
   },
   {
     question: 'How do you track AI answers?',
-    answer: `You choose up to ${MAX_TRACK_PROMPTS} questions that your customers ask. On three days a week we ask them in ChatGPT, Gemini, Google AI Mode and Google AI Overview. We read each answer and count how often it names your brand or links to your site. The numbers come from real answers, not estimates.`,
+    answer: `You choose up to ${MAX_TRACK_PROMPTS} questions that your customers ask. On three days a week we ask them in ChatGPT, Gemini, Google AI Mode and Google AI Overview. We read each answer and count how often it names your brand or links to your site.`,
   },
   {
     question: 'Where do the ideas for adding my site come from?',

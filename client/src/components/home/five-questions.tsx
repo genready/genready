@@ -28,7 +28,7 @@ const QUESTIONS: readonly HomeQuestion[] = [
     id: 'named',
     title: 'Do AI answers name me?',
     answer:
-      'We ask the questions of your customers in four AI engines. Then we count the answers that name you or link to your site.',
+      'We ask four AI engines the questions that your customers ask. Then we count the answers that name you or link to your site.',
     facts: [
       'The numbers come from real answers',
       'You see which sites the answers cite',
@@ -45,7 +45,7 @@ const QUESTIONS: readonly HomeQuestion[] = [
     facts: [
       `A new list each week, with up to ${GAP_LIST_SIZE} places`,
       `${BRIEFS_PER_MONTH} plans a month for each site: post ideas, a pitch email or a page outline`,
-      `After you did the work, we watch the result for ${PROVE_WEEKS} weeks`,
+      `After you do the work, we watch the result for ${PROVE_WEEKS} weeks`,
     ],
     Example: PlacesExample,
     more: { href: '/ai-visibility#places', label: 'How the suggestions work' },
