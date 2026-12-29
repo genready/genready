@@ -2,12 +2,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { CloudOnly } from '@/components/cloud-only';
 import { getScanCounterState } from '@/lib/scan-counter-text';
-import { PLANS } from '@shared/plans';
+import { ANON_SCANS_PER_DAY_PER_IP, PLANS } from '@shared/plans';
 
 type Usage = Parameters<typeof getScanCounterState>[0];
 
-/** Below a report: asks an anonymous reader to create a free account. */
+/** Below a report: asks a visitor to create an account when no free scan is left today. */
 export function ReportSignupBanner({ usage }: { usage: Usage }) {
+  if (getScanCounterState(usage).kind !== 'used-up') return null;
   return (
     <CloudOnly>
       <div className="print-hide mt-8">
@@ -16,8 +17,8 @@ export function ReportSignupBanner({ usage }: { usage: Usage }) {
             <div className="text-center sm:text-left">
               <h2 className="text-lg font-semibold text-slate-900 mb-1">Want to keep going?</h2>
               <p className="text-sm text-slate-500">
-                {getScanCounterState(usage).label}. Create a free account for the fix checklist on
-                every scan and {PLANS.free.scansPerDayPerUser} scans a day.
+                You have used your {ANON_SCANS_PER_DAY_PER_IP} free scans for today. Create a free
+                account for {PLANS.free.scansPerDayPerUser} scans a day.
               </p>
             </div>
             <Button

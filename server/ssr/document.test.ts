@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import { EARLY_SUBMIT_SCRIPT } from '@shared/earlySubmit';
 import { buildDocument } from './document';
 import { NONCE_PLACEHOLDER } from './htmlCache';
 import type { PageMeta } from '@shared/pageMeta';
@@ -26,6 +27,13 @@ describe('buildDocument', () => {
     vi.stubEnv('APP_BASE_URL', 'http://localhost:3030');
     const doc = buildDocument({ appHtml: '', meta, dehydratedState: {}, assetTags: '' });
     expect(doc.includes('analytics.hdrobots.com')).toBe(has);
+  });
+
+  it('has the script that keeps an early Enter, with the nonce, before the page', () => {
+    const doc = buildDocument({ appHtml: '<form>', meta, dehydratedState: {}, assetTags: '' });
+    const at = doc.indexOf(`<script nonce="${NONCE_PLACEHOLDER}">${EARLY_SUBMIT_SCRIPT}</script>`);
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(doc.indexOf('<form>'));
   });
 
   it('emits exactly one canonical, and it is the page canonical', () => {

@@ -62,7 +62,7 @@ Version 0.1 is our first public release. Things can still change between version
 | Updates  | You [run three commands](docs/self-host/upgrade.md)                                                                                   | We do them                                                                                        |
 | Help     | [GitHub Discussions](https://github.com/genready/genready/discussions) and issues                                                     | Email, on the paid plans                                                                          |
 
-To see a report before you install anything, scan a page on [genready.ai](https://genready.ai). You need no account for that. The list of fixes needs a free account.
+To see a report before you install anything, scan a page on [genready.ai](https://genready.ai). You need no account for that, also not for the list of fixes.
 
 ## Keys
 

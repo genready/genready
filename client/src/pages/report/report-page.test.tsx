@@ -148,11 +148,11 @@ describe('the tabs of a page report', () => {
       }
       cleanup();
     }
-    await openReport({ report: { ownerPaid: false, locked: ['fixChecklist', 'fixFiles'] } });
+    await openReport({ report: { ownerPaid: false, locked: ['fixFiles'] } });
     for (const name of ALL_TABS) {
       expect(mainButtons(part(name)).length, name).toBeLessThanOrEqual(1);
     }
-    expect(mainButtons(part('Summary'))).toEqual(['Sign up free']);
+    expect(mainButtons(part('Summary'))).toEqual(['See how to fix this']);
   });
 });
 
@@ -188,7 +188,7 @@ describe('Summary', () => {
     expect(part('Crawlability')?.textContent).toContain('Partial Gap');
   });
 
-  it('counts the sign-up panel only when a person can see it', async () => {
+  it('counts the problem panel only when a person can see it', async () => {
     const shown = () =>
       vi.mocked(trackEvent).mock.calls.filter(([name]) => name === 'urgency_panel_shown').length;
     await openReport({ at: '?tab=content', report: { ownerPaid: false } });
@@ -202,26 +202,27 @@ describe('Summary', () => {
   });
 });
 
-describe('locked fixes', () => {
-  it('are not in the HTML of any tab', async () => {
-    await openReport({ user: pro, inApp: true });
-    const [metric, problem] = [...byTestId('top-fix')!.querySelectorAll('p')].map(
-      (p) => p.innerHTML,
-    );
-    expect(part('Fixes')?.innerHTML).toContain(problem);
-    cleanup();
+describe('a visitor without an account', () => {
+  const locked = ['fixFiles', 'pdfExport'];
+  const usage = (scansToday: number) => ({
+    '/api/usage': { body: { plan: 'anonymous', scansToday, dailyCap: 3, isUnlimited: false } },
+  });
 
-    await openReport({ report: { locked: ['fixChecklist', 'fixFiles', 'pdfExport'] } });
-    expect(byTestId('locked-section-fixChecklist', part('Summary'))).toBeDefined();
-    expect(byTestId('locked-section-fixChecklist', part('Fixes'))).toBeDefined();
-    expect(byTestId('top-fix')).toBeUndefined();
-    expect(pageText()).not.toContain('Fix Checklist');
-    expect(pageText()).not.toMatch(/See all \d+ fixes/);
-    for (const fix of [metric, problem]) {
-      expect(fix.length).toBeGreaterThan(3);
-      expect(part('Summary')?.innerHTML).not.toContain(fix);
-      expect(part('Fixes')?.innerHTML).not.toContain(fix);
-    }
+  it('sees the fixes, and the problem panel leads to them', async () => {
+    await openReport({ report: { ownerPaid: false, locked }, routes: usage(1) });
+    expect(byTestId('top-fix', part('Summary'))).toBeDefined();
+    expect(part('Fixes')?.textContent).toContain('Fix Checklist');
+    await click(buttonByName('See how to fix this'));
+    expect(openTab()).toBe('Fixes');
+  });
+
+  it('is asked to make an account only when no free scan is left', async () => {
+    await openReport({ report: { ownerPaid: false, locked }, routes: usage(2) });
+    expect(buttonByName('Create free account')).toBeUndefined();
+    cleanup();
+    await openReport({ report: { ownerPaid: false, locked }, routes: usage(3) });
+    expect(buttonByName('Create free account')).toBeDefined();
+    expect(pageText()).toContain('You have used your 3 free scans for today');
   });
 });
 

@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useId } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Globe, Shield } from 'lucide-react';
+import { Shield } from 'lucide-react';
+import { EARLY_SUBMIT_ATTRIBUTE } from '@shared/earlySubmit';
 
 /** Add https:// unless the input has a scheme. Case-blind: iOS types "Https://". */
 export function withScheme(input: string): string {
@@ -30,6 +31,41 @@ interface ValidationState {
   info?: string;
 }
 
+const HOST_NAME =
+  /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/;
+const MAX_LENGTH = 2048;
+
+/** Private and local addresses are refused by the server (server/utils/ipSafety.ts). */
+function checkAddress(input: string): ValidationState {
+  const refuse = (error: string): ValidationState => ({ isValid: false, error });
+  if (!input.trim()) return refuse('Enter a valid URL');
+
+  const address = withScheme(input.trim());
+  let parsed: URL;
+  try {
+    parsed = new URL(address);
+  } catch {
+    return refuse('Please enter a valid URL format (e.g., https://example.com)');
+  }
+  if (!parsed.hostname.includes('.')) {
+    return refuse('Enter a full address, for example example.com');
+  }
+  if (!HOST_NAME.test(parsed.hostname)) {
+    return refuse('This address has a character that is not valid');
+  }
+  if (address.length > MAX_LENGTH) {
+    return refuse(`URL is too long (maximum ${MAX_LENGTH} characters)`);
+  }
+  if (parsed.protocol === 'http:') {
+    return {
+      isValid: true,
+      warning:
+        'This address starts with http://. We scan the page that it leads to, also when that is an https:// page.',
+    };
+  }
+  return { isValid: true, info: 'URL looks good! Ready to analyze.' };
+}
+
 export function UrlInputForm({
   onSubmit,
   isLoading,
@@ -47,6 +83,7 @@ export function UrlInputForm({
   const [validation, setValidation] = useState<ValidationState>({ isValid: true });
   const [hasInteracted, setHasInteracted] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     if (initialUrl) {
@@ -61,130 +98,54 @@ export function UrlInputForm({
     }
   }, []);
 
-  // Validate URL on change (with debounce effect)
+  // Check while the person types. An empty field says nothing until Enter.
   useEffect(() => {
-    if (!hasInteracted || !url.trim()) {
+    if (!url.trim()) {
       setValidation({ isValid: true });
       return;
     }
-
-    const timer = setTimeout(() => {
-      validateUrlInput(url);
-    }, 500);
-
+    const timer = setTimeout(() => setValidation(checkAddress(url)), 500);
     return () => clearTimeout(timer);
-  }, [url, hasInteracted]);
+  }, [url]);
 
-  const validateUrlInput = (inputUrl: string) => {
-    const trimmedUrl = inputUrl.trim();
-
-    // Check for empty input
-    if (!trimmedUrl) {
-      setValidation({ isValid: false, error: 'Please enter a URL' });
-      return;
-    }
-
-    const processedUrl = withScheme(trimmedUrl);
-
-    // Try to parse the URL
-    try {
-      const urlObj = new URL(processedUrl);
-
-      // Check for valid hostname format
-      const hostname = urlObj.hostname;
-
-      // Hostname must contain at least one dot (for TLD) or be an IP address
-      const hasValidDomain = hostname.includes('.') || /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
-
-      if (!hasValidDomain) {
-        setValidation({
-          isValid: false,
-          error: 'Enter a full address, for example example.com',
-        });
-        return;
-      }
-
-      // Check for basic domain name validity (no spaces, valid characters)
-      if (
-        !/^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/.test(
-          hostname,
-        )
-      ) {
-        setValidation({
-          isValid: false,
-          error: 'This address has a character that is not valid',
-        });
-        return;
-      }
-
-      // Check for non-HTTP(S) protocols
-      if (!['http:', 'https:'].includes(urlObj.protocol)) {
-        setValidation({
-          isValid: false,
-          error: `Only HTTP and HTTPS protocols are allowed. Found: ${urlObj.protocol}`,
-        });
-        return;
-      }
-
-      // Check URL length
-      if (processedUrl.length > 2048) {
-        setValidation({
-          isValid: false,
-          error: 'URL is too long (maximum 2048 characters)',
-        });
-        return;
-      }
-
-      // Warn about HTTP (but allow it)
-      if (urlObj.protocol === 'http:') {
-        setValidation({
-          isValid: true,
-          warning:
-            'This address starts with http://. We scan the page that it leads to, also when that is an https:// page.',
-        });
-        return;
-      }
-
-      // All checks passed
-      setValidation({
-        isValid: true,
-        info: 'URL looks good! Ready to analyze.',
-      });
-    } catch {
-      setValidation({
-        isValid: false,
-        error: 'Please enter a valid URL format (e.g., https://example.com)',
-      });
-    }
+  const submit = (input: string) => {
+    // The state can be half a second old, so check what is in the field now.
+    const result = checkAddress(input);
+    setHasInteracted(true);
+    setValidation(result);
+    if (result.isValid) onSubmit(withScheme(input.trim()));
   };
+
+  // The page of the server shows the field before React starts. Take over what
+  // a person typed in that time, and an Enter (shared/earlySubmit.ts).
+  useEffect(() => {
+    const form = formRef.current;
+    const typed = inputRef.current?.value ?? '';
+    if (typed && typed !== url) {
+      setUrl(typed);
+      setHasInteracted(true);
+    }
+    if (!form) return;
+    const isWaiting = form.hasAttribute('aria-busy');
+    form.removeAttribute('aria-busy');
+    form.removeAttribute(EARLY_SUBMIT_ATTRIBUTE);
+    if (isWaiting) submit(typed);
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!url.trim()) {
-      setHasInteracted(true);
-      setValidation({ isValid: false, error: 'Enter a valid URL' });
-      return;
-    }
-
-    const processedUrl = withScheme(url.trim());
-
-    // Private and local addresses are refused by the server (server/utils/ipSafety.ts).
-    try {
-      new URL(processedUrl);
-      onSubmit(processedUrl);
-    } catch {
-      setValidation({
-        isValid: false,
-        error: 'Please enter a valid URL format',
-      });
-    }
+    submit(url);
   };
 
   const hint = inApp ? 'text-sm' : 'text-sm pl-2';
 
   return (
-    <form onSubmit={handleSubmit} className={inApp ? 'space-y-2' : 'space-y-4'}>
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      className={`aria-busy:cursor-progress aria-busy:opacity-70 ${inApp ? 'space-y-2' : 'space-y-4'}`}
+      {...{ [EARLY_SUBMIT_ATTRIBUTE]: '' }}
+    >
       <div className="flex items-center gap-2">
         <Label
           htmlFor={inputId}
@@ -242,7 +203,8 @@ export function UrlInputForm({
             type="submit"
             variant={inApp ? buttonVariant : 'primary'}
             size={inApp ? 'lg' : undefined}
-            disabled={isLoading || (hasInteracted && !!url.trim() && !validation.isValid)}
+            // Never disabled for a wrong address: Enter then does nothing, with no message.
+            disabled={isLoading}
             data-testid="button-analyze"
           >
             {isLoading ? (

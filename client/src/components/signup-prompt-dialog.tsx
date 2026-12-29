@@ -29,8 +29,6 @@ export function SignupPromptDialog({
   onOpenChange,
   reason = 'anon_daily_cap',
 }: SignupPromptDialogProps) {
-  // An account adds the fix checklist on every scan and a higher daily scan
-  // allowance than the anonymous cap, for a concrete before/after incentive.
   const moreScans = PLANS.free.scansPerDayPerUser ?? 30;
   // Unchecked by default. Only the Google button uses it here; the email link
   // opens the register page, which has its own box.
@@ -48,11 +46,11 @@ export function SignupPromptDialog({
             </div>
             <DialogTitle className="text-xl">Create a free account</DialogTitle>
             <DialogDescription className="text-base mt-2">
-              A free account gives you the fix checklist on every scan and{' '}
-              <span className="font-semibold text-slate-900">{moreScans}</span> scans a day. Without
-              an account, you get scores only and{' '}
-              <span className="font-semibold text-slate-900">{ANON_SCANS_PER_DAY_PER_IP}</span>{' '}
-              scans a day. Looking for scans of a whole site?{' '}
+              {reason === 'anon_daily_cap' &&
+                `You have used your ${ANON_SCANS_PER_DAY_PER_IP} free scans for today. `}
+              A free account gives you{' '}
+              <span className="font-semibold text-slate-900">{moreScans}</span> scans a day. Looking
+              for scans of a whole site?{' '}
               <Link href="/pricing" className="text-blue-600 hover:underline">
                 See plans
               </Link>

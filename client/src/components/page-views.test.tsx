@@ -102,6 +102,24 @@ describe('page views', () => {
     expect(sent.map(({ url }) => url)).toEqual([`${window.location.origin}/dashboard/domains`]);
   });
 
+  // The script is async: it can come after React starts.
+  it('counts the page when the script comes late, and only once', async () => {
+    const { umami } = window as unknown as { umami: unknown };
+    vi.stubGlobal('umami', undefined);
+    const script = document.createElement('script');
+    script.dataset.websiteId = 'w';
+    document.head.append(script);
+    await open('/pricing');
+    await wait();
+    await go('/blog');
+    await wait();
+    expect(sent).toEqual([]);
+    vi.stubGlobal('umami', umami);
+    await act(async () => script.dispatchEvent(new Event('load')));
+    script.remove();
+    expect(sent.map(({ url }) => url)).toEqual([`${window.location.origin}/blog`]);
+  });
+
   it('does nothing without the script', async () => {
     vi.stubGlobal('umami', undefined);
     await open('/pricing');
@@ -113,6 +131,13 @@ describe('the tag of the statistics script', () => {
   const tagOf = (html: string) => html.match(/<script[^>]*analytics\.hdrobots\.com[^>]*>/)?.[0];
   const shell = () =>
     tagOf(readFileSync(path.resolve(import.meta.dirname, '../../index.html'), 'utf8'));
+
+  // A browser runs "defer" scripts and our module in order. When the statistics
+  // server did not answer, the app never started: no scan, no menu, no sign-in.
+  it('never holds back our own code', () => {
+    expect(shell()).toMatch(/<script async /);
+    expect(shell()).not.toContain('defer');
+  });
 
   // With auto-track the script sends the full address itself.
   it('lets only our own code send a page view', () => {

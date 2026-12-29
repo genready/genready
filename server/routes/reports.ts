@@ -34,7 +34,7 @@ import {
   ANON_SCANS_PER_DAY_PER_IP,
 } from '@shared/plans';
 import { decideScanGuardrail, getNextUtcMidnight } from '../services/scanGuardrails';
-import { combineEntitlements } from '../services/entitlementService';
+import { webReportEntitlements } from '../services/entitlementService';
 import { serializeReportForViewer } from '../services/reportSerializer';
 import { pdfExportFilename } from '../utils/pdfFilename';
 import { sweepPdfCache } from '../utils/pdfCache';
@@ -326,7 +326,7 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
     const { cleanedHtml, ...lightReport } = report as any;
 
     const effectivePlan = authReq.account?.plan ?? 'free';
-    const entitlements = combineEntitlements(effectivePlan, Boolean(authReq.user));
+    const entitlements = webReportEntitlements(effectivePlan);
 
     let ownerPaid = false;
     if (report.userId) {
