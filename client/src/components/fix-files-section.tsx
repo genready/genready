@@ -36,17 +36,12 @@ function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer 
 
 function CallToAction({ viewer }: { viewer: FixFilesViewer }) {
   if (viewer === 'pro') return null;
-  const returnTo =
-    typeof window !== 'undefined'
-      ? encodeURIComponent(window.location.pathname + window.location.search)
-      : '';
-  const href = viewer === 'anonymous' ? `/auth/register?returnTo=${returnTo}` : '/pricing';
   return (
     <CloudOnly>
       <div className="mt-6 flex justify-center">
         <Button asChild>
-          <Link href={href} data-testid="button-fix-files-cta">
-            {viewer === 'anonymous' ? 'Sign up to unlock' : 'Upgrade to download'}
+          <Link href="/pricing" data-testid="button-fix-files-cta">
+            {viewer === 'anonymous' ? 'See plans' : 'Upgrade to download'}
           </Link>
         </Button>
       </div>
