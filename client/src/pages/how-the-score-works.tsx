@@ -270,7 +270,8 @@ export default function HowTheScoreWorks() {
           </p>
           <p className={TEXT}>
             An AI model has a small part. It writes a short description of the page, says if the
-            tone fits, and picks the type of a page that is not clear.
+            tone fits, and picks the type of a page that is not clear. A second model compares the
+            text with the title, and the result is one check of the content score.
           </p>
         </section>
 

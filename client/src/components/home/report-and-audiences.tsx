@@ -50,7 +50,7 @@ export function ReportSection() {
               </ol>
               <div className="mt-5 flex items-center gap-5">
                 <p>
-                  <span className="text-4xl font-bold tabular-nums text-slate-900">78</span>
+                  <span className="text-4xl font-bold tabular-nums text-slate-900">61</span>
                   <span className="text-slate-600"> / 100</span>
                 </p>
                 <div>

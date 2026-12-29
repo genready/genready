@@ -6,6 +6,7 @@ import { Router } from 'wouter';
 import { NEWEST_ARTICLES_KEY } from '@shared/articleList';
 import { SOURCES } from '@shared/content/sources';
 import { PLANS } from '@shared/plans';
+import { CRAWLABILITY_CAPS } from '@shared/scoreFacts';
 import { HOME_QUESTIONS } from '@/components/home/questions';
 import Home from './home';
 import HowTheScoreWorks from './how-the-score-works';
@@ -82,6 +83,23 @@ describe('the home page', () => {
     expect(squash(part('report').find('h2').text())).toBe('Know what to fix first');
     expect(squash(part('agencies').find('h2').text())).toBe('Show clients if ChatGPT names them');
     expect(squash(part('developers').find('h2').text())).toBe('Check your pages after each deploy');
+  });
+
+  it('shows a score that a page with a refused AI search bot can get', () => {
+    const refused = CRAWLABILITY_CAPS.find(({ problem }) => /blocks a part/.test(problem))!;
+    const report = part('report');
+    expect(report.text()).toContain('OAI-SearchBot');
+    const score = Number(/(\d+) \/ 100/.exec(squash(report.text()))![1]);
+    // Access is half of the total. The example also has a claim without a source.
+    expect(score).toBeLessThan(50 + refused.cap / 2);
+    expect(score).toBeLessThanOrEqual(65);
+  });
+
+  // The server also sends this page as Markdown, where text in <pre> alone is not code.
+  it('marks each command as code', () => {
+    const commands = $('main pre').toArray();
+    expect(commands.length).toBeGreaterThan(3);
+    for (const pre of commands) expect($(pre).children('code').text()).toBe($(pre).text());
   });
 
   it('shows the fixes before the score, and explains the score on its own page', () => {
@@ -187,6 +205,10 @@ describe('what left the home page', () => {
     expect(squash(page('h2').text())).toContain('How are the results analyzed?');
     // No AI model reads the report. The old text said so.
     expect(squash(page('main').text())).toContain('An AI model has a small part.');
+    // server/services/embeddingService.ts gives "Semantic Cohesion", a check of the content score.
+    expect(squash(page('main').text())).toContain(
+      'A second model compares the text with the title',
+    );
   });
 
   it('answers the question about AI site builders on the page about JavaScript', () => {
