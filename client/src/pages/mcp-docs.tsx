@@ -18,6 +18,7 @@ import {
 import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { CodeBlock, InlineCode, Section, Step } from '@/components/mcp-docs-blocks';
+import { McpAgentSections } from '@/components/mcp-docs-agents';
 import { McpToolReference } from '@/components/mcp-tool-reference';
 import { JsonLd } from '@/components/json-ld';
 import { BASE_URL } from '@shared/pageMeta';
@@ -32,6 +33,9 @@ const MCP_URL_LINE = IS_CLOUD ? '' : `,\n        "GENREADY_MCP_URL": "${BASE_URL
 
 const navItems = [
   { id: 'what-is-mcp', label: 'What is MCP?' },
+  { id: 'chatgpt', label: 'ChatGPT' },
+  { id: 'claude', label: 'Claude' },
+  { id: 'hermes', label: 'Hermes' },
   { id: 'installation', label: 'Installation' },
   { id: 'tools', label: 'Available Tools' },
   { id: 'sample-report', label: 'Sample Report' },
@@ -45,7 +49,7 @@ const JSON_LD = {
   name: 'GenReady MCP Server Installation Guide',
   headline: 'Connect AI Agents to GenReady via the Model Context Protocol',
   description:
-    'Step-by-step guide to install the GenReady MCP server for Claude Desktop, Cursor, Windsurf, and remote SSE clients. Analyze website AI readiness directly from your AI assistant.',
+    'How to connect ChatGPT, Claude, Hermes and code editors to the GenReady MCP server, and scan websites from your AI assistant.',
   url: `${BASE_URL}/docs/mcp`,
   publisher: {
     '@type': 'Organization',
@@ -66,7 +70,7 @@ export default function McpDocs() {
     setPageSEO({
       title: 'MCP Server Installation Guide - GenReady',
       description:
-        'Connect AI agents directly to GenReady. Analyze websites from Claude Desktop, Cursor, Windsurf, and any MCP-compatible tool.',
+        'Connect ChatGPT, Claude, Hermes or any other agent that supports MCP to GenReady. Your agent can then scan your site and read the results.',
       path: '/docs/mcp',
     });
   }, []);
@@ -82,7 +86,7 @@ export default function McpDocs() {
             Model Context Protocol
           </Badge>
         }
-        lead="Connect AI agents directly to GenReady. Analyze websites from Claude Desktop, Cursor, Windsurf, and any MCP-compatible tool."
+        lead="Connect ChatGPT, Claude, Hermes or any other agent that supports MCP to GenReady. Your agent can then scan your site and read the results."
       >
         <Button className="gap-2" asChild>
           <Link href="/api-keys">
@@ -115,8 +119,13 @@ export default function McpDocs() {
           </div>
         </Section>
 
+        <McpAgentSections />
+
         {/* Installation */}
         <Section id="installation" title="Installation" icon={Wrench}>
+          <p className="mb-4 text-slate-600">
+            For Claude Code, Claude Desktop with an API key, and code editors.
+          </p>
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <Tabs defaultValue={IS_CLOUD ? 'plugin' : 'remote'}>
               <div className="border-b border-slate-200 px-5 pt-4">
@@ -124,8 +133,8 @@ export default function McpDocs() {
                   {IS_CLOUD && <TabsTrigger value="plugin">Claude Code plugin</TabsTrigger>}
                   <TabsTrigger value="remote">Claude Code / Remote</TabsTrigger>
                   <TabsTrigger value="claude">Claude Desktop</TabsTrigger>
-                  <TabsTrigger value="cursor">Cursor</TabsTrigger>
-                  <TabsTrigger value="windsurf">Windsurf</TabsTrigger>
+                  <TabsTrigger value="cursor">Grok Build (Cursor)</TabsTrigger>
+                  <TabsTrigger value="windsurf">Devin Desktop (Windsurf)</TabsTrigger>
                   <TabsTrigger value="sse">Legacy SSE</TabsTrigger>
                 </TabsList>
               </div>
@@ -312,9 +321,12 @@ export default function McpDocs() {
                       </p>
                     </Step>
 
-                    <Step number={2} title="Open Cursor MCP settings">
+                    <Step number={2} title="Open the file mcp.json">
                       <p className="text-sm text-slate-600">
-                        Go to <strong>Cursor Settings → MCP</strong> and add a new MCP server.
+                        Cursor is now named Grok Build. Its settings are still in{' '}
+                        <InlineCode>~/.cursor/mcp.json</InlineCode> for all projects, or in{' '}
+                        <InlineCode>.cursor/mcp.json</InlineCode> in one project. Create the file if
+                        it does not exist.
                       </p>
                     </Step>
 
@@ -334,10 +346,9 @@ export default function McpDocs() {
                       />
                     </Step>
 
-                    <Step number={4} title="Restart Cursor">
+                    <Step number={4} title="Restart Grok Build">
                       <p className="text-sm text-slate-600">
-                        Restart Cursor to load the new MCP server. GenReady tools will be available
-                        in agent mode.
+                        Restart Grok Build to load the GenReady tools.
                       </p>
                     </Step>
                   </div>
@@ -359,10 +370,13 @@ export default function McpDocs() {
                       </p>
                     </Step>
 
-                    <Step number={2} title="Open Windsurf MCP config">
+                    <Step number={2} title="Open the file mcp_config.json">
                       <p className="text-sm text-slate-600">
-                        Open the file <InlineCode>~/.codeium/windsurf/mcp_config.json</InlineCode>{' '}
-                        (create it if it doesn't exist).
+                        Windsurf is now named Devin Desktop. Open{' '}
+                        <InlineCode>~/.config/devin/mcp_config.json</InlineCode>, on Windows{' '}
+                        <InlineCode>%APPDATA%\devin\mcp_config.json</InlineCode>. Create the file if
+                        it does not exist. An old version of Windsurf uses{' '}
+                        <InlineCode>~/.codeium/windsurf/mcp_config.json</InlineCode>.
                       </p>
                     </Step>
 
@@ -383,10 +397,9 @@ export default function McpDocs() {
                       />
                     </Step>
 
-                    <Step number={4} title="Restart Windsurf">
+                    <Step number={4} title="Restart Devin Desktop">
                       <p className="text-sm text-slate-600">
-                        Restart Windsurf to load the MCP server. GenReady tools will be available in
-                        Cascade.
+                        Restart Devin Desktop to load the GenReady tools.
                       </p>
                     </Step>
                   </div>

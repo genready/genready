@@ -81,7 +81,7 @@ export function AgentsSection() {
         ))}
       </div>
       <p className="mt-8 text-slate-600">
-        For Cursor, Windsurf and other agents, see{' '}
+        For Grok Build (Cursor), Devin Desktop (Windsurf) and other agents, see{' '}
         <Link href="/docs/mcp" className={TEXT_LINK}>
           the MCP guide
         </Link>
