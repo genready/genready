@@ -58,7 +58,7 @@ export function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-20">
+    <section id={id} className="scroll-mt-24">
       <div className="flex items-center gap-2 mb-4">
         {Icon && <Icon className="w-5 h-5 text-blue-600" />}
         <h2 className="text-2xl font-bold text-slate-900">{title}</h2>

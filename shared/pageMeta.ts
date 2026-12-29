@@ -79,7 +79,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
       'Research and practical guides on GEO, AI crawlers, llms.txt, and getting cited by AI search engines.',
   },
   '/help': {
-    title: 'Help Center | GenReady',
+    title: 'Docs and help | GenReady',
     description:
       'Guides for running scans, reading your AI readiness report, and fixing what it finds.',
   },

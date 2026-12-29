@@ -37,7 +37,7 @@ export const FOOTER_GROUPS: readonly NavGroup[] = [
     title: 'Learn',
     links: [
       BLOG,
-      { href: '/help', label: 'Help center' },
+      CLOUD_DOCS,
       { href: '/docs/api', label: 'API guide' },
       { href: '/docs/mcp', label: 'MCP guide' },
     ],
