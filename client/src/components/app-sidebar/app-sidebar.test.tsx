@@ -237,18 +237,29 @@ describe('the sites and the page scans in the sidebar', () => {
     expect(marked('List of sites')).toEqual(['No score site20.com']);
   });
 
-  it('name a page scan by its path, its site and its day', async () => {
+  it('name a page scan on one line: its score or state, its path and its site', async () => {
     const reports = [
       scan(1),
       scan(2, { url: 'https://example.net/', status: 'processing', finalScores: null }),
       scan(3, { status: 'failed', finalScores: null }),
+      scan(4, { finalScores: null }),
     ];
-    await open('/dashboard/scans', { '/api/my-reports': { body: { reports, total: 3 } } });
-    expect(rows('List of page scans').map(spoken)).toEqual([
+    await open('/dashboard/scans', { '/api/my-reports': { body: { reports, total: 4 } } });
+    const list = rows('List of page scans');
+    expect(list.map(spoken)).toEqual([
       '61 /page-1 example.net, Dec 28',
-      'No score example.net Scanning',
-      'No score /page-3 example.net, Failed',
+      'Scanning example.net',
+      'Failed /page-3 example.net',
+      'No score /page-4 example.net, Dec 28',
     ]);
+    // The day has no place on the line. The tooltip has it, with the full address.
+    expect(list.map((a) => a.title)).toEqual([
+      'https://www.example.net/page-1\nDec 28',
+      'https://example.net/\nScanning',
+      'https://www.example.net/page-3\nFailed',
+      'https://www.example.net/page-4\nDec 28',
+    ]);
+    expect(list[0].querySelector('.block')).toBeNull();
   });
 
   it('mark the open page scan, and not the entry above it', async () => {

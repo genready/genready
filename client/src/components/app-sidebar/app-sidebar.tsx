@@ -177,14 +177,13 @@ interface ListsProps {
 interface AppSidebarProps {
   menu: AppMenu;
   onAddSite: () => void;
-  className?: string;
 }
 
 /**
  * The one menu of the signed-in app. The lists stand at the top and the account
  * at the bottom. All between the logo and the account scrolls.
  */
-export function AppSidebar({ menu, onAddSite, className }: AppSidebarProps) {
+export function AppSidebar({ menu, onAddSite }: AppSidebarProps) {
   const { nav, sites, site, location } = menu;
   const [choices, setChoices] = useState(readChoices);
   const isOpen = (id: SidebarListId) => isListOpen(id, location, choices);
@@ -196,10 +195,7 @@ export function AppSidebar({ menu, onAddSite, className }: AppSidebarProps) {
   }
 
   return (
-    <nav
-      aria-label="Main"
-      className={cn('flex h-full min-h-0 flex-col bg-white px-3 pb-3 pt-2', className)}
-    >
+    <nav aria-label="Main" className="flex h-full min-h-0 flex-col bg-white px-3 pb-3 pt-2">
       <Link
         href="/dashboard"
         data-button=""
