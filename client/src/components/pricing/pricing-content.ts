@@ -201,6 +201,11 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
           ),
         },
         { label: "What AI crawlers can't see (JS rendering gap)", values: perPlan(() => true) },
+        {
+          // The FAQ names all eight.
+          label: 'Agent protocol checks (MCP, A2A, webMCP and 5 more)',
+          values: perPlan(() => true),
+        },
         { label: 'Fix checklist', values: perPlan(() => 'Every scan') },
         {
           label: 'Score history',
@@ -243,19 +248,6 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
           ),
         },
       ],
-    },
-    {
-      category: 'Agent protocol checks',
-      rows: [
-        'MCP',
-        'A2A',
-        'webMCP',
-        'NLWeb',
-        'Markdown negotiation',
-        'Agent skills',
-        'UCP',
-        'x402',
-      ].map((label) => ({ label, values: perPlan(() => true) })),
     },
     {
       category: 'Google Search Console',

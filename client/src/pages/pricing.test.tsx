@@ -222,6 +222,18 @@ describe('Pricing page', () => {
     ]);
   });
 
+  it('has one row for the agent protocol checks, and the FAQ names all of them', () => {
+    const rows = comparisonData('USD').flatMap((g) => g.rows);
+    const row = rows.filter((r) => /protocol/i.test(r.label));
+    expect(row).toEqual([
+      { label: 'Agent protocol checks (MCP, A2A, webMCP and 5 more)', values: [true, true, true] },
+    ]);
+    expect(rows.map((r) => r.label)).not.toContain('NLWeb');
+    expect(html).toContain(
+      '(MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402)',
+    );
+  });
+
   it('lists the monthly and yearly price of every paid plan in the limits table', () => {
     const text = limits.replace(/<[^>]+>/g, '');
     for (const key of SOLD_PAID_PLAN_NAMES) {
