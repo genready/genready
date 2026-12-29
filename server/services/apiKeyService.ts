@@ -355,14 +355,18 @@ export async function finishApiUsage(id: number, statusCode: number, responseTim
     });
 }
 
+/** `site`: the website refused, did not answer or sent no page. `internal`: everything else. */
+export type ScanFailureCause = 'site' | 'internal';
+
 /**
  * Give back the credit of an API scan that failed after it answered 202, so a
  * failed scan is free in async mode as it is in sync mode (which answers 500).
+ * The status says who failed: a website that refuses us is not an outage.
  */
-export async function refundApiCredit(id: number) {
+export async function refundApiCredit(id: number, cause: ScanFailureCause) {
   await db
     .update(apiUsageLog)
-    .set({ statusCode: 500 })
+    .set({ statusCode: cause === 'site' ? 422 : 500 })
     .where(and(eq(apiUsageLog.id, id), eq(apiUsageLog.statusCode, 202)));
 }
 

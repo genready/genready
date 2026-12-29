@@ -9,6 +9,7 @@
  */
 import { API_SCOPES } from '@shared/apiScopes';
 import { ownText } from '@shared/planSentences';
+import { MCP_SERVER_VERSION } from './version';
 import { loopbackHost } from '../utils/loopbackHost';
 import { ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
@@ -81,7 +82,12 @@ export function createLoopbackApi(apiKey: string, baseUrl: string): ApiRequest {
     try {
       const res = await fetch(`${baseUrl}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          // The usage log stores it: this is how we tell agents from direct API calls.
+          'User-Agent': `genready-mcp/${MCP_SERVER_VERSION}`,
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });

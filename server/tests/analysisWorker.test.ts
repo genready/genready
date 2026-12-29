@@ -821,7 +821,30 @@ describe('analysisWorker', () => {
       });
       await startAnalysisWorker('test-job-123');
       await waitForJob();
-      expect(refundApiCredit).toHaveBeenCalledWith(42);
+      expect(refundApiCredit).toHaveBeenCalledWith(42, 'site');
+    });
+
+    it('blames the website for a failed fetch, and us for a failure after it', async () => {
+      const finalScores = { apiKeyId: 'key-1', apiScope: 'full', apiUsageLogId: 42 };
+      mStorage.getAnalysisReport.mockResolvedValue(makeReport({ finalScores }));
+
+      mFetch.mockRejectedValueOnce(new Error('getaddrinfo ENOTFOUND example.invalid'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(refundApiCredit).toHaveBeenLastCalledWith(42, 'site');
+
+      const stalled = new ReadableStream({ pull: (c) => c.error(new Error('terminated')) });
+      mFetch.mockResolvedValueOnce({ ...makeFetchResponse(VALID_HTML), body: stalled });
+      vi.mocked(refundApiCredit).mockClear();
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(refundApiCredit).toHaveBeenLastCalledWith(42, 'site');
+
+      // The name of the error is the same as for a slow website.
+      mPerformDeterministicAnalysis.mockRejectedValueOnce(new Error('database timeout'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(refundApiCredit).toHaveBeenLastCalledWith(42, 'internal');
     });
 
     it('should NOT call performDeterministicAnalysis when error detected', async () => {
@@ -1039,7 +1062,7 @@ describe('analysisWorker', () => {
     it('gives back the API credit and tells the webhook why', async () => {
       refuse();
       const failed = await scan({ finalScores });
-      expect(refundApiCredit).toHaveBeenCalledWith(42);
+      expect(refundApiCredit).toHaveBeenCalledWith(42, 'site');
       expect(notifyReportFailed).toHaveBeenCalledWith(
         'test-job-123',
         PAGE,
@@ -2120,7 +2143,7 @@ describe('analysisWorker', () => {
         vi.mocked(refundApiCredit).mockClear();
         await cleanupStaleReports();
 
-        expect(refundApiCredit).toHaveBeenCalledExactlyOnceWith(7);
+        expect(refundApiCredit).toHaveBeenCalledExactlyOnceWith(7, 'internal');
         expect(notifyReportFailed).toHaveBeenCalledWith(
           'old',
           'https://x.test/',
