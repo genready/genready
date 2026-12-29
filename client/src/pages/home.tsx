@@ -15,6 +15,8 @@ import { m } from 'framer-motion';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { HomeBelowFold } from '@/components/home-below-fold';
+import { HOME_QUESTIONS } from '@/components/home/questions';
+import { faqPage } from '@/components/public/questions';
 import { deferHydration } from '@/lib/defer-hydration';
 import { JsonLd } from '@/components/json-ld';
 import { BASE_URL } from '@shared/pageMeta';
@@ -56,99 +58,7 @@ function HomeJsonLd() {
         priceCurrency: 'USD',
       },
     },
-    {
-      '@type': 'FAQPage',
-      mainEntity: [
-        {
-          '@type': 'Question',
-          name: 'How do I get cited as a source in Perplexity or ChatGPT?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'No single trick gets you cited. These four things make sense. Let the AI search bots reach your pages: allow OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot and Claude-User in robots.txt, avoid bot walls, and put your content in the HTML. Blocking training bots such as GPTBot is your choice. Answer the question directly: it helps when the title and a paragraph match the question people ask. Be findable: an AI search tool looks for pages first and cites from what it finds. Keep time-sensitive pages current, with a visible date.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Does Schema Markup actually help AI understand my site?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'It helps machines read your page, but it is not a shortcut to AI citations. Schema states key facts explicitly, such as content type, author, dates, and product prices. Google uses it for rich results, and a program can read product data from it. A study by Ahrefs (May 2026) looked at 1,885 pages that added JSON-LD. AI search tools did not cite them more often after that. Use schema for accurate, machine-readable facts, and focus on access and direct answers for citations.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Should I block AI bots in my robots.txt or allow them?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'If you want your content to appear in AI search results and be cited by tools like ChatGPT and Perplexity, allow the bots of AI search: OAI-SearchBot and ChatGPT-User (OpenAI), PerplexityBot (Perplexity), and Claude-SearchBot (Anthropic). Training crawlers such as GPTBot and CCBot are a separate choice. You can block them and still be cited.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'How are the results analyzed?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Our analysis combines automated technical checks with AI content evaluation. We score 12 content metrics (Facts & Details, Filler Words, Heading Structure, Topic Focus, and more) and run crawlability checks (JavaScript Rendering Gap, AI Access Rules, Site Map, HTTPS Security, and more). An AI model also reads your full report and writes a plain-language explanation of your biggest opportunities.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Will I get actionable insights from the analysis?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Yes. For every issue we identify you get a clear explanation of what needs improvement, a priority ranking so you know what to fix first, specific recommendations rather than generic advice, and before/after guidance. The report gives you everything you need to improve your AI visibility, whether you make the changes yourself or hand them to a developer.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Which AI search engines are supported?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'The checks are about what ChatGPT Search, Perplexity AI, Google AI Overviews, Claude by Anthropic, and Microsoft Copilot have in common: a bot must reach the page and get its text. Each tool chooses its sources in its own way. Google describes the main steps, and we know of no tool that publishes the full rules.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Can AI bots index websites that rely mostly on JavaScript rendering?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Some can, and many do not. Tests by Vercel and MERJ (December 2024) showed that the bots of OpenAI, Anthropic and Perplexity read only the raw HTML. Googlebot and Bingbot can run JavaScript. The crawler pages of OpenAI, Anthropic and Perplexity do not say this, and it can change. We recommend Server-Side Rendering (SSR) or Static Site Generation (SSG), so that your text is in the raw HTML.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'I built my site with Lovable, v0, Bolt or Cursor. Is it AI-ready?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'It depends on how the site makes its pages, not on your text. A React app without server rendering sends an empty page and a bundle. In tests, the bots of OpenAI, Anthropic and Perplexity did not run that bundle. Googlebot does, so the site can rank normally in Google while other bots get an empty page. GenReady reports the gap as a percentage and names the detected framework.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Can you analyze my whole site, not just one page?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Yes. The Site Health Report discovers a site from its sitemap, feeds and a bounded crawl, classifies each page by type, and grades the site section by section. A site scan also covers checks a single page cannot answer: which of 11 AI bots robots.txt lets in, whether llms.txt lists the pages worth quoting, and which page templates are missing structured data. On paid plans you can rerun it once a week per site, and each run is diffed against the previous one.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Can your tool detect if my page uses JavaScript rendering?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Yes. We compare the raw HTML that a bot without JavaScript gets with the page that a browser shows after JavaScript runs. If the difference is large, the report shows it and says how much text such a bot would miss.',
-          },
-        },
-        {
-          '@type': 'Question',
-          name: 'Can AI agents use my website - and what is Agent Readiness?',
-          acceptedAnswer: {
-            '@type': 'Answer',
-            text: 'Agent Readiness measures whether AI agents can act on your site, not just read it. GenReady checks eight emerging standards: MCP Server Cards, A2A Agent Cards, webMCP, NLWeb, Markdown content negotiation, Agent Skills, UCP for agentic commerce, and x402 micropayments. Because adoption is still early, it is scored as a pure bonus - each detected standard adds a point to your total score (up to four) and missing them never lowers it. The check runs free on every scan.',
-          },
-        },
-      ],
-    },
+    faqPage(HOME_QUESTIONS),
   ];
 
   const data = {

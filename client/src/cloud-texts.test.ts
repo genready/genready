@@ -16,7 +16,7 @@ import { withoutPlanSentences } from '@shared/planSentences';
 const ROOT = path.resolve(import.meta.dirname);
 
 const PAGES_OF_THE_CLOUD =
-  /^(ee\/|components\/(pricing|billing|ai-bot-visits|public)\/|components\/(audience-sections|home-below-fold)\.tsx$|pages\/(ai-bot-visits|ai-visibility|article|blog-list|bot|for-agencies|help-list|how-the-score-works|js-rendering|pricing|privacy|refund|site-scans|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
+  /^(ee\/|components\/(pricing|billing|ai-bot-visits|home|public)\/|components\/(audience-sections|home-below-fold)\.tsx$|pages\/(ai-bot-visits|ai-visibility|article|blog-list|bot|for-agencies|help-list|how-the-score-works|js-rendering|pricing|privacy|refund|site-scans|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
 
 const NOT_FOR_SELFHOST = 'an answer that the plan of a self-hosted copy never gets';
 const PLACEHOLDER = 'an example of an address, not a link';
@@ -65,7 +65,7 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'lib/section-curation-utils.ts': [4, 'selfHost() picks the other text'],
   'lib/site-run-errors.ts': [2, NOT_FOR_SELFHOST],
   'pages/admin.tsx': [4, 'the switch inside <CloudOnly>, and the key of a tab'],
-  'pages/home.tsx': [2, 'the homepage of the cloud'],
+  'pages/home.tsx': [1, 'the homepage of the cloud'],
   'pages/mcp-docs.tsx': [1, 'an example of a report'],
   'pages/domains.tsx': [1, 'only for a site with a client'],
   'pages/profile.tsx': [3, 'after a payment, and routes behind isHiddenPage() in App.tsx'],
