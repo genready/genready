@@ -1644,7 +1644,7 @@ registry.registerPath({
   path: '/api/v1/domains',
   operationId: 'listDomains',
   tags: ['Domains'],
-  summary: 'List monitored domains',
+  summary: 'List your sites',
   description:
     'The domains on your account. Requires the `domain:read` scope ("Read site data"), which keys do not carry unless you enable it when creating them.',
   security: [{ [bearerAuth.name]: [] }],
@@ -2084,7 +2084,7 @@ registry.registerPath({
   path: '/api/v1/domains/{id}/fix-plan',
   operationId: 'getDomainFixPlan',
   tags: ['Domains'],
-  summary: "Read a domain's site-wide fix plan",
+  summary: 'Read the fix plan of a site',
   description:
     'The fix plan from the latest completed site analysis of this domain. Requires the `domain:read` scope. Does not use API credits.',
   security: [{ [bearerAuth.name]: [] }],
@@ -2108,7 +2108,7 @@ registry.registerPath({
   path: '/api/v1/site-analyses/{id}/fix-plan',
   operationId: 'getSiteAnalysisFixPlan',
   tags: ['Domains'],
-  summary: 'Read the fix plan of one site analysis',
+  summary: 'Read the fix plan of one site scan',
   description:
     'The fix plan from a specific site analysis run, for example one started with `POST /api/v1/domains/{id}/site-analyses`. Requires the `domain:read` scope. Does not use API credits.',
   security: [{ [bearerAuth.name]: [] }],

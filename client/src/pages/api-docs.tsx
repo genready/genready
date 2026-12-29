@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
+import { ApiEndpointTable, MethodBadge } from '@/components/api-endpoint-table';
 import { ApiPlayground } from '@/components/api-playground';
 import { BASE_URL } from '@shared/pageMeta';
 import { PDF_EXPORTS_PER_HOUR, PLANS } from '@shared/plans';
@@ -106,21 +107,11 @@ function Endpoint({
   description: string;
   children: React.ReactNode;
 }) {
-  const methodColors: Record<string, string> = {
-    GET: 'bg-emerald-100 text-emerald-800',
-    POST: 'bg-blue-100 text-blue-800',
-    PATCH: 'bg-amber-100 text-amber-800',
-    DELETE: 'bg-red-100 text-red-800',
-  };
   return (
     <div className="border border-slate-200 rounded-xl overflow-hidden">
       <div className="bg-slate-50 px-5 py-4 border-b border-slate-200">
         <div className="flex items-center gap-3 mb-1">
-          <span
-            className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${methodColors[method] || 'bg-slate-100 text-slate-800'}`}
-          >
-            {method}
-          </span>
+          <MethodBadge method={method} />
           <code className="text-sm font-mono font-semibold text-slate-900">{path}</code>
         </div>
         <p className="text-sm text-slate-600 mt-1">{description}</p>
@@ -166,6 +157,7 @@ const navItems = [
   { id: 'authentication', label: 'Authentication' },
   { id: 'base-url', label: 'Base URL' },
   { id: 'endpoints', label: 'Endpoints' },
+  { id: 'all-endpoints', label: 'All Endpoints' },
   { id: 'fix-scopes', label: 'Fix Lists' },
   { id: 'fix-loop', label: 'Verify and Fix' },
   { id: 'webhook-endpoints', label: 'Webhooks' },
@@ -891,6 +883,22 @@ export default function ApiDocs() {
 }`}
               />
             </Endpoint>
+          </div>
+        </Section>
+
+        <Section id="all-endpoints" title="All Endpoints" icon={Code2}>
+          <div className="bg-white border border-slate-200 rounded-xl p-6">
+            <ApiEndpointTable />
+            <p className="mt-4 text-sm text-slate-500">
+              The{' '}
+              <a
+                href="https://github.com/genready/genready/blob/main/openapi.yaml"
+                className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+              >
+                OpenAPI file
+              </a>{' '}
+              has the parameters and the answers of each endpoint.
+            </p>
           </div>
         </Section>
 
