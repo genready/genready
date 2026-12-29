@@ -1,11 +1,8 @@
 /**
- * Real rendering-gap readings from recent scans, shown under the
- * vibe-coding section on the homepage.
+ * Real rendering-gap readings from recent scans, on the page about JavaScript.
  *
- * Reads GET /api/stats through the shared usePlatformStats hook, which the
- * trust strip already calls - so this adds no network request of its own.
- * Renders nothing at all until findings arrive, and nothing ever if there
- * are none, so it can never push the page around or show an empty shell.
+ * Reads GET /api/stats through usePlatformStats. Renders nothing until findings
+ * arrive, and nothing ever if there are none, so it never shows an empty shell.
  */
 import { usePlatformStats } from '@/hooks/use-platform-stats';
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { load } from 'cheerio';
 import { Router } from 'wouter';
-import { TRIAL_BUTTON, TRIAL_TERMS } from '@/components/pricing/pricing-content';
+import { TRIAL_BUTTON, TRIAL_TERMS } from '@/lib/plan-texts';
 import type { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { ClosingAction, ExampleCard, PublicSection, StepsSection } from './section';
 

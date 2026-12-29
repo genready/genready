@@ -12,7 +12,7 @@ export interface PlatformStats {
 /**
  * Public platform stats from GET /api/stats (server-cached for 5 minutes).
  *
- * Currently just the rendering-gap findings for the homepage proof strip.
+ * Currently just the rendering-gap findings for /js-rendering.
  * Kept behind react-query so a second consumer shares the one in-flight
  * request rather than firing its own.
  */

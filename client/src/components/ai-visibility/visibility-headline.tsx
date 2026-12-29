@@ -1,7 +1,13 @@
 /** The numbers of the newest week: all engines, one row per engine, and the brand prompts apart. */
 import type { EngineWeek, WeekView } from '@shared/aiVisibilityTypes';
-import { brandedLine, ENGINE_LABELS, formatPct, headline, sampleLine } from '@/lib/ai-visibility';
-import { bodyText, divider, quietText, seriesColors, strongText } from './ui';
+import {
+  brandedLine,
+  ENGINE_LABELS,
+  formatPct,
+  headline,
+  sampleLine,
+} from '@/lib/ai-visibility-basics';
+import { bodyText, divider, quietText, seriesColors, strongText } from './styles';
 
 function PctCell({ pct, color }: { pct: number | null; color: string }) {
   return (

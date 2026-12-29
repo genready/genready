@@ -7,7 +7,6 @@ import { WarningText } from '@/components/ai-bots/refused-warning';
 import { FAQS, GROUP_TEXT, PROOF_ROWS, REAL_CASE, STEPS } from '@/components/ai-bot-visits/content';
 import { EXAMPLE } from '@/components/ai-bot-visits/example-data';
 import { VisitPath } from '@/components/ai-bot-visits/visit-path';
-import { TRIAL_BUTTON, TRIAL_TERMS } from '@/components/pricing/pricing-content';
 import { ProductPage } from '@/components/public/product-page';
 import {
   ClosingAction,
@@ -18,14 +17,8 @@ import {
   StepsSection,
 } from '@/components/public/section';
 import { BODY, H2, TEXT_LINK, WRAP } from '@/components/public/styles';
-import {
-  COPY,
-  GROUP_TITLES,
-  HELP_URL,
-  soldPlanNames,
-  unconfirmedText,
-  windowText,
-} from '@/lib/ai-bots';
+import { COPY, GROUP_TITLES, HELP_URL, unconfirmedText, windowText } from '@/lib/ai-bots';
+import { soldPlanNames, TRIAL_BUTTON, TRIAL_TERMS } from '@/lib/plan-texts';
 
 const BOT_COUNT = AI_BOT_CATALOG.length;
 const QUESTIONS = FAQS.map(({ q, a }) => ({ question: q, answer: a }));

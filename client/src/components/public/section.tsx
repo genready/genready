@@ -3,10 +3,9 @@ import { Check } from 'lucide-react';
 import { Link } from 'wouter';
 import { PLANS } from '@shared/plans';
 import { Button } from '@/components/ui/button';
-import { TRIAL_BUTTON, TRIAL_TERMS } from '@/components/pricing/pricing-content';
 import { UrlInputForm } from '@/components/url-input-form';
 import type { useScanLauncher } from '@/hooks/use-scan-launcher';
-import { soldPlanNames } from '@/lib/ai-bots';
+import { soldPlanNames, TRIAL_BUTTON, TRIAL_TERMS } from '@/lib/plan-texts';
 import { EXAMPLE_LABEL } from './example-label';
 import { FOCUS_RING, H2, TEXT_LINK, WRAP } from './styles';
 

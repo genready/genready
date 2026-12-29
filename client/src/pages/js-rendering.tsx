@@ -7,6 +7,7 @@ import { SourceLink } from '@/components/source-link';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
+import { RenderingGapProofStrip } from '@/components/rendering-gap-proof-strip';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { m } from 'framer-motion';
@@ -108,6 +109,10 @@ const FAQS = [
   {
     q: 'My site ranks fine on Google. Am I safe?',
     a: 'Not always. Googlebot runs JavaScript, so a site that builds its text in the browser can rank normally in Google. In tests, the bots of OpenAI, Anthropic and Perplexity did not run it. They got only the raw HTML of such a site, and that can be an empty page.',
+  },
+  {
+    q: 'I built my site with Lovable, v0, Bolt or Cursor. Is it AI-ready?',
+    a: 'It depends on how the site makes its pages, not on your text. A React app without server rendering sends an empty page and a bundle. In tests, the bots of OpenAI, Anthropic and Perplexity did not run that bundle. A scan reports the gap as a percentage and names the framework, so you know if a fix is worth it before you touch the build.',
   },
   {
     q: 'Does every page need server rendering?',
@@ -372,6 +377,7 @@ export default function JsRendering() {
                 );
               })}
             </div>
+            <RenderingGapProofStrip />
           </div>
         </section>
 

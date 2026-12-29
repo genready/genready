@@ -5,7 +5,7 @@
  */
 import { botById } from '@shared/aiBots';
 import { AI_BOT_TEXT } from '@shared/aiBotText';
-import { getPlanLabel, hasFeature, plansWithFeature } from '@shared/plans';
+import { hasFeature } from '@shared/plans';
 import { formatCount, plural } from '@shared/numberText';
 import type { CallbackToast } from './search-console';
 
@@ -110,12 +110,6 @@ export function aiBotAccess({ user, isAdmin, account }: Viewer): 'full' | 'upgra
   const plan = account?.plan ?? user.plan;
   const adminOwner = isAdmin && account?.role !== 'member';
   return adminOwner || hasFeature(plan, 'analytics.aiBots') ? 'full' : 'upgrade';
-}
-
-/** "Pro and Agency": the sizes of a plan have the same label, so the list drops repeats. */
-export function soldPlanNames(): string {
-  const labels = new Set(plansWithFeature('analytics.aiBots').map(getPlanLabel));
-  return new Intl.ListFormat('en-US', { type: 'conjunction' }).format(labels);
 }
 
 // --- Connect ---

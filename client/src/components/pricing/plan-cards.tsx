@@ -7,14 +7,13 @@ import { cn } from '@/lib/utils';
 import {
   FREE_BULLETS,
   PLAIN_TERMS,
-  TRIAL_BUTTON,
-  TRIAL_TERMS,
   bulletsFor,
   monthlyEquivalent,
   siteWord,
   sizesOf,
   type PaidFamily,
 } from './pricing-content';
+import { TRIAL_BUTTON, TRIAL_TERMS } from '@/lib/plan-texts';
 
 /** Where a paid subscriber changes plan. The pricing page never starts a second checkout for them. */
 export const BILLING_PATH = '/profile/billing';

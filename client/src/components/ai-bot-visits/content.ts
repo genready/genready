@@ -7,7 +7,8 @@ import {
   type AiBotGroup,
 } from '@shared/aiBots';
 import { TRIAL_DAYS } from '@shared/plans';
-import { COPY, soldPlanNames } from '@/lib/ai-bots';
+import { COPY } from '@/lib/ai-bots';
+import { soldPlanNames } from '@/lib/plan-texts';
 
 export const STEPS = [
   {

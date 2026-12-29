@@ -25,7 +25,7 @@ vi.mock('../storage', () => ({
 import { storage } from '../storage';
 import { matchRoute, enabledRoutes, SSR_ROUTES } from './routes';
 import { APP_ROUTE_PATTERNS } from '@shared/appRoutes';
-import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
+import { ARTICLE_LIST_LIMIT, NEWEST_ARTICLES, NEWEST_ARTICLES_KEY } from '@shared/articleList';
 import { isNoIndexPath } from '../static';
 
 beforeEach(() => {
@@ -103,6 +103,48 @@ describe('matchRoute canonicalPath', () => {
 });
 
 describe('route loaders', () => {
+  describe('of the home page', () => {
+    const load = () => matchRoute('/')!.route.load({});
+
+    it('adds the newest articles, without their long texts', async () => {
+      vi.mocked(storage.getArticles).mockResolvedValueOnce({
+        articles: [{ id: '1', slug: 'a', title: 'A', excerpt: 'E', content: '<p>Long</p>' }],
+        total: 1,
+      } as never);
+      const { entries, meta } = (await load())!;
+      expect(storage.getArticles).toHaveBeenCalledWith({
+        category: 'blog',
+        status: 'published',
+        limit: NEWEST_ARTICLES,
+      });
+      expect(meta.canonical).toBe('https://genready.ai');
+      expect(entries).toHaveLength(1);
+      expect(entries[0].queryKey).toEqual(NEWEST_ARTICLES_KEY);
+      expect(entries[0].data).toMatchObject({ articles: [{ slug: 'a', title: 'A' }] });
+      expect(JSON.stringify(entries)).not.toContain('Long');
+    });
+
+    it('does not fill the list of the blog page, which has all articles', () => {
+      expect(NEWEST_ARTICLES_KEY).not.toEqual(['/api/articles', 'blog']);
+    });
+
+    it('renders without articles when the database fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.mocked(storage.getArticles).mockRejectedValueOnce(new Error('down'));
+      expect((await load())!.entries).toEqual([]);
+    });
+
+    it('renders without articles when the database is slow', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.mocked(storage.getArticles).mockReturnValueOnce(new Promise(() => {}));
+      const loaded = load();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect((await loaded)!.entries).toEqual([]);
+      vi.useRealTimers();
+    });
+  });
+
   it('returns meta with a route-specific canonical for a static route', async () => {
     const m = matchRoute('/terms')!;
     const loaded = await m.route.load(m.params);

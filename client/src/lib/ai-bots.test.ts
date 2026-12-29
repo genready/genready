@@ -13,10 +13,10 @@ const {
   cloudflareToast,
   lineText,
   problemText,
-  soldPlanNames,
   unconfirmedText,
   warningText,
 } = await import('./ai-bots');
+const { soldPlanNames } = await import('./plan-texts');
 
 describe('warningText', () => {
   it('names the firewall when Cloudflare refuses the bot', () => {
