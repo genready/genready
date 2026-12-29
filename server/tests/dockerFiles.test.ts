@@ -106,7 +106,8 @@ describe('docker-compose.yml', () => {
       'docs/development.md',
     ];
     const commands = files.flatMap((file) => read(file).match(/docker compose .*up -d.*/g) ?? []);
-    expect(commands).toHaveLength(4);
+    // One in each file, and a second one in the README for Windows.
+    expect(commands).toHaveLength(5);
     for (const command of commands) expect(command).toMatch(/ up -d --wait --wait-timeout 300$/);
   });
 

@@ -13,13 +13,10 @@ docker version --format '{{.Server.Version}}'
 On the server:
 
 ```bash
-mkdir genready
-cd genready
-curl -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml
-docker compose up -d --wait --wait-timeout 300
+mkdir -p genready && cd genready && curl -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml && docker compose up -d --wait --wait-timeout 300
 ```
 
-The last command ends without an error when GenReady is ready. Only the server itself can open port 3030, so nobody else can sign up yet.
+The command ends without an error when GenReady is ready. Only the server itself can open port 3030, so nobody else can sign up yet.
 
 ## 2. Create your account through SSH
 
