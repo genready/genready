@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import { setPageSEO } from '@/lib/seo';
 import {
   Search,
-  HelpCircle,
   ChevronRight,
   FileText,
   Shield,
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { groupHelpArticles, type HelpCategoryId } from '@shared/helpCategories';
 import { articleListUrl } from '@shared/articleList';
+import { staticPageMeta } from '@shared/pageMeta';
 import { queryTerms, searchHelpArticles } from '@shared/helpSearch';
 import { trackEvent } from '@/lib/analytics';
 import {
@@ -32,9 +33,8 @@ import {
   MIN_LOGGED_QUERY_LENGTH,
   normalizeSearchQuery,
 } from '@shared/helpEvents';
-import { Footer } from '@/components/footer';
 import { Button } from '@/components/ui/button';
-import { Header } from '@/components/header';
+import { DocsPath, DocsShell, DocsTitle } from '@/components/docs-shell';
 
 interface Article {
   id: string;
@@ -89,12 +89,8 @@ export default function HelpList() {
   const [query, setQuery] = useState('');
 
   useEffect(() => {
-    setPageSEO({
-      title: 'Help Center - GenReady | AI Readiness Analyzer',
-      description:
-        "Get help with GenReady's AI readiness analysis. Learn how to interpret your scores, improve AI visibility, and optimize for AI search engines.",
-      path: '/help',
-    });
+    const { title, description } = staticPageMeta('/help')!;
+    setPageSEO({ title, description, path: '/help' });
   }, []);
 
   const { data, isLoading } = useQuery<ArticlesResponse>({
@@ -154,47 +150,37 @@ export default function HelpList() {
   const sections = groups.filter((g) => g.category.id !== FEATURED_CATEGORY);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Header />
-
-      {/* ── Hero + Search ───────────────────────────────────────────────── */}
-      <div className="bg-white border-b border-slate-200">
-        <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8 py-14 text-center">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-blue-100 rounded-xl mb-5">
-            <HelpCircle className="w-7 h-7 text-blue-600" />
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-3">Help Center</h1>
-          <p className="text-slate-500 mb-8 max-w-xl mx-auto">
-            Learn how AI crawlers work, how to optimise your content, and how to interpret your
-            GenReady report.
-          </p>
-
-          {/* Search */}
-          <div className="relative max-w-xl mx-auto">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" />
-            <input
-              type="search"
-              aria-label="Search help articles"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search help articles…"
-              className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-base"
-            />
-          </div>
-          <p className="mt-5 text-slate-600">
-            Guides for developers:{' '}
-            <Link href="/docs/api" className="underline underline-offset-4">
-              API
-            </Link>{' '}
-            and{' '}
-            <Link href="/docs/mcp" className="underline underline-offset-4">
-              MCP for AI agents
-            </Link>
-          </p>
+    // A search hides the topics, so a click on one closes the search before the browser goes there.
+    <DocsShell current="/help" onTopic={() => flushSync(() => setQuery(''))}>
+      <DocsPath links={[]} here="Docs and help" />
+      <DocsTitle
+        title="Docs and help"
+        lead="Learn how AI crawlers work, how to improve your pages, and how to read your GenReady report."
+      >
+        <div className="relative max-w-xl">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search help articles"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search help articles"
+            className="w-full pl-12 pr-4 py-3.5 rounded-lg border border-slate-300 bg-white text-slate-900 placeholder-slate-500 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-base"
+          />
         </div>
-      </div>
+        <p className="mt-5 text-slate-600 lg:hidden">
+          Guides for developers:{' '}
+          <Link href="/docs/api" className="underline underline-offset-4">
+            API
+          </Link>{' '}
+          and{' '}
+          <Link href="/docs/mcp" className="underline underline-offset-4">
+            MCP for AI agents
+          </Link>
+        </p>
+      </DocsTitle>
 
-      <main className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-14">
+      <div className="space-y-14">
         {/* ── Search results ─────────────────────────────────────────────── */}
         {isSearching && (
           <section>
@@ -242,7 +228,7 @@ export default function HelpList() {
 
         {/* ── Topic jump links ────────────────────────────────────────────── */}
         {!isSearching && !isLoading && sections.length > 0 && (
-          <nav aria-label="Help topics" className="-mt-4">
+          <nav aria-label="Help topics" className="-mt-4 lg:hidden">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
               Browse by topic
             </p>
@@ -269,7 +255,7 @@ export default function HelpList() {
 
         {/* ── Featured (non-search) ────────────────────────────────────────── */}
         {!isSearching && !isLoading && featuredArticles.length > 0 && (
-          <section>
+          <section id={FEATURED_CATEGORY} className="scroll-mt-24">
             <SectionHeader icon={Star} label="Start here" />
             <div className="grid sm:grid-cols-3 gap-4">
               {featuredArticles.map((article) => (
@@ -331,10 +317,8 @@ export default function HelpList() {
             </Button>
           </section>
         )}
-      </main>
-
-      <Footer />
-    </div>
+      </div>
+    </DocsShell>
   );
 }
 

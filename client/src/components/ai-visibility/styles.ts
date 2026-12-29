@@ -27,3 +27,7 @@ export const amberButton = cn(
   secondaryButton,
   'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 hover:text-amber-900',
 );
+
+/** Named and cited have the same colors in the engine rows and in the chart. */
+export const seriesColors =
+  '[--aiv-named:#1a73e8] [--aiv-cited:#00796b] [--aiv-fix:#e8710a] [--aiv-change:#64748b] dark:[--aiv-named:#4f8ff0] dark:[--aiv-cited:#14a08d] dark:[--aiv-change:#94a3b8]';

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { load } from 'cheerio';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Router, Route } from 'wouter';
@@ -47,12 +48,15 @@ function render(slug: string, list: ReturnType<typeof article>[]) {
   );
 }
 
+/** The index on the left links every topic, so look at the path above the title only. */
+const breadcrumb = (html: string) => load(html)('nav[aria-label="Breadcrumb"]').html() ?? '';
+
 const section = [article('first', 10), article('middle', 20), article('last', 30)];
 
 describe('ArticlePage help navigation', () => {
   it('shows the category in the breadcrumb, but not as a fragment URL in JSON-LD', () => {
     const html = render('middle', section);
-    expect(html).toContain('href="/help#freshness"');
+    expect(breadcrumb(html)).toContain('href="/help#freshness"');
     expect(html).not.toContain('https://genready.ai/help#freshness');
   });
 
@@ -75,7 +79,7 @@ describe('ArticlePage help navigation', () => {
     const html = render('loose', loose);
     expect(html).not.toContain('In this section');
     expect(html).not.toContain('rel="next"');
-    expect(html).not.toContain('help#freshness');
+    expect(breadcrumb(html)).not.toContain('help#');
   });
 });
 
@@ -85,16 +89,14 @@ describe('ArticlePage heading ids', () => {
   const payload =
     "<h2 title=\"a>b<meta http-equiv='refresh' content='0;url=https://evil.test'>\">Setup</h2><p>Body</p>";
 
-  it('keeps markup inside a quoted heading attribute as text', async () => {
-    const { load } = await import('cheerio');
+  it('keeps markup inside a quoted heading attribute as text', () => {
     const a = { ...article('attr', 10), content: payload };
     const $ = load(render('attr', [a]));
     expect($('meta[http-equiv]').length).toBe(0);
     expect($('h2[title]').attr('title')).toContain("<meta http-equiv='refresh'");
   });
 
-  it('still gives the heading its id', async () => {
-    const { load } = await import('cheerio');
+  it('still gives the heading its id', () => {
     const a = { ...article('attr', 10), content: payload };
     const $ = load(render('attr', [a]));
     expect($('h2#setup').text()).toBe('Setup');

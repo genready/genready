@@ -205,7 +205,6 @@ describe('the source', () => {
   const ALLOWED: Record<string, string> = {
     'shared/selfHost.ts': 'the address of the cloud itself',
     // Pages that only the cloud has.
-    'client/src/pages/ai-bot-visits.tsx': 'cloud page',
     'client/src/pages/article.tsx': 'cloud page (blog and help)',
     'client/src/pages/bot.tsx': 'the crawler page',
     'client/src/pages/for-agencies.tsx': 'cloud page',

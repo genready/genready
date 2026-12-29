@@ -8,6 +8,8 @@ export interface NavLink {
 }
 
 export const PRODUCT_LINKS: readonly NavLink[] = [
+  { href: '/site-scans', label: 'Page and site scans' },
+  { href: '/ai-visibility', label: 'AI visibility' },
   { href: '/ai-bot-visits', label: 'AI bot visits' },
   { href: '/js-rendering', label: 'JavaScript rendering check' },
   { href: '/wordpress', label: 'WordPress plugin' },
@@ -35,7 +37,7 @@ export const FOOTER_GROUPS: readonly NavGroup[] = [
     title: 'Learn',
     links: [
       BLOG,
-      { href: '/help', label: 'Help center' },
+      CLOUD_DOCS,
       { href: '/docs/api', label: 'API guide' },
       { href: '/docs/mcp', label: 'MCP guide' },
     ],

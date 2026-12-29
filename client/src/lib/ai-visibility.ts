@@ -18,9 +18,14 @@ import type {
   SetupSource,
   WeekView,
 } from '@shared/aiVisibilityTypes';
-import { formatCount, formatDay, plural } from './search-console';
+import { formatCount, plural } from '@shared/numberText';
+import { CARD_COPY } from './ai-visibility-basics';
+import { formatDay } from './day-text';
+
+export * from './ai-visibility-basics';
 
 export const COPY = {
+  ...CARD_COPY,
   loading: 'Loading AI visibility...',
   loadError: 'Could not load AI visibility.',
   retry: 'Try again',
@@ -128,27 +133,11 @@ export const COPY = {
     listen_topic: 'AI cites these pages of other brands. Write a page like it on your site.',
   },
   kindEmpty: 'No places of this kind this week.',
-  examplesOn: (noun: string, platform: string) => `AI cites these ${noun} on ${platform}`,
-  placeLink: {
-    article: 'The list that AI cites',
-    own_site: 'The page of the other brand',
-    listen_thread: 'The thread',
-    listen_topic: 'Posts behind this idea',
-  },
-  // Listen cards (phase 3d)
-  newThisWeek: 'New this week',
-  aiCitesThread: 'AI cites this thread',
-  citedIn: (answers: number, prompts: number) =>
-    `AI cited it in ${plural(answers, 'answer', 'answers')}, for ${prompts} of your prompts, in the last ${GAP_WINDOW_DAYS / 7} weeks`,
   briefsLeft: (n: number, month: string) => `${n} of ${BRIEFS_PER_MONTH} plans left in ${month}`,
   noBriefsLeft: `You used ${BRIEFS_PER_MONTH} plans for this site this month. The count starts again next month.`,
-  morePrompts: (n: number) => `+${plural(n, 'more prompt', 'more prompts')}`,
-  fewerPrompts: 'Show fewer prompts',
-  writingBrief: 'Writing...',
   writingBriefHint: 'GenReady is writing your plan. This can take up to 2 minutes.',
   briefFailed: 'Could not write the plan. Try again in a few minutes. It does not count.',
   yourBriefsTitle: 'Your plans',
-  briefStatus: { open: 'Plan ready', done: 'Done', dismissed: 'Dismissed', closed: 'Closed' },
 
   // The brief
   markDone: 'I did it',
@@ -221,13 +210,6 @@ export const COPY = {
     `${plural(n, 'answer', 'answers')} now ${n === 1 ? 'cites' : 'cite'} the place and ${n === 1 ? 'names' : 'name'} you`,
 } as const;
 
-export const ENGINE_LABELS: Record<AiEngine, string> = {
-  chatgpt: 'ChatGPT',
-  aioverview: 'Google AI Overview',
-  aimode: 'Google AI Mode',
-  gemini: 'Gemini',
-};
-
 export const GROUP_LABELS: Record<PromptGroup, string> = {
   problem: 'Problems and how-to',
   best: 'Best and recommended',
@@ -247,41 +229,6 @@ export const RESULT_LABELS: Record<RunResult, string> = {
 };
 
 // --- Numbers ------------------------------------------------------------------------
-
-export function formatPct(n: number | null): string {
-  return n === null ? '-' : `${Math.round(n)}%`;
-}
-
-/** "28-40%", or null with fewer than 2 run days. */
-export function formatRange(week: Pick<WeekView, 'lowPct' | 'highPct'>): string | null {
-  if (week.lowPct === null || week.highPct === null) return null;
-  return `${Math.round(week.lowPct)}-${Math.round(week.highPct)}%`;
-}
-
-export function headline(week: WeekView): string {
-  const range = formatRange(week);
-  return `Named in ${formatPct(week.mentionedPct)} of AI answers${range ? ` (${range})` : ''}`;
-}
-
-const DAY_MS = 86_400_000;
-
-/** The Monday (UTC) of the week of `date`, as YYYY-MM-DD. */
-export function mondayOf(date: Date): string {
-  const daysSinceMonday = (date.getUTCDay() + 6) % 7;
-  return new Date(date.getTime() - daysSinceMonday * DAY_MS).toISOString().slice(0, 10);
-}
-
-/** The newest week with data can be older than this week, and then the line names it. */
-export function sampleLine(week: WeekView, now: Date = new Date()): string {
-  const when =
-    week.weekStart === mondayOf(now) ? 'this week' : `in the week of ${formatDay(week.weekStart)}`;
-  return `from ${plural(week.answers, 'answer', 'answers')} ${when}`;
-}
-
-export function brandedLine(branded: NonNullable<WeekView['branded']>): string {
-  const answers = plural(branded.answers, 'answer', 'answers');
-  return `Prompts with your brand name are counted separately: named in ${formatPct(branded.mentionedPct)} of ${answers}.`;
-}
 
 export function snapshotLine(mentioned: number, answers: number): string {
   return `Your brand appears in ${formatCount(mentioned)} of ${formatCount(answers)} AI answers`;
@@ -353,31 +300,11 @@ export function countryName(code: string): string {
   }
 }
 
-/** The URL when it is http or https, else null. Sources come from the AI engines. */
-export function safeHttpUrl(url: string): string | null {
-  try {
-    const { protocol, href } = new URL(url);
-    return protocol === 'http:' || protocol === 'https:' ? href : null;
-  } catch {
-    return null;
-  }
-}
-
 /** True for the tracked site itself and its subdomains. */
 export function isOwnHost(host: string, hostname: string): boolean {
   const own = hostname.toLowerCase().replace(/^www\./, '');
   const other = host.toLowerCase().replace(/^www\./, '');
   return other === own || other.endsWith(`.${own}`);
-}
-
-/** "youtube.com/watch": the host and the path of a URL, as link text. Other text stays as it is. */
-export function urlLabel(url: string): string {
-  try {
-    const { host, pathname } = new URL(url);
-    return `${host.replace(/^www\./, '')}${pathname.replace(/\/+$/, '')}`;
-  } catch {
-    return url;
-  }
 }
 
 // --- Errors -------------------------------------------------------------------------

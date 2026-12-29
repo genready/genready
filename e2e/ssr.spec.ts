@@ -11,7 +11,14 @@ test.describe('server-rendered content without JavaScript', () => {
   test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
   test.use({ javaScriptEnabled: false });
 
-  for (const path of ['/privacy', '/terms', '/support', '/refund']) {
+  for (const path of [
+    '/privacy',
+    '/terms',
+    '/support',
+    '/refund',
+    '/site-scans',
+    '/ai-visibility',
+  ]) {
     test(`${path} renders readable content and its own canonical`, async ({ page }) => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(200);

@@ -8,7 +8,16 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
  */
 test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
 
-const PAGES = ['/', '/pricing', '/blog', '/help', '/docs/api', '/docs/mcp'];
+const PAGES = [
+  '/',
+  '/site-scans',
+  '/ai-visibility',
+  '/pricing',
+  '/blog',
+  '/help',
+  '/docs/api',
+  '/docs/mcp',
+];
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 800, height: 1000 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -62,10 +71,10 @@ test.describe('no account', () => {
       const button = page.getByTestId('product-menu-button');
       await button.focus();
       await page.keyboard.press('Enter');
-      const first = page.getByRole('menuitem', { name: 'AI bot visits' });
+      const first = page.getByRole('menuitem', { name: 'Page and site scans' });
       await expect(first).toBeFocused();
       await page.keyboard.press('ArrowDown');
-      await expect(page.getByRole('menuitem', { name: /JavaScript/ })).toBeFocused();
+      await expect(page.getByRole('menuitem', { name: 'AI visibility' })).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(first).toBeHidden();
       await expect(button).toBeFocused();

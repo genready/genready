@@ -21,6 +21,8 @@ const HIDDEN = [
   '/Pricing/',
   '/pricing?plan=pro1',
   '/for-agencies',
+  '/site-scans',
+  '/ai-visibility',
   '/js-rendering',
   '/ai-bot-visits',
   '/wordpress',
