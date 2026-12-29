@@ -21,7 +21,7 @@ docker compose version
 
 The first command shows a part named `Client` and a part named `Server`. The second shows one version number, which must be 2.24 or higher. If you see something else:
 
-- `docker` is not found: [install Docker](#install-docker).
+- `docker` is not found or not recognized: [install Docker](#install-docker). If you installed it a moment ago, open a new terminal.
 - `permission denied` on Linux: put `sudo` before each `docker` command on this page.
 - There is no `Server` part: Docker is not running. Open Docker Desktop and wait a moment. On Linux, run `sudo systemctl start docker`.
 - `compose` is not known on Linux: [install the Compose plugin](https://docs.docker.com/compose/install/linux/).
