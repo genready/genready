@@ -37,7 +37,9 @@ async function shot(page, size, name, full = false) {
 let refusedId;
 /** The menu of the signed-in app: who is signed in, no plan name, nothing too wide. */
 async function checkMenu(page, where) {
-  const nav = page.getByRole('navigation', { name: 'Main', exact: true });
+  const nav = page
+    .getByRole('navigation', { name: 'Main', exact: true })
+    .filter({ has: page.getByTestId('sidebar-user-profile') });
   const text = await nav.innerText({ timeout: 3000 }).catch(() => null);
   if (text === null) return console.log(`${where}: no menu`);
   const footer = await page.getByTestId('sidebar-user-profile').innerText();
