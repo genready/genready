@@ -83,15 +83,16 @@ async function checkWidth(page, size, siteId, otherId) {
       '/dashboard/scans',
       '/dashboard/domains',
       `/dashboard/domains/${siteId}/pages`,
+      '/scheduled-scans',
       '/api-keys',
-      '/admin',
     ]) {
       await page.goto(path);
       await page.waitForLoadState('networkidle').catch(() => {});
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (over > 0) problems.push(`${width} px, widest menu, ${path}: ${over} px too wide`);
     }
-    if (await handle.count()) console.log(`${width} px: menu ${await now()}`);
+    const widest = Math.max(248, Math.min(480, width - 720));
+    expect(`in a window of ${width} px`, await now(), widest);
     await shot(page, size, `width-window-${width}`);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
