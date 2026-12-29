@@ -1,4 +1,5 @@
 /* global document, innerWidth */
+/* eslint-disable @typescript-eslint/no-unused-vars, no-unused-vars */
 /** Temporary: pictures of a new self-hosted copy, on a computer and on a phone. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -313,6 +314,93 @@ async function publicTour(browser, size, viewport) {
   await context.close();
 }
 
+/** The scan form of the home page as a visitor: Enter always starts a scan or says why not. */
+async function checkForm(browser) {
+  const context = await browser.newContext({ baseURL: copy.url() });
+  const posts = [];
+  context.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().includes('/api/analyze')) posts.push(r.postData() ?? '');
+  });
+  context.on('response', async (r) => {
+    if (r.request().method() === 'POST' && r.url().includes('/api/analyze'))
+      console.log(`form: answer ${r.status()} ${(await r.text().catch(() => '')).slice(0, 200)}`);
+  });
+  context.on('console', (m) => {
+    if (m.type() === 'error') problems.push(`form console: ${m.text().slice(0, 200)}`);
+  });
+  const sent = async (page, what, address) => {
+    for (let i = 0; i < 20 && !posts.length; i++) await page.waitForTimeout(500);
+    console.log(`form ${what}: ${posts.length} sent ${posts.join(' ')}`);
+    if (posts.length !== 1 || !posts[0].includes(address))
+      problems.push(`form ${what}: sent ${JSON.stringify(posts)}`);
+    posts.length = 0;
+  };
+  const page = await context.newPage();
+  await page.goto('/');
+  await page.waitForLoadState('networkidle').catch(() => {});
+  const field = page.getByTestId('input-url').first();
+  for (const [address, message] of [
+    ['', 'Enter a valid URL'],
+    ['example', 'Enter a full address'],
+    ['exa_mple.com', 'has a character that is not valid'],
+  ]) {
+    await field.fill(address);
+    await field.press('Enter');
+    await page
+      .getByText(message)
+      .first()
+      .waitFor({ timeout: 3000 })
+      .then(
+        () => console.log(`form "${address}": ${message}`),
+        () => problems.push(`form "${address}": no message "${message}"`),
+      );
+  }
+  if (posts.length) problems.push(`form: a wrong address was sent ${posts.join(' ')}`);
+  posts.length = 0;
+  await field.fill('example.com');
+  await field.press('Enter');
+  await sent(page, 'Enter at once after a wrong address', 'example.com');
+  await shot(page, 'wide', 'form-after-enter');
+
+  // Enter before the app starts: its files come 5 seconds late.
+  const slow = await context.newPage();
+  await slow.route(/\/assets\/.*\.js/, async (route) => {
+    await new Promise((done) => setTimeout(done, 5000));
+    await route.continue();
+  });
+  await slow.goto('/', { waitUntil: 'commit' });
+  const early = slow.getByTestId('input-url').first();
+  await early.waitFor();
+  await early.fill('example.org');
+  await early.press('Enter');
+  const busy = await slow.locator('form[aria-busy="true"]').count();
+  console.log(`form early: waiting forms ${busy}, posts ${posts.length}, ${slow.url()}`);
+  if (busy !== 1 || posts.length) problems.push('form early: the form did not wait for the app');
+  await sent(slow, 'Enter before the app starts', 'example.org');
+  await context.close();
+}
+
+/** A report as a visitor without an account: the list of fixes is open, nothing asks for a plan. */
+async function checkVisitorReport(browser, reportId) {
+  const context = await browser.newContext({ baseURL: copy.url() });
+  const page = await context.newPage();
+  for (const tab of ['summary', 'fixes']) {
+    const answer = await page.goto(`/report/${reportId}?tab=${tab}`);
+    await shot(page, 'wide', `visitor-report-${tab}`, true);
+    const text = await page.locator('body').innerText();
+    writeFileSync(`look/visitor-report-${tab}.txt`, text);
+    console.log(`visitor report ${tab}: ${answer?.status()}, ${text.length} characters`);
+    const found = text.match(CLOUD_WORDS) ?? [];
+    if (/see plans|unlock|locked/i.test(text)) found.push('plans or lock');
+    if (found.length) problems.push(`visitor report ${tab}: text ${found.join(', ')}`);
+  }
+  const report = await (await context.request.get(`/api/report/${reportId}`)).json();
+  console.log(
+    `visitor report locked parts: ${JSON.stringify(report.locked ?? report.lockedSections ?? null)}`,
+  );
+  await context.close();
+}
+
 const sizes = [
   ['wide', { width: 1440, height: 900 }],
   ['phone', { width: 390, height: 844 }],
@@ -326,26 +414,14 @@ try {
   await first.goto('/');
   await shot(first, 'wide', 'first-account');
   await createFirstAccount(visitor, account);
-  for (const [size, viewport] of sizes) await publicTour(browser, size, viewport);
-  for (const [size, viewport] of sizes) await tour(browser, size, viewport, null, null, 'empty');
+  await checkForm(browser);
   const { data } = await startScan(visitor, 'https://www.python.org/about/');
   await waitFor(240, async () =>
     /^(complete|failed)$/.test(
       (await visitor.api(`/api/report/${data.jobId}/status`)).data?.status,
     ),
   );
-  const refused = await startScan(visitor, 'https://httpbin.org/status/403');
-  refusedId = refused.data.jobId;
-  await waitFor(120, async () =>
-    /^(complete|failed)$/.test((await visitor.api(`/api/report/${refusedId}/status`)).data?.status),
-  );
-  const site = await visitor.post('/api/domains', { hostname: 'example.com' });
-  console.log('site', site.status, site.text.slice(0, 200));
-  const siteId = site.data?.domain?.id ?? site.data?.id;
-  const other = await visitor.post('/api/domains', { hostname: 'example.org' });
-  otherSiteId = other.data?.domain?.id ?? other.data?.id;
-  for (const [size, viewport] of sizes)
-    await tour(browser, size, viewport, data.jobId, siteId, 'used');
+  await checkVisitorReport(browser, data.jobId);
 } finally {
   console.log(`\nPROBLEMS (${problems.length})\n${[...new Set(problems)].join('\n')}`);
   await browser?.close();
