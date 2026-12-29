@@ -4,12 +4,9 @@ import path from 'node:path';
 import { parse } from 'yaml';
 import config from '../../vitest.config';
 
-// The same database tests also run on a plain Postgres 16, as a self-hosted
-// copy has it (phase 5). The job needs no secret, so it also runs for a pull
-// request from a fork. It has its own workflow file: a red job in deploy.yml
-// makes the whole run of the deploy fail, and the workflows that wait for a
-// successful deploy run (post-deploy-smoke.yml, ai-readiness.yml) would skip
-// without a message. The deploy does not wait for it yet.
+// All database tests run on a plain Postgres 16, as a self-hosted copy has it.
+// The job needs no secret, so it also runs for a pull request from a fork.
+// deploy.yml and release.yml call the file, and both wait for it.
 const FILE = '.github/workflows/plain-postgres.yml';
 
 interface Step {
@@ -29,9 +26,8 @@ interface Job {
 interface Workflow {
   name?: string;
   on: {
-    pull_request?: unknown;
-    push?: { branches?: string[] };
     workflow_dispatch?: unknown;
+    workflow_call?: unknown;
   };
   permissions?: Record<string, string>;
   concurrency?: { group: string; 'cancel-in-progress': boolean | string };
@@ -62,17 +58,10 @@ function dbTestFiles(dir = process.cwd()): string[] {
 }
 
 describe('plain Postgres workflow file', () => {
-  it('is its own workflow, so a red job does not fail the run of the deploy', () => {
-    expect(existsSync(FILE)).toBe(true);
+  it('runs once for each commit: only deploy.yml, release.yml or a person starts it', () => {
     expect(workflow.name).toBe('Database tests (plain Postgres)');
     expect(Object.keys(workflow.jobs)).toEqual(['db-test-plain']);
-    expect(Object.keys(deploy.jobs)).not.toContain('db-test-plain');
-  });
-
-  it('runs for pull requests (also from forks), pushes to main and by hand', () => {
-    expect(workflow.on.pull_request).not.toBeUndefined();
-    expect(workflow.on.push?.branches).toEqual(['main']);
-    expect('workflow_dispatch' in workflow.on).toBe(true);
+    expect(Object.keys(workflow.on).sort()).toEqual(['workflow_call', 'workflow_dispatch']);
   });
 
   it('may only read the repository', () => {
@@ -93,12 +82,6 @@ describe('plain Postgres workflow file', () => {
   it('is a job with the name that the branch protection can list', () => {
     expect(plain?.name).toBe('Database tests (plain Postgres)');
     expect(plain['timeout-minutes']).toBeGreaterThan(0);
-  });
-
-  it('runs at the same time as the other jobs, and the deploy does not wait for it yet', () => {
-    expect(plain.needs ?? []).toEqual([]);
-    const deployNeeds = deploy.jobs.deploy.needs;
-    expect([deployNeeds ?? []].flat()).toEqual(['test', 'db-test']);
   });
 
   it('uses a Postgres 16 service with a health check', () => {
@@ -173,13 +156,5 @@ describe('plain Postgres workflow file', () => {
     // The search above and the filter of vitest both take x.db.test.tsx.
     expect(filter && 'client/src/x.db.test.tsx'.includes(filter)).toBe(true);
     expect('x.db.test.tsx').toMatch(/\.db\.test\.tsx?$/);
-  });
-
-  it('leaves the Neon job as it was: only the files of server/tests', () => {
-    const neon = deploy.jobs['db-test'];
-    expect(neon.name).toBe('Database tests');
-    const run = neon.steps.find((s) => s.run?.includes('vitest'))?.run ?? '';
-    expect(run).toContain('server/tests/*.db.test.ts');
-    expect(run).not.toContain('selfHost');
   });
 });

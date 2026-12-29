@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse } from 'yaml';
@@ -134,39 +142,61 @@ describe('deploy schema push', () => {
   });
 });
 
-// 2026-12-23: the database tests ran after the unit tests in the one Test
-// job, which made the job about 14 minutes and twice crossed its limit. They
-// now run in their own job at the same time. The deploy must still wait for
-// both, or a failing database test would no longer stop a deploy.
+// The checks run in parallel jobs. The deploy must wait for every one, or a
+// failing check would no longer stop a deploy.
 describe('deploy workflow jobs', () => {
   const jobs = (
     parse(readFileSync(path.resolve(process.cwd(), '.github/workflows/deploy.yml'), 'utf8')) as {
       jobs: Record<
         string,
-        { name?: string; needs?: string | string[]; steps: { name?: string; run?: string }[] }
+        {
+          name?: string;
+          if?: string;
+          needs?: string | string[];
+          uses?: string;
+          steps?: { name?: string; run?: string }[];
+        }
       >;
     }
   ).jobs;
-  const needs = (job: string): string[] => {
-    const value = jobs[job]?.needs ?? [];
-    return Array.isArray(value) ? value : [value];
-  };
+  const needs = (job: string): string[] => [jobs[job]?.needs ?? []].flat();
   const runs = (job: string): string => (jobs[job]?.steps ?? []).map((s) => s.run ?? '').join('\n');
+  const checks = Object.keys(jobs).filter((job) => job !== 'deploy');
 
   it('keeps the unit tests in the job named Test, the required check', () => {
     expect(jobs.test?.name).toBe('Test');
     expect(runs('test')).toContain('npm run test:coverage');
-    expect(runs('test')).not.toContain('WP_DB_TESTS=1');
   });
 
-  it('runs the database tests in their own job, one file at a time', () => {
-    expect(jobs['db-test']?.name).toBe('Database tests');
-    expect(runs('db-test')).toContain('WP_DB_TESTS=1');
-    expect(runs('db-test')).toContain('--no-file-parallelism');
-    expect(needs('db-test')).toEqual([]);
+  it('checks the types and the lint rules', () => {
+    for (const command of ['npm run check', 'npm run check:tests', 'npm run lint:ci']) {
+      expect(runs('lint').split('\n')).toContain(command);
+    }
   });
 
-  it('deploys only after both test jobs pass', () => {
-    expect(needs('deploy').sort()).toEqual(['db-test', 'test']);
+  it('runs all database tests on Postgres and a small set on the Neon driver', () => {
+    expect(jobs['db-test']?.uses).toBe('./.github/workflows/plain-postgres.yml');
+    const files = runs('neon-test').match(/server\/tests\/\S+\.db\.test\.ts/g) ?? [];
+    expect(files.length).toBeGreaterThan(0);
+    // vitest passes when only some of the named files exist.
+    for (const file of files) expect(existsSync(file), file).toBe(true);
+  });
+
+  it('builds before the merge, without the production database', () => {
+    expect(runs('build')).toContain('npm run build');
+    expect(JSON.stringify(jobs.build)).not.toContain('secrets.');
+  });
+
+  it('runs every check at once, also for pull requests, and never ignores a failure', () => {
+    for (const job of checks) {
+      expect(needs(job), job).toEqual([]);
+      expect(jobs[job].if, job).toBeUndefined();
+    }
+    expect(JSON.stringify(jobs)).not.toContain('continue-on-error');
+  });
+
+  it('deploys only after all checks pass, and never for a pull request', () => {
+    expect(needs('deploy').sort()).toEqual([...checks].sort());
+    expect(jobs.deploy.if).toBe("github.event_name != 'pull_request'");
   });
 });

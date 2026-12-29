@@ -204,7 +204,10 @@ describe('release', () => {
   it('runs the same tests as the deploy, and the stack test with the tag', () => {
     const deploy = parse(read('.github/workflows/deploy.yml')) as Workflow;
     const commands = (job: Job) => (job.steps ?? []).flatMap((step) => step.run ?? []);
-    expect(commands(release.jobs.test)).toEqual(commands(deploy.jobs.test));
+    // The deploy has the lint and type checks in a job of their own.
+    expect(commands(release.jobs.test)).toEqual([
+      ...new Set([...commands(deploy.jobs.lint), ...commands(deploy.jobs.test)]),
+    ]);
     expect(release.jobs['db-test'].uses).toBe('./.github/workflows/plain-postgres.yml');
     expect(release.jobs.stack.uses).toBe(`./${STACK}`);
     expect(release.jobs.stack.with).toEqual({ tag: '${{ github.ref_name }}' });

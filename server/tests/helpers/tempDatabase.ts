@@ -41,3 +41,24 @@ export async function createTempDatabase(serverUrl: string): Promise<TempDatabas
     drop: () => onServer(serverUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`),
   };
 }
+
+/** Deletes the temporary databases that cancelled runs left behind. */
+export async function dropUnusedTempDatabases(serverUrl: string): Promise<void> {
+  const client = new Client({ connectionString: serverUrl });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ datname: string }>(
+      'SELECT datname FROM pg_database WHERE starts_with(datname, $1)',
+      [TEMP_DATABASE_PREFIX],
+    );
+    for (const { datname } of rows) {
+      // Without FORCE, Postgres refuses to delete a database that a run still uses.
+      await client.query(`DROP DATABASE IF EXISTS "${datname}"`).then(
+        () => console.log(`Deleted ${datname}.`),
+        (err: Error) => console.log(`Kept ${datname}: ${err.message}`),
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}
