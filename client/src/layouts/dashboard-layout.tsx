@@ -169,7 +169,7 @@ function AppShell() {
             <AppSidebar
               menu={menu}
               onAddSite={addSite}
-              className="w-[220px] shrink-0 border-r border-slate-200"
+              className="w-[248px] shrink-0 border-r border-slate-200"
             />
           )}
         </div>

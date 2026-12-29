@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { reportName } from '@/components/report-list-row';
+import { reportName } from '@/lib/report-row';
 import {
   AlertDialog,
   AlertDialogAction,
