@@ -102,11 +102,20 @@ export function bulletsFor(plan: SoldPaidPlan): string[] {
 
 /* ─── Limits table ─── */
 
-export type CellValue = string | boolean;
+/** The value of one size of a plan: "$29" for "1 site". */
+export interface SizeValue {
+  value: string;
+  sites: string;
+}
+
+export type CellValue = string | boolean | SizeValue[];
+
+type PublicPlanName = (typeof PUBLIC_PLAN_NAMES)[number];
+type PublicPlan = (typeof PLANS)[PublicPlanName];
 
 interface FeatureRow {
   label: string;
-  /** One value per public plan, in PUBLIC_PLAN_NAMES order. */
+  /** One value per column, in TABLE_COLUMNS order. */
   values: CellValue[];
 }
 
@@ -115,16 +124,52 @@ export interface FeatureGroup {
   rows: FeatureRow[];
 }
 
-type PublicPlan = (typeof PLANS)[(typeof PUBLIC_PLAN_NAMES)[number]];
-
-/** A row read from the plan table, one cell per public plan. */
-const perPlan = (cell: (plan: PublicPlan) => CellValue) =>
-  PUBLIC_PLAN_NAMES.map((key) => cell(PLANS[key]));
-
-const paidOnly = (value: CellValue) => perPlan((p) => (p.monthlyPrice ? value : false));
-const trackingOnly = (value: CellValue) =>
-  PUBLIC_PLAN_NAMES.map((key) => (hasFeature(key, 'tracking.citations') ? value : false));
 const fmt = (n: number) => n.toLocaleString('en-US');
+
+/** "1, 3 or 5" */
+function orList(values: readonly string[]): string {
+  if (values.length < 2) return values.join('');
+  return `${values.slice(0, -1).join(', ')} or ${values[values.length - 1]}`;
+}
+
+/** The sizes of Pro and of Agency share a column: seven columns were too many to read. */
+export const TABLE_COLUMNS: readonly {
+  name: string;
+  plans: readonly PublicPlanName[];
+  sizes?: string;
+}[] = [
+  { name: PLANS.free.label, plans: ['free'] },
+  ...PAID_FAMILIES.map((family) => {
+    const plans = sizesOf(family);
+    return {
+      name: PLANS[plans[0]].label,
+      plans,
+      sizes: `${orList(plans.map((key) => String(PLANS[key].monitoredDomains)))} sites`,
+    };
+  }),
+];
+
+/** One cell per column: the value of all its sizes, or "3, 5 or 10" from the smallest size up. */
+const perPlan = (cell: (plan: PublicPlan, key: PublicPlanName) => string | boolean) =>
+  TABLE_COLUMNS.map(({ plans }): CellValue => {
+    const values = [...new Set(plans.map((key) => cell(PLANS[key], key)))];
+    return values.length === 1 ? values[0] : orList(values.map(String));
+  });
+
+/** The same for large numbers, where each size has a line of its own. */
+const perSize = (cell: (plan: PublicPlan) => string) =>
+  TABLE_COLUMNS.map(({ plans }): CellValue => {
+    const values = plans.map((key) => cell(PLANS[key]));
+    if (new Set(values).size === 1) return values[0];
+    return plans.map((key, i) => ({
+      value: values[i],
+      sites: siteWord(PLANS[key].monitoredDomains),
+    }));
+  });
+
+const paidOnly = (value: string | boolean) => perPlan((p) => (p.monthlyPrice ? value : false));
+const trackingOnly = (value: string) =>
+  perPlan((_, key) => (hasFeature(key, 'tracking.citations') ? value : false));
 
 // Only rows that differ between plans belong here. Every plan runs the same
 // crawlability, content-intelligence, and agent-readiness checks (see the
@@ -136,16 +181,12 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       category: 'Price',
       rows: [
         {
-          label: 'Monthly plan',
-          values: perPlan((p) =>
-            p.monthlyPrice ? `${formatMoney(p.monthlyPrice, currency)} a month` : 'Free',
-          ),
+          label: 'Price a month',
+          values: perSize((p) => (p.monthlyPrice ? formatMoney(p.monthlyPrice, currency) : 'Free')),
         },
         {
-          label: 'Annual plan (2 months free)',
-          values: perPlan((p) =>
-            p.annualPrice ? `${formatMoney(p.annualPrice, currency)} a year` : '-',
-          ),
+          label: 'Price a year (2 months free)',
+          values: perSize((p) => (p.annualPrice ? formatMoney(p.annualPrice, currency) : '-')),
         },
         { label: `Free trial (${TRIAL_DAYS} days, card needed)`, values: paidOnly(true) },
       ],
@@ -221,7 +262,7 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       rows: [
         {
           label: 'Google numbers on the site page',
-          values: PUBLIC_PLAN_NAMES.map((key) =>
+          values: perPlan((_, key) =>
             hasFeature(key, 'searchConsole.history')
               ? 'Search Console history and fix before/after'
               : 'Google AI totals (28 days)',
@@ -251,7 +292,7 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       rows: [
         {
           label: 'AI bots that came or were refused (the site must use the Cloudflare proxy)',
-          values: PUBLIC_PLAN_NAMES.map((key) => hasFeature(key, 'analytics.aiBots')),
+          values: perPlan((_, key) => hasFeature(key, 'analytics.aiBots')),
         },
       ],
     },
@@ -261,7 +302,7 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
         { label: 'PDF export with score history', values: paidOnly(true) },
         {
           label: 'White-label PDF branding',
-          values: PUBLIC_PLAN_NAMES.map((key) => hasFeature(key, 'report.whiteLabel')),
+          values: perPlan((_, key) => hasFeature(key, 'report.whiteLabel')),
         },
         {
           // The server gate is the Agency family (requireAgencyPlan), not a feature flag.
@@ -279,7 +320,7 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       rows: [
         {
           label: 'Single-page scans by your agent, a month',
-          values: perPlan((p) => fmt(p.apiCallsPerMonth ?? 0)),
+          values: perSize((p) => fmt(p.apiCallsPerMonth ?? 0)),
         },
         { label: 'Full recommendations for your agent', values: paidOnly(true) },
       ],
@@ -299,18 +340,7 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
 /* ─── FAQ ─── */
 
 /** "3, 5 or 10": the seats of the sold Agency sizes, smallest first. */
-function agencySeatsText(): string {
-  const seats = [
-    ...new Set(
-      SOLD_PAID_PLAN_NAMES.filter((key) => PLANS[key].family === 'agency').map(
-        (key) => PLANS[key].seats,
-      ),
-    ),
-  ].sort((a, b) => a - b);
-  return seats.length > 1
-    ? `${seats.slice(0, -1).join(', ')} or ${seats[seats.length - 1]}`
-    : String(seats[0]);
-}
+const agencySeats = orList([...new Set(sizesOf('agency').map((key) => String(PLANS[key].seats)))]);
 
 export const faqs = [
   {
@@ -355,7 +385,7 @@ export const faqs = [
   },
   {
     q: 'Who can use an Agency account?',
-    a: `The owner and the colleagues the owner invites, up to the seats of the plan: ${agencySeatsText()} including the owner. Colleagues work on all sites of the account. Only the owner manages billing and seats. Each client gets read-only logins, up to ${CLIENT_USERS_PER_CLIENT} for each client, and these never use a seat.`,
+    a: `The owner and the colleagues the owner invites, up to the seats of the plan: ${agencySeats} including the owner. Colleagues work on all sites of the account. Only the owner manages billing and seats. Each client gets read-only logins, up to ${CLIENT_USERS_PER_CLIENT} for each client, and these never use a seat.`,
   },
   {
     q: 'Why should I pay for AI readiness analysis?',
