@@ -2,7 +2,9 @@
 
 GenReady scans a web page and finds things that can stop AI search engines like ChatGPT and Perplexity from reading or quoting it. The report tells you what to fix.
 
-## Quick start
+## Quick start (self-hosted)
+
+These steps install your own copy of GenReady on your computer. The [install guide](docs/self-host/install.md) explains each step for macOS, Windows and Linux. To look first without installing anything, scan a page on [genready.ai](https://genready.ai).
 
 You need [Docker](https://docs.docker.com/get-docker/), installed and running, with Docker Compose 2.24 or newer (`docker compose version` shows it). You do not need an API key. Open a terminal and run:
 
