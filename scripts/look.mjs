@@ -35,6 +35,19 @@ async function shot(page, size, name, full = false) {
 }
 
 let refusedId;
+/** The menu of the signed-in app: who is signed in, no plan name, nothing too wide. */
+async function checkMenu(page, where) {
+  const nav = page.getByRole('navigation', { name: 'Main', exact: true });
+  const text = await nav.innerText({ timeout: 3000 }).catch(() => null);
+  if (text === null) return console.log(`${where}: no menu`);
+  const footer = await page.getByTestId('sidebar-user-profile').innerText();
+  console.log(`${where} menu: ${text.replace(/\s+/g, ' ')}`);
+  if (!footer.includes(account.email)) problems.push(`${where}: the menu has no email`);
+  if (/\b(free|pro|agency|plan|self-?host\w*|upgrade)\b/i.test(footer))
+    problems.push(`${where}: plan name in the menu: ${footer}`);
+  const wide = await nav.evaluate((el) => el.scrollWidth - el.clientWidth);
+  if (wide > 0) problems.push(`${where}: the menu is ${wide} px too wide`);
+}
 async function tour(browser, size, viewport, reportId, siteId, state) {
   const context = await browser.newContext({
     viewport,
@@ -101,6 +114,7 @@ async function tour(browser, size, viewport, reportId, siteId, state) {
   for (const [name, path] of Object.entries(pages)) {
     const answer = await page.goto(path);
     await shot(page, size, `${state}-${name}`, name.startsWith('report'));
+    if (viewport.width > 500) await checkMenu(page, `${size} ${state}-${name}`);
     const text = await page.locator('body').innerText();
     const found = text.match(
       /pricing|\bupgrade\b|paid plan|free account|sign up|billing|white-label/gi,
@@ -114,7 +128,10 @@ async function tour(browser, size, viewport, reportId, siteId, state) {
   if (viewport.width < 500) {
     const open = page.getByRole('button', { name: /menu/i }).first();
     await open.click().then(
-      () => shot(page, size, `${state}-menu`),
+      async () => {
+        await shot(page, size, `${state}-menu`);
+        await checkMenu(page, `${size} ${state}-menu`);
+      },
       (e) => problems.push(`${size}: no menu button ${e.message.slice(0, 80)}`),
     );
   }
