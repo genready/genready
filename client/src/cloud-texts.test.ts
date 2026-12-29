@@ -50,7 +50,6 @@ const OTHER_FILES: Record<string, [number, string]> = {
     'the upgrade card, a limit that a copy does not have, and a content plan',
   ],
   'lib/plan-texts.ts': [1, 'only the public pages and the plan cards of the cloud use it'],
-  'lib/fix-checklist-lock.ts': [1, 'used in <LockedSection>'],
   'layouts/dashboard-layout.tsx': [
     6,
     'the routes: isHiddenPage() in App.tsx stands before them, and AppFooter() picks the other footer',

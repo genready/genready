@@ -4,8 +4,7 @@ import request from 'supertest';
 import { withOwnerAccount } from './helpers/fakeAccount';
 
 /**
- * GET /api/report/:jobId gates the fix checklist on sign-in, not on a monthly
- * per-domain grant. Fix files and PDF stay paid. GET /api/usage no longer
+ * GET /api/report/:jobId opens the fix checklist to everyone. Fix files and PDF stay paid. GET /api/usage no longer
  * reports grants.
  */
 
@@ -90,19 +89,18 @@ describe('GET /api/report/:jobId viewer gate', () => {
     expect(res.body.meta.locked).toContain('pdfExport');
   });
 
-  it('locks the fix checklist for an anonymous viewer', async () => {
+  it('opens only the fix checklist for an anonymous viewer', async () => {
     const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
     expect(res.status).toBe(200);
-    expect(res.body.meta.locked).toContain('fixChecklist');
+    expect(res.body.meta.locked).toEqual(['fixFiles', 'pdfExport']);
   });
 
-  it('opens only the fix checklist for an anonymous viewer of a self-hosted copy', async () => {
+  it('gives an anonymous viewer of a self-hosted copy the same', async () => {
     const cloud = (await request(await app()).get(`/api/report/${REPORT_ID}`)).body;
     vi.stubEnv('SELF_HOSTED', '1');
     const copy = (await request(await app()).get(`/api/report/${REPORT_ID}`)).body;
     expect(copy.meta.locked).toEqual(['fixFiles', 'pdfExport']);
-    // The rest of the answer is the same as in the cloud.
-    expect({ ...copy, meta: null }).toEqual({ ...cloud, meta: null });
+    expect(copy).toEqual(cloud);
     expect(JSON.stringify(copy)).not.toContain('owner-1');
   });
 

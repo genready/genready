@@ -27,9 +27,7 @@ export function ReportSection() {
               How the score works
             </Link>
           </p>
-          <p className="mt-6 text-sm text-slate-600">
-            Free. The list of fixes needs a free account.
-          </p>
+          <p className="mt-6 text-sm text-slate-600">Free, with the list of fixes. No account.</p>
         </div>
         <div className="min-w-0">
           <ExampleCard>
