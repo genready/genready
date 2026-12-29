@@ -32,7 +32,7 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'components/domain-pdf-download-dialog.tsx': [1, 'only for a site with a client'],
   'components/header.tsx': [3, 'isHiddenPage() takes the links out of the menu'],
   'components/js-visibility-gap.tsx': [2, 'used through cloudPage()'],
-  'components/mcp-tool-reference.tsx': [8, 'a copy gets `copy`, or withoutPlanSentences()'],
+  'components/mcp-tool-reference.tsx': [9, 'a copy gets `copy`, or withoutPlanSentences()'],
   'components/page-type-curation-table.tsx': [1, PLACEHOLDER],
   'components/search-console/fix-impact-dialog.tsx': [1, NOT_FOR_SELFHOST],
   'components/search-console/test-utils.tsx': [1, 'only for tests'],
