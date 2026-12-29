@@ -98,6 +98,41 @@ describe('the frame of docs and help', () => {
     expect(open()?.textContent).toBe('three');
   });
 
+  it('has the parts in a closed menu too, for a window without the third column', async () => {
+    const parts = ['one', 'two'].map((id) => ({ id, label: `Part ${id}` }));
+    await show(
+      <DocsShell current="/docs/api" onThisPage={parts}>
+        Text
+      </DocsShell>,
+    );
+    const menu = box.querySelector('details')!;
+    expect(menu.className).toContain('xl:hidden');
+    expect(menu.open).toBe(false);
+    // The Markdown for AI agents is the text of <main>.
+    expect(menu.closest('main')).toBeNull();
+    expect(menu.querySelector('summary')?.textContent).toBe('On this page');
+    const links = [...menu.querySelectorAll('a')];
+    expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
+      ['#one', 'Part one'],
+      ['#two', 'Part two'],
+    ]);
+    // It closes before the browser goes to the part, so the part does not move after the jump.
+    menu.open = true;
+    let openAtJump = true;
+    window.addEventListener('click', () => (openAtJump = menu.open), { once: true });
+    await act(async () => links[1].click());
+    expect(openAtJump).toBe(false);
+  });
+
+  it('has no menu for a page with one part', async () => {
+    await show(
+      <DocsShell current="/support" onThisPage={[{ id: 'one', label: 'One' }]}>
+        Text
+      </DocsShell>,
+    );
+    expect(box.querySelector('details')).toBeNull();
+  });
+
   it('scrolls the index to the open article', async () => {
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
       this: HTMLElement,
