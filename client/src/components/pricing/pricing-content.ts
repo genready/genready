@@ -39,10 +39,6 @@ const paidSites = SOLD_PAID_PLAN_NAMES.map((key) => PLANS[key].monitoredDomains)
 export const SMALLEST_PAID_SITES = Math.min(...paidSites);
 export const LARGEST_PAID_SITES = Math.max(...paidSites);
 
-/** Text under every paid button. The day of the first charge follows the trial length. */
-export const TRIAL_BUTTON = `Start ${TRIAL_DAYS}-day free trial`;
-export const TRIAL_TERMS = `Card needed. The first charge is on day ${TRIAL_DAYS + 1}. Cancel before and you pay nothing.`;
-
 /** The line under the button for an account that already used its trial. */
 export const PLAIN_TERMS = 'Billed today. Cancel anytime on the billing page.';
 

@@ -2,7 +2,8 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'wouter';
 import { trackEvent } from '@/lib/analytics';
-import { COPY, soldPlanNames } from '@/lib/ai-bots';
+import { COPY } from '@/lib/ai-bots';
+import { soldPlanNames } from '@/lib/plan-texts';
 import { bodyText, primaryButton, strongText } from '../ai-visibility/ui';
 import { CloudOnly } from '@/components/cloud-only';
 

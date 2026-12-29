@@ -16,7 +16,7 @@ import { withoutPlanSentences } from '@shared/planSentences';
 const ROOT = path.resolve(import.meta.dirname);
 
 const PAGES_OF_THE_CLOUD =
-  /^(ee\/|components\/(pricing|billing|ai-bot-visits|home|public)\/|components\/(audience-sections|home-below-fold)\.tsx$|pages\/(ai-bot-visits|ai-visibility|article|blog-list|bot|for-agencies|help-list|how-the-score-works|js-rendering|pricing|privacy|refund|site-scans|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
+  /^(ee\/|components\/(pricing|billing|ai-bot-visits|home|public)\/|components\/(blog-card|home-below-fold)\.tsx$|pages\/(ai-bot-visits|ai-visibility|article|blog-list|bot|for-agencies|help-list|how-the-score-works|js-rendering|pricing|privacy|refund|site-scans|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
 
 const NOT_FOR_SELFHOST = 'an answer that the plan of a self-hosted copy never gets';
 const PLACEHOLDER = 'an example of an address, not a link';
@@ -47,6 +47,7 @@ const OTHER_FILES: Record<string, [number, string]> = {
     4,
     'the upgrade card, a limit that a copy does not have, and a content plan',
   ],
+  'lib/plan-texts.ts': [1, 'only the public pages and the plan cards of the cloud use it'],
   'lib/fix-checklist-lock.ts': [1, 'used in <LockedSection>'],
   'layouts/dashboard-layout.tsx': [
     6,

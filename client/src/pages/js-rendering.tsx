@@ -7,6 +7,7 @@ import { SourceLink } from '@/components/source-link';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
+import { RenderingGapProofStrip } from '@/components/rendering-gap-proof-strip';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { m } from 'framer-motion';
@@ -376,6 +377,7 @@ export default function JsRendering() {
                 );
               })}
             </div>
+            <RenderingGapProofStrip />
           </div>
         </section>
 

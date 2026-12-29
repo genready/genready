@@ -3,7 +3,9 @@ import { load } from 'cheerio';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Router } from 'wouter';
+import { NEWEST_ARTICLES_KEY } from '@shared/articleList';
 import { SOURCES } from '@shared/content/sources';
+import { PLANS } from '@shared/plans';
 import { HOME_QUESTIONS } from '@/components/home/questions';
 import Home from './home';
 import HowTheScoreWorks from './how-the-score-works';
@@ -17,22 +19,111 @@ vi.mock('@/components/upgrade-prompt-dialog', () => ({ UpgradePromptDialog: () =
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: null, isAuthenticated: false }) }));
 
 const squash = (value: string) => value.replace(/\s+/g, ' ').trim();
-const pageAt = (path: string, Page: () => JSX.Element) =>
+const pageAt = (path: string, Page: () => JSX.Element, client = new QueryClient()) =>
   load(
     renderToString(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <Router ssrPath={path}>
           <Page />
         </Router>
       </QueryClientProvider>,
     ),
   );
-const $ = pageAt('/', Home);
+const ARTICLES = ['one', 'two', 'three'].map((slug) => ({
+  id: slug,
+  slug,
+  title: `Article ${slug}`,
+  excerpt: 'What it says.',
+  featuredImage: null,
+  publishedAt: '2026-12-20T08:00:00.000Z',
+  createdAt: '2026-12-20T08:00:00.000Z',
+}));
+const withArticles = new QueryClient();
+withArticles.setQueryData(NEWEST_ARTICLES_KEY, { articles: ARTICLES });
+const $ = pageAt('/', Home, withArticles);
 
-it('renders the lower part on the server', () => {
-  // An error there is silent: React then leaves the part to the browser, and a crawler gets nothing.
-  expect($('template[data-msg], template[data-dgst]')).toHaveLength(0);
-  expect($('main h2').length).toBeGreaterThan(3);
+const ORDER = [
+  'named',
+  'places',
+  'read',
+  'reach',
+  'whole-site',
+  'agents',
+  'report',
+  'agencies',
+  'developers',
+  'faq',
+  'blog',
+  'start',
+];
+const titlesOf = (page: typeof $) =>
+  page('main h2')
+    .toArray()
+    .map((el) => page(el).attr('id'));
+const part = (id: string) => $(`section[aria-labelledby="${id}"]`);
+
+describe('the home page', () => {
+  it('sells the result in the first line', () => {
+    expect(squash($('h1').text())).toBe('Fix what stops AI from citing your website');
+    const main = squash($('main').text());
+    expect(main).toContain('Scan any page for free.');
+    expect(main.indexOf('Connect your AI agent')).toBeLessThan(
+      main.indexOf('Do AI answers name me?'),
+    );
+  });
+
+  // An error in the lower part is silent: React leaves it to the browser, and a crawler gets nothing.
+  it('renders each part on the server, in this order', () => {
+    expect(titlesOf($)).toEqual(ORDER);
+    for (const id of ORDER) expect(part(id)).toHaveLength(1);
+  });
+
+  it('names each part by what the reader gets', () => {
+    expect(squash(part('report').find('h2').text())).toBe('Know what to fix first');
+    expect(squash(part('agencies').find('h2').text())).toBe('Show clients if ChatGPT names them');
+    expect(squash(part('developers').find('h2').text())).toBe('Check your pages after each deploy');
+  });
+
+  it('shows the fixes before the score, and explains the score on its own page', () => {
+    const report = part('report');
+    const shown = squash(report.text());
+    expect(report.find('ol li')).toHaveLength(3);
+    expect(shown.indexOf('Fix first')).toBeLessThan(shown.indexOf('Page score'));
+    expect(shown).toContain('Example with made-up numbers');
+    expect(report.find('a[href="/how-the-score-works"]')).toHaveLength(1);
+  });
+
+  it('takes the numbers of the agency plan from the code, and promises no automatic scan', () => {
+    const { agency10, agency50 } = PLANS;
+    expect(squash(part('agencies').text())).toContain(
+      `${agency10.monitoredDomains} to ${agency50.monitoredDomains} client sites`,
+    );
+    expect(squash($('main').text())).not.toMatch(/every week|weekly site scan|checked each week/i);
+  });
+
+  it('gives the developers a request that works with the API', () => {
+    const code = part('developers').find('pre').text();
+    expect(code).toContain('https://genready.ai/api/v1/analyze');
+    expect(code).toContain('Content-Type: application/json');
+  });
+
+  it('has no em dash, no exclamation mark and no text that needs a click', () => {
+    expect(squash($('main').text())).not.toMatch(/[\u2014!]/);
+    expect($('main').find('details, [aria-expanded], [hidden]')).toHaveLength(0);
+  });
+
+  it('links to the three newest articles', () => {
+    const links = part('blog')
+      .find('a[href^="/blog/"]')
+      .toArray()
+      .map((el) => $(el).attr('href'));
+    expect(links).toEqual(['/blog/one', '/blog/two', '/blog/three']);
+    expect(part('blog').find('a[href="/blog"]')).toHaveLength(1);
+  });
+
+  it('leaves the blog part out when there are no articles', () => {
+    expect(titlesOf(pageAt('/', Home))).toEqual(ORDER.filter((id) => id !== 'blog'));
+  });
 });
 
 describe('the questions of the home page', () => {
@@ -81,7 +172,16 @@ describe('the questions of the home page', () => {
   });
 });
 
-describe('the answers that left the home page', () => {
+describe('what left the home page', () => {
+  it('shows the measured gaps of recent scans on the page about JavaScript', () => {
+    const client = new QueryClient();
+    client.setQueryData(['/api/stats'], {
+      recentFindings: [{ framework: 'Next.js', missingPercent: 62 }],
+    });
+    const page = pageAt('/js-rendering', JsRendering, client);
+    expect(squash(page('main').text())).toContain('From recent scans');
+  });
+
   it('says how a page is analyzed on the page about the score', () => {
     const page = pageAt('/how-the-score-works', HowTheScoreWorks);
     expect(squash(page('h2').text())).toContain('How are the results analyzed?');

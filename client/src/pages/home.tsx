@@ -11,7 +11,6 @@ import { queryClient } from '@/lib/queryClient';
 import { classifyScanError } from '@/lib/scan-error';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
-import { m } from 'framer-motion';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { HomeBelowFold } from '@/components/home-below-fold';
@@ -168,28 +167,17 @@ function CloudHome() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,_var(--tw-gradient-stops))] from-violet-100/30 via-transparent to-transparent" />
 
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <m.div
-              className="text-center mb-10"
-              initial={false}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-            >
+            <div className="text-center mb-10">
               <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-slate-900 mb-6 tracking-tight">
-                Analyze Your Website's AI Readiness
+                Fix what stops AI from citing your website
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
-                Find out how ChatGPT, Perplexity, and Google AI see your site, whether AI agents can
-                actually use it, and what to fix so they cite you more.
+                Scan any page for free. See what ChatGPT, Perplexity and Google AI can read, and
+                what to fix first.
               </p>
-            </m.div>
+            </div>
 
-            <m.div
-              id="scan"
-              className="scroll-mt-24"
-              initial={false}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.2 }}
-            >
+            <div id="scan" className="scroll-mt-24">
               <UrlInputForm
                 onSubmit={handleAnalyze}
                 isLoading={isAnalyzing}
@@ -198,17 +186,20 @@ function CloudHome() {
                 onErrorClear={() => setAnalyzeError(null)}
                 autoFocus
               />
-            </m.div>
+            </div>
           </div>
         </section>
 
         <HomeBelowFoldDeferred />
 
         {/* Bottom CTA */}
-        <section className="py-16 md:py-20 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 relative overflow-hidden">
+        <section
+          aria-labelledby="start"
+          className="py-16 md:py-20 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 relative overflow-hidden"
+        >
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(59,130,246,0.15),_transparent_60%)]" />
           <div className="relative max-w-2xl mx-auto px-4 sm:px-6 text-center">
-            <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">
+            <h2 id="start" className="text-2xl md:text-3xl font-bold text-white mb-3">
               Fix your pages and increase your AI visibility
             </h2>
             <p className="text-slate-300 mb-8">Scan any page. See exactly what to fix.</p>

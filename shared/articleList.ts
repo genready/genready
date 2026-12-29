@@ -27,3 +27,9 @@ export function parseArticleListLimit(raw: unknown, fallback = 20): number {
   if (!Number.isFinite(parsed) || parsed < 1) return fallback;
   return Math.min(parsed, ARTICLE_LIST_LIMIT);
 }
+
+/** The newest blog articles on the home page. */
+export const NEWEST_ARTICLES = 3;
+/** Its own key: the list of the blog page has all articles, with their texts. */
+export const NEWEST_ARTICLES_KEY = ['/api/articles', 'blog', { newest: NEWEST_ARTICLES }] as const;
+export const NEWEST_ARTICLES_URL = `/api/articles?category=blog&limit=${NEWEST_ARTICLES}`;

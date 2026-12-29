@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { isListenKind, type GapKind } from '@shared/aiGaps';
 import type { CitedLink, GapPlace } from '@shared/aiGapTypes';
-import { COPY } from '@/lib/ai-visibility';
+import { CARD_COPY as COPY } from '@/lib/ai-visibility-basics';
 import {
   actionLabels,
   linkNoun,
@@ -16,7 +16,8 @@ import {
   platformName,
   shortUrl,
 } from '@/lib/gap-places';
-import { bodyText, divider, quietText, SafeLink, secondaryButton, strongText } from './ui';
+import { SafeLink } from './safe-link';
+import { bodyText, divider, quietText, secondaryButton, strongText } from './styles';
 
 const PROMPTS_SHOWN = 3;
 

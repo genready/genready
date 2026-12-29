@@ -1,14 +1,11 @@
 /** The frame, the messages and the shared classes of the AI visibility section. */
 import type { ReactNode } from 'react';
 import { SectionCard } from '@/components/ui/card';
-import { COPY, safeHttpUrl, urlLabel } from '@/lib/ai-visibility';
-import { bodyText, divider, linkClass, secondaryButton, strongText } from './styles';
+import { COPY } from '@/lib/ai-visibility';
+import { bodyText, divider, secondaryButton, strongText } from './styles';
 
+export { SafeLink } from './safe-link';
 export * from './styles';
-
-/** Named and cited have the same colors in the engine rows and in the chart. */
-export const seriesColors =
-  '[--aiv-named:#1a73e8] [--aiv-cited:#00796b] [--aiv-fix:#e8710a] [--aiv-change:#64748b] dark:[--aiv-named:#4f8ff0] dark:[--aiv-cited:#14a08d] dark:[--aiv-change:#94a3b8]';
 
 /** The h1 of the page (pages/site/site-frame.tsx). */
 export const HEADING_ID = 'ai-visibility-heading';
@@ -44,35 +41,5 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
         {COPY.retry}
       </button>
     </div>
-  );
-}
-
-/**
- * A URL from our data or from an AI engine. A link only for http and https,
- * else plain text. The text is the host and the path, never the raw href.
- */
-export function SafeLink({
-  url,
-  label,
-  children,
-}: {
-  url: string;
-  /** A bare address to show in place of the default label. It may break anywhere. */
-  label?: string;
-  children?: ReactNode;
-}) {
-  const href = safeHttpUrl(url);
-  // A title breaks at words. A bare address has no spaces, so it may break anywhere.
-  const wrap = children === undefined ? ' [overflow-wrap:anywhere]' : '';
-  if (!href) return <span className={`break-words${wrap}`}>{children ?? label ?? url}</span>;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer nofollow"
-      className={`${linkClass}${wrap}`}
-    >
-      {children ?? label ?? urlLabel(href)}
-    </a>
   );
 }

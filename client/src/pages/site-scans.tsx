@@ -12,7 +12,7 @@ import {
   StepsSection,
 } from '@/components/public/section';
 import { BODY, TEXT_LINK } from '@/components/public/styles';
-import { soldPlanNames } from '@/lib/ai-bots';
+import { soldPlanNames } from '@/lib/plan-texts';
 
 const pages = (plan: 'pro1' | 'agency10') =>
   `${PLANS[plan].siteAnalysisPageCap.toLocaleString('en-US')} pages on ${PLANS[plan].label}`;

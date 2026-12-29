@@ -9,7 +9,7 @@ import { SiteScoreExample } from '@/components/public/examples/site-score';
 import { VisibilityExample } from '@/components/public/examples/visibility';
 import { ExampleCard, FactList } from '@/components/public/section';
 import { H2, TEXT_LINK, WRAP } from '@/components/public/styles';
-import { soldPlanNames } from '@/lib/ai-bots';
+import { soldPlanNames } from '@/lib/plan-texts';
 import { cn } from '@/lib/utils';
 
 interface HomeQuestion {

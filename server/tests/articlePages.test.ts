@@ -75,13 +75,19 @@ describe('a change of an article when SSR serves its page', () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it('purges the list and each article that shows the list, in both versions', () => {
-    const keys = ['/blog', '/blog/a', '/blog/b', 'md:/blog', 'md:/blog/a'];
-    const others = ['/', '/help', '/help/a', 'md:/help', '/blogger'];
+  it('purges the list, each article that shows the list and the home page, in both versions', () => {
+    const keys = ['/', 'md:/', '/blog', '/blog/a', '/blog/b', 'md:/blog', 'md:/blog/a'];
+    const others = ['/pricing', '/help', '/help/a', 'md:/help', '/blogger'];
     for (const key of [...keys, ...others]) cacheSet(key, 'x', TTL.content);
     articleChanged(null, post('new'));
     expect(keys.filter((key) => cacheGet(key))).toEqual([]);
     expect(others.filter((key) => cacheGet(key))).toEqual(others);
+  });
+
+  it('keeps the home page when a help article changes, because it shows only the blog', () => {
+    cacheSet('/', 'x', TTL.content);
+    articleChanged(null, post('new', 'published', 'help'));
+    expect(cacheGet('/')).toBe('x');
   });
 
   it('purges both lists when an article moves', () => {
@@ -121,7 +127,7 @@ describe('a change of an article when SSR does not serve its page', () => {
       expect((await request(app).get('/blog/new')).text).toBe('new /blog/new');
       expect((await request(app).get('/blog')).text).toBe('new /blog');
     });
-    expect(rendered()).toEqual(['/blog/new', '/blog']);
+    expect(rendered()).toEqual(['/blog/new', '/blog', '/']);
   });
 
   it('renders one page at a time, because the script uses one port', async () => {
@@ -134,14 +140,14 @@ describe('a change of an article when SSR does not serve its page', () => {
     });
     articleChanged(null, post('a'));
     articleChanged(null, post('b'));
-    await vi.waitFor(() => expect(rendered()).toHaveLength(4));
+    await vi.waitFor(() => expect(rendered()).toHaveLength(6));
     expect(most).toBe(1);
   });
 
   it('removes a file that a render wrote after the article was deleted', async () => {
     articleChanged(null, post('new'));
     articleChanged(post('new'), null);
-    await vi.waitFor(() => expect(rendered()).toEqual(['/blog/new', '/blog', '/blog']));
+    await vi.waitFor(() => expect(rendered()).toEqual(['/blog/new', '/blog', '/', '/blog', '/']));
     expect(fs.existsSync(file('/blog/new'))).toBe(false);
     expect((await request(app).get('/blog/new')).text).toBe('shell');
   });

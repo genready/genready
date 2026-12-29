@@ -15,7 +15,7 @@ import {
   PublicSection,
 } from '@/components/public/section';
 import { BODY, TEXT_LINK } from '@/components/public/styles';
-import { soldPlanNames } from '@/lib/ai-bots';
+import { soldPlanNames } from '@/lib/plan-texts';
 
 const COUNT_FACTS = [
   `You track up to ${MAX_TRACK_PROMPTS} questions for each site. We suggest ${SETUP_PROMPTS} from the text of your pages, and you change the ones that do not fit.`,
