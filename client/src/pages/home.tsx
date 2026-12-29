@@ -168,8 +168,8 @@ function CloudHome() {
 
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center mb-10">
-              <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-slate-900 mb-6 tracking-tight">
-                Fix what stops AI from citing your website
+              <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-balance text-slate-900 mb-6 tracking-tight">
+                Get your website into AI answers
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
                 Scan any page for free. See what ChatGPT, Perplexity and Google AI can read, and

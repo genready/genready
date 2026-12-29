@@ -40,7 +40,6 @@ import {
   SiteItems,
 } from './sidebar-lists';
 import { rowClass } from './sidebar-row';
-import { SiteMenu } from './site-menu';
 
 const ICONS: Record<AppNavId, LucideIcon> = {
   sites: Globe,
@@ -216,15 +215,16 @@ export function AppSidebar({ menu, onAddSite }: AppSidebarProps) {
           <Lists menu={menu} isOpen={isOpen} onToggle={toggle} />
         </ul>
         <div className="mt-2 border-t border-slate-200 pt-2">
-          {/* The list of sites names the open site, and leads to the others. */}
-          {nav.area === 'site' &&
-            (site && isOpen('sites') ? (
-              <p className="truncate px-2.5 pb-1 pt-1 font-semibold text-slate-900">
-                {site.hostname}
-              </p>
-            ) : (
-              <SiteMenu menu={menu} onAddSite={onAddSite} />
-            ))}
+          {/* The site that the parts below belong to. Its place stays while the name loads. */}
+          {nav.area === 'site' && (
+            <p
+              className="min-h-8 truncate px-2.5 py-1 font-semibold text-slate-900"
+              title={site?.hostname}
+              data-testid="open-site"
+            >
+              {site?.hostname}
+            </p>
+          )}
           {nav.middle.map((group) => (
             <Group key={group.items[0]?.href} group={group} withLogOut={nav.area === 'account'} />
           ))}

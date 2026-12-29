@@ -17,10 +17,7 @@ export const menuItemClass =
 interface SidebarMenuProps {
   /** One button. It opens the menu. */
   trigger: ReactNode;
-  side: 'top' | 'bottom';
   children: ReactNode;
-  /** Called when the menu is gone, before the focus returns to the button. */
-  onClosed?: () => void;
 }
 
 /**
@@ -29,7 +26,7 @@ interface SidebarMenuProps {
  * menu stays inside the dialog (its focus trap), locks nothing (a lock could
  * stay when both close at once), and closes itself with Escape.
  */
-export function SidebarMenu({ trigger, side, children, onClosed }: SidebarMenuProps) {
+export function SidebarMenu({ trigger, children }: SidebarMenuProps) {
   const [open, setOpen] = useState(false);
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
   return (
@@ -38,12 +35,11 @@ export function SidebarMenu({ trigger, side, children, onClosed }: SidebarMenuPr
         {trigger}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side={side}
+        side="top"
         align="start"
         collisionPadding={8}
         container={button?.closest<HTMLElement>('[role="dialog"]')}
         onEscapeKeyDown={() => setOpen(false)}
-        onCloseAutoFocus={onClosed}
         className="flex max-h-[var(--radix-dropdown-menu-content-available-height)] w-[var(--radix-dropdown-menu-trigger-width)] min-w-[260px] flex-col p-1.5"
       >
         {children}

@@ -59,7 +59,6 @@ function UsageLine() {
 function HelpMenu() {
   return (
     <SidebarMenu
-      side="top"
       trigger={
         <button type="button" className={rowClass}>
           <CircleHelp aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />

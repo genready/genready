@@ -21,7 +21,6 @@ export interface AppMenu {
   nav: AppNav;
   /** Undefined until the list of sites is loaded. */
   sites: readonly Domain[] | undefined;
-  sitesFailed: boolean;
   /** The open site. Undefined on the lists, and for a site that is not in the list. */
   site: Domain | undefined;
   hiddenParts: ReadonlySet<SitePart>;
@@ -108,7 +107,6 @@ export function useAppMenu(): AppMenu {
     location,
     nav,
     sites,
-    sitesFailed,
     site,
     hiddenParts,
     scans,
