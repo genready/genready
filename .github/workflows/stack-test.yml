@@ -5,7 +5,7 @@ name: Stack test
 # also runs by hand on any computer with Docker.
 #
 # It is its own workflow file, so a red run never makes the run of the deploy
-# red (see plain-postgres.yml). It is not a required check: it needs Docker Hub
+# red: post-deploy-smoke.yml and ai-readiness.yml wait for a green deploy run. It is not a required check: it needs Docker Hub
 # and example.com, and both can be down.
 #
 # release.yml calls it with the tag of a release. The images then have the

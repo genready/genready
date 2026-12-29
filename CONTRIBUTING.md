@@ -75,7 +75,9 @@ Rules for the checks:
 Files named `*.db.test.ts` need a real Postgres. They run only with
 `WP_DB_TESTS=1`, so `npm run test:coverage` skips them. CI runs all of them on
 Postgres 16 in the job "Database tests (plain Postgres)", also for pull
-requests from forks.
+requests from forks. Production uses the Neon driver, so CI also runs a small
+set on Neon for each pull request, and all of `server/tests` each night. Pull
+requests from forks skip the Neon set.
 
 The tests write and delete rows. Use a database that only the tests use, on a
 Postgres 13 or newer, never production and never a database with your own
