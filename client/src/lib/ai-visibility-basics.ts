@@ -10,6 +10,14 @@ import { formatDay } from './day-text';
 
 /** The texts of one place in "Where to add your site". */
 export const CARD_COPY = {
+  gapsTitle: 'Where to add your site',
+  kindLabel: {
+    platform: 'Post here',
+    article: 'Ask to be listed',
+    own_site: 'Write your own page',
+    listen_thread: 'Post here',
+    listen_topic: 'Write your own page',
+  },
   examplesOn: (noun: string, platform: string) => `AI cites these ${noun} on ${platform}`,
   placeLink: {
     article: 'The list that AI cites',
