@@ -65,7 +65,7 @@ const part = (id: string) => $(`section[aria-labelledby="${id}"]`);
 
 describe('the home page', () => {
   it('sells the result in the first line', () => {
-    expect(squash($('h1').text())).toBe('Fix what stops AI from citing your website');
+    expect(squash($('h1').text())).toBe('Get your website into AI answers');
     const main = squash($('main').text());
     expect(main).toContain('Scan any page for free.');
     expect(main.indexOf('Connect your AI agent')).toBeLessThan(

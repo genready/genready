@@ -13,14 +13,7 @@ import { Check, X } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
-import {
-  PLANS,
-  PUBLIC_PLAN_NAMES,
-  isPaidPlan,
-  planDisplayName,
-  type BillingInterval,
-  type SoldPaidPlan,
-} from '@shared/plans';
+import { PLANS, isPaidPlan, type BillingInterval, type SoldPaidPlan } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 import { detectDisplayCurrency, type DisplayCurrency } from '@/lib/currency';
 import { checkoutIntentFromSearch, pricingLoginPath } from '@/lib/pricing-links';
@@ -32,6 +25,7 @@ import {
   LARGEST_PAID_SITES,
   OFFER_TIERS,
   SMALLEST_PAID_SITES,
+  TABLE_COLUMNS,
   comparisonData,
   faqs,
   type CellValue,
@@ -87,6 +81,18 @@ function CellDisplay({ value }: { value: CellValue }) {
       <Check className="w-5 h-5 text-emerald-500 mx-auto" />
     ) : (
       <X className="w-5 h-5 text-slate-300 mx-auto" />
+    );
+  }
+  if (Array.isArray(value)) {
+    return (
+      <ul className="max-sm:space-y-1.5">
+        {value.map(({ value: amount, sites }) => (
+          // A narrow column breaks only between the amount and the sites.
+          <li key={sites}>
+            {amount} <span className="whitespace-nowrap">for {sites}</span>
+          </li>
+        ))}
+      </ul>
     );
   }
   return <span>{value}</span>;
@@ -287,18 +293,23 @@ export default function Pricing() {
               role="region"
               aria-label="Plan comparison"
             >
-              <table className="w-full text-sm">
+              <table className="w-full text-[13px] sm:text-sm">
                 <thead className="sticky top-0 z-10 bg-slate-50">
                   <tr className="border-b border-slate-200">
-                    <th className="text-left font-semibold text-slate-700 py-3 px-4 sm:px-5">
+                    <th className="text-left font-semibold text-slate-700 py-3 px-2 sm:px-5">
                       <span className="sr-only">Feature</span>
                     </th>
-                    {PUBLIC_PLAN_NAMES.map((key) => (
+                    {TABLE_COLUMNS.map(({ name, sizes }) => (
                       <th
-                        key={key}
-                        className="text-center font-semibold text-slate-700 py-3 px-3 sm:px-4"
+                        key={name}
+                        className="text-center align-top text-base font-semibold text-slate-900 py-3 px-1 sm:px-4"
                       >
-                        {planDisplayName(key)}
+                        {name}{' '}
+                        {sizes && (
+                          <span className="block text-[13px] font-normal text-slate-600 sm:text-sm">
+                            {sizes}
+                          </span>
+                        )}
                       </th>
                     ))}
                   </tr>
@@ -308,8 +319,8 @@ export default function Pricing() {
                     <Fragment key={group.category}>
                       <tr>
                         <td
-                          colSpan={PUBLIC_PLAN_NAMES.length + 1}
-                          className="bg-slate-50/80 px-4 sm:px-5 py-2.5 font-semibold text-slate-800 text-xs uppercase tracking-wider border-t border-slate-200"
+                          colSpan={TABLE_COLUMNS.length + 1}
+                          className="bg-slate-50/80 px-2 sm:px-5 py-2.5 font-semibold text-slate-800 text-xs uppercase tracking-wider border-t border-slate-200"
                         >
                           {group.category}
                         </td>
@@ -319,9 +330,9 @@ export default function Pricing() {
                           key={row.label}
                           className="border-t border-slate-100 hover:bg-slate-50/50 transition-colors"
                         >
-                          <td className="py-2 px-4 sm:px-5 text-slate-700">{row.label}</td>
+                          <td className="py-2 px-2 sm:px-5 text-slate-700">{row.label}</td>
                           {row.values.map((val, i) => (
-                            <td key={i} className="py-2 px-3 sm:px-4 text-center text-slate-700">
+                            <td key={i} className="py-2 px-1 sm:px-4 text-center text-slate-700">
                               <CellDisplay value={val} />
                             </td>
                           ))}

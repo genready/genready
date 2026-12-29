@@ -64,20 +64,6 @@ async function pressEscape() {
   });
   await settle();
 }
-const picker = () =>
-  [...document.querySelectorAll('button')].find((b) =>
-    b.textContent?.includes('example.com'),
-  ) as HTMLElement;
-async function addSiteFromPicker() {
-  picker().focus();
-  await act(async () => {
-    picker().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  });
-  const add = [...document.querySelectorAll('[role="menuitem"]')].find((el) =>
-    el.textContent?.includes('Add a site'),
-  );
-  await click(add);
-}
 const main = () => document.querySelector('main') as HTMLElement;
 const drawer = () => document.querySelector('[role="dialog"]');
 const breadcrumb = () =>
@@ -86,8 +72,7 @@ const breadcrumb = () =>
   );
 
 beforeEach(() => {
-  // The site picker stands in the sidebar while the list of sites is closed.
-  localStorage.setItem('genready_sidebar_lists', JSON.stringify({ sites: false }));
+  localStorage.clear();
   vi.mocked(selfHost).mockReturnValue(null);
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -140,6 +125,60 @@ describe('the page area', () => {
   });
 });
 
+describe('the width of the sidebar', () => {
+  const edge = () => document.querySelector<HTMLElement>('[role="separator"]')!;
+  const width = () => edge().getAttribute('aria-valuenow');
+  const press = (key: string) =>
+    act(
+      async () => void edge().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })),
+    );
+  const point = (type: string, clientX: number) =>
+    act(async () => void edge().dispatchEvent(new MouseEvent(type, { clientX, bubbles: true })));
+
+  beforeEach(() => {
+    let held = false;
+    HTMLElement.prototype.setPointerCapture = () => void (held = true);
+    HTMLElement.prototype.hasPointerCapture = () => held;
+  });
+
+  it('comes back after a reload', async () => {
+    localStorage.setItem('genready_sidebar_width', '400');
+    await open('/dashboard/domains');
+    expect(width()).toBe('400');
+  });
+
+  it('follows the pointer while the edge is held', async () => {
+    await open('/dashboard/domains');
+    expect(width()).toBe('288');
+    await point('pointermove', 400);
+    expect(width()).toBe('288');
+    await point('pointerdown', 288);
+    await point('pointermove', 400);
+    expect(width()).toBe('400');
+    expect(localStorage.getItem('genready_sidebar_width')).toBe('400');
+  });
+
+  it('changes with the arrow keys, Home and End, and a double click sets it back', async () => {
+    await open('/dashboard/domains');
+    await press('ArrowRight');
+    expect(width()).toBe('304');
+    await press('ArrowLeft');
+    await press('ArrowLeft');
+    expect(width()).toBe('272');
+    await press('End');
+    expect(width()).toBe('480');
+    await press('Home');
+    expect(width()).toBe('220');
+    await point('dblclick', 220);
+    expect(width()).toBe('288');
+  });
+
+  it('is not there on a phone', async () => {
+    await open('/dashboard/domains', PHONE);
+    expect(edge()).toBeNull();
+  });
+});
+
 describe('the line under the page', () => {
   const links = () =>
     [...document.querySelectorAll('footer a')].map((a) => [a.textContent, a.getAttribute('href')]);
@@ -162,19 +201,20 @@ describe('the line under the page', () => {
   });
 });
 
-describe('"Add a site" in the site picker', () => {
-  it.each([
-    ['the dialog', 'pro3', 'Scan the site'],
-    ['the site limit', 'free', 'You have reached your site limit'],
-  ])('opens %s, and Escape goes back to the picker', async (_name, plan, title) => {
-    const usage = { body: { plan, scansToday: 0, dailyCap: null } };
-    await open('/dashboard/domains/7', DESKTOP, { '/api/usage': usage });
-    await addSiteFromPicker();
-    await vi.waitFor(() => expect(pageText()).toContain(title));
+/** The sidebar has "Add a site" only until there is a site. */
+const NO_SITES: Routes = { '/api/domains': { body: { domains: [] } } };
+
+describe('"Add a site" in the sidebar', () => {
+  it('opens the dialog, and Escape goes back to the button', async () => {
+    await open('/api-keys', DESKTOP, NO_SITES);
+    const add = buttonByName('Add a site');
+    add?.focus();
+    await click(add);
+    await vi.waitFor(() => expect(pageText()).toContain('Scan the site'));
     expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true);
     await pressEscape();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement).toBe(picker());
+    expect(document.activeElement).toBe(buttonByName('Add a site'));
   });
 });
 
@@ -244,10 +284,10 @@ describe('on a phone', () => {
   });
 
   it('opens the dialog to add a site after the drawer has closed', async () => {
-    await open('/dashboard/domains/7', PHONE);
+    await open('/api-keys', PHONE, NO_SITES);
     buttonByName('Menu')?.focus();
     await click(buttonByName('Menu'));
-    await addSiteFromPicker();
+    await click(buttonByName('Add a site'));
     await vi.waitFor(() => expect(pageText()).toContain('Scan the site'));
     expect(pageText()).not.toContain('Help and docs');
     expect(document.activeElement).toBe(document.querySelector('[placeholder="example.com"]'));

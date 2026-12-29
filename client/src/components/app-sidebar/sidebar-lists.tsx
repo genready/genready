@@ -1,11 +1,11 @@
 import { useId, type ReactNode } from 'react';
 import { Link } from 'wouter';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Loader2 } from 'lucide-react';
 import { ScoreBadge } from '@/components/score-badge';
 import type { AppMenu } from '@/hooks/use-app-menu';
 import { openSitePart } from '@/lib/app-nav';
 import { appReportPath, reportIdIn, SCANS_PATH, sitePath, SITES_PATH } from '@/lib/app-paths';
-import { overallScore, reportState, type ReportRow } from '@/lib/report-row';
+import { isRunning, overallScore, reportState, type ReportRow } from '@/lib/report-row';
 import { SIDEBAR_LIST_MAX, withOpenItem } from '@/lib/sidebar-lists';
 import { reportRowLabel } from '@/lib/sidebar-report-label';
 import { cn } from '@/lib/utils';
@@ -13,8 +13,11 @@ import { rowClass } from './sidebar-row';
 
 const itemClass = cn(
   rowClass,
-  'gap-2 px-2 aria-[current=true]:bg-blue-50 aria-[current=true]:font-semibold aria-[current=true]:text-link',
+  'group gap-2 px-1.5 text-sm text-slate-700 aria-[current=true]:bg-blue-50 aria-[current=true]:font-semibold aria-[current=true]:text-link',
 );
+/** One size for a score and for a state, so the names start on one line. */
+const badgeClass =
+  'flex h-7 w-8 shrink-0 items-center justify-center rounded-md px-0 text-xs font-bold';
 const DAY = { month: 'short', day: 'numeric' } as const;
 
 interface ExpandableProps {
@@ -83,9 +86,10 @@ export function SiteItems({ menu }: { menu: AppMenu }) {
         data-button=""
         title={hostname}
         aria-current={id === site?.id ? 'true' : undefined}
-        className={cn(itemClass, 'text-sm')}
+        className={itemClass}
       >
-        <ScoreBadge value={latestScore} /> <span className="truncate">{hostname}</span>
+        <ScoreBadge value={latestScore} className={badgeClass} />{' '}
+        <span className="truncate">{hostname}</span>
       </Link>
     </li>
   ));
@@ -96,33 +100,55 @@ export function sidebarScans({ scans, openReport }: AppMenu): ReportRow[] {
   return withOpenItem(scans?.reports ?? [], openReport);
 }
 
+/** The score of a page scan, or a sign that it runs or failed. */
+function ScanBadge({ report }: { report: ReportRow }) {
+  if (report.status === 'failed') {
+    return (
+      <span className={cn(badgeClass, 'bg-red-50 text-red-700')}>
+        <span className="sr-only">Failed</span>
+        <span aria-hidden="true">!</span>
+      </span>
+    );
+  }
+  if (isRunning(report)) {
+    return (
+      <span className={cn(badgeClass, 'bg-blue-50 text-link')}>
+        <span className="sr-only">Scanning</span>
+        <Loader2
+          aria-hidden="true"
+          className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+        />
+      </span>
+    );
+  }
+  return <ScoreBadge value={overallScore(report)} className={badgeClass} />;
+}
+
 export function ScanItems({ menu }: { menu: AppMenu }) {
   const openId = reportIdIn(menu.location);
   // In a site, its part "Pages" is the open page.
   const mark = menu.nav.area === 'site' ? 'true' : 'page';
   return sidebarScans(menu).map((report) => {
     const { path, domain } = reportRowLabel(report.url);
+    const state = reportState(report, DAY);
     return (
       <li key={report.id}>
         <Link
           href={appReportPath(report.id)}
           data-button=""
-          title={report.url}
+          title={`${report.url}\n${state}`}
           aria-current={report.id === openId ? mark : undefined}
-          className={cn(itemClass, 'h-12 md:h-12')}
+          className={itemClass}
         >
-          <ScoreBadge value={overallScore(report)} />{' '}
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-sm">{path ?? domain}</span>{' '}
-            <span className="flex text-xs font-normal text-slate-600">
-              {path && (
-                <>
-                  <span className="truncate">{domain}</span>
-                  <span className="whitespace-pre">, </span>
-                </>
-              )}
-              <span className="shrink-0">{reportState(report, DAY)}</span>
-            </span>
+          <ScanBadge report={report} />{' '}
+          <span className="fade-end min-w-0 flex-1 overflow-hidden whitespace-nowrap">
+            {path ?? domain}{' '}
+            {path && (
+              <span className="ml-0.5 text-[13px] font-normal text-slate-500 group-hover:text-slate-600 group-aria-[current]:text-slate-600">
+                {domain}
+              </span>
+            )}
+            {report.status === 'complete' && <span className="sr-only">, {state}</span>}
           </span>
         </Link>
       </li>

@@ -40,7 +40,6 @@ import {
   SiteItems,
 } from './sidebar-lists';
 import { rowClass } from './sidebar-row';
-import { SiteMenu } from './site-menu';
 
 const ICONS: Record<AppNavId, LucideIcon> = {
   sites: Globe,
@@ -177,14 +176,13 @@ interface ListsProps {
 interface AppSidebarProps {
   menu: AppMenu;
   onAddSite: () => void;
-  className?: string;
 }
 
 /**
  * The one menu of the signed-in app. The lists stand at the top and the account
  * at the bottom. All between the logo and the account scrolls.
  */
-export function AppSidebar({ menu, onAddSite, className }: AppSidebarProps) {
+export function AppSidebar({ menu, onAddSite }: AppSidebarProps) {
   const { nav, sites, site, location } = menu;
   const [choices, setChoices] = useState(readChoices);
   const isOpen = (id: SidebarListId) => isListOpen(id, location, choices);
@@ -196,10 +194,7 @@ export function AppSidebar({ menu, onAddSite, className }: AppSidebarProps) {
   }
 
   return (
-    <nav
-      aria-label="Main"
-      className={cn('flex h-full min-h-0 flex-col bg-white px-3 pb-3 pt-2', className)}
-    >
+    <nav aria-label="Main" className="flex h-full min-h-0 flex-col bg-white px-3 pb-3 pt-2">
       <Link
         href="/dashboard"
         data-button=""
@@ -220,15 +215,16 @@ export function AppSidebar({ menu, onAddSite, className }: AppSidebarProps) {
           <Lists menu={menu} isOpen={isOpen} onToggle={toggle} />
         </ul>
         <div className="mt-2 border-t border-slate-200 pt-2">
-          {/* The list of sites names the open site, and leads to the others. */}
-          {nav.area === 'site' &&
-            (site && isOpen('sites') ? (
-              <p className="truncate px-2.5 pb-1 pt-1 font-semibold text-slate-900">
-                {site.hostname}
-              </p>
-            ) : (
-              <SiteMenu menu={menu} onAddSite={onAddSite} />
-            ))}
+          {/* The site that the parts below belong to. Its place stays while the name loads. */}
+          {nav.area === 'site' && (
+            <p
+              className="min-h-8 truncate px-2.5 py-1 font-semibold text-slate-900"
+              title={site?.hostname}
+              data-testid="open-site"
+            >
+              {site?.hostname}
+            </p>
+          )}
           {nav.middle.map((group) => (
             <Group key={group.items[0]?.href} group={group} withLogOut={nav.area === 'account'} />
           ))}

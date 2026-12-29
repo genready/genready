@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { selfHost } from '@shared/selfHost';
-import type { SitePart } from '@/lib/app-paths';
 import { getQueryFn } from '@/lib/queryClient';
 import { useAppMenu } from '@/hooks/use-app-menu';
 import {
@@ -91,6 +90,8 @@ function spoken(el: Element): string {
 const link = (name: string) => [...document.querySelectorAll('a')].find((a) => spoken(a) === name);
 const button = (name: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(name));
+/** The name of the open site above its parts. */
+const siteName = () => document.querySelector('nav [data-testid="open-site"]')?.textContent;
 const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].map(spoken);
 async function openMenu(name: string) {
   const trigger = button(name);
@@ -125,8 +126,8 @@ describe('the lists', () => {
     expect(link('Page scans 12')?.getAttribute('aria-current')).toBe('page');
     expect(requestedPaths(requests)).toContain('/api/my-reports?limit=10');
     expect(document.querySelector('h1')).toBeNull();
-    // Only a site has a site picker.
-    expect(button('example.com')).toBeUndefined();
+    // Only a site has its name above its parts.
+    expect(siteName()).toBeUndefined();
   });
 
   it('offer to add a site when there is none', async () => {
@@ -146,7 +147,6 @@ describe('the lists', () => {
   });
 });
 
-const SITES_CLOSED = JSON.stringify({ sites: false });
 const LISTS_KEY = 'genready_sidebar_lists';
 
 describe('the sites and the page scans in the sidebar', () => {
@@ -231,24 +231,41 @@ describe('the sites and the page scans in the sidebar', () => {
     expect(pages.map(spoken)).toEqual(['Issues and fixes']);
   });
 
+  it('open the overview of another site when the part of this one is hidden', async () => {
+    hidden.parts = new Set(['bots']);
+    await open('/dashboard/domains/7/bots');
+    expect(link('No score example.org')?.getAttribute('href')).toBe('/dashboard/domains/8');
+  });
+
   it('show the open site also when it is not one of the first 10', async () => {
     await open('/dashboard/domains/20', MANY);
     expect(rows('List of sites')).toHaveLength(11);
     expect(marked('List of sites')).toEqual(['No score site20.com']);
   });
 
-  it('name a page scan by its path, its site and its day', async () => {
+  it('name a page scan on one line: its score or state, its path and its site', async () => {
     const reports = [
       scan(1),
       scan(2, { url: 'https://example.net/', status: 'processing', finalScores: null }),
       scan(3, { status: 'failed', finalScores: null }),
+      scan(4, { finalScores: null }),
     ];
-    await open('/dashboard/scans', { '/api/my-reports': { body: { reports, total: 3 } } });
-    expect(rows('List of page scans').map(spoken)).toEqual([
+    await open('/dashboard/scans', { '/api/my-reports': { body: { reports, total: 4 } } });
+    const list = rows('List of page scans');
+    expect(list.map(spoken)).toEqual([
       '61 /page-1 example.net, Dec 28',
-      'No score example.net Scanning',
-      'No score /page-3 example.net, Failed',
+      'Scanning example.net',
+      'Failed /page-3 example.net',
+      'No score /page-4 example.net, Dec 28',
     ]);
+    // The day has no place on the line. The tooltip has it, with the full address.
+    expect(list.map((a) => a.title)).toEqual([
+      'https://www.example.net/page-1\nDec 28',
+      'https://example.net/\nScanning',
+      'https://www.example.net/page-3\nFailed',
+      'https://www.example.net/page-4\nDec 28',
+    ]);
+    expect(list[0].querySelector('.block')).toBeNull();
   });
 
   it('mark the open page scan, and not the entry above it', async () => {
@@ -273,65 +290,21 @@ describe('the sites and the page scans in the sidebar', () => {
   });
 });
 
-describe('the site picker', () => {
-  beforeEach(() => localStorage.setItem(LISTS_KEY, SITES_CLOSED));
-
-  it('gives its place to the name of the site while the list of sites is open', async () => {
-    localStorage.clear();
+describe('the name of the open site', () => {
+  it.each([[true], [false]])('stands above its parts, also with sites: %s', async (sites) => {
+    localStorage.setItem(LISTS_KEY, JSON.stringify({ sites }));
     await open('/dashboard/domains/7');
-    expect(document.querySelector('[data-testid="site-picker"]')).toBeNull();
-    expect([...document.querySelectorAll('nav p')].map(spoken)).toContain('example.com');
-  });
-
-  it('names the open site and lists every site, with a way to add one', async () => {
-    await open('/dashboard/domains/7');
-    await openMenu('example.com');
-    expect(menuItems()).toEqual([
-      '93 example.com',
-      'No score example.org',
-      'All sites',
-      'Add a site',
-    ]);
-    expect(link('All sites')?.getAttribute('href')).toBe('/dashboard/domains');
-  });
-
-  it('tells a screen reader which site is open', async () => {
-    await open('/dashboard/domains/7');
-    await openMenu('example.com');
-    const marked = [...document.querySelectorAll('[role="menuitem"][aria-current]')];
-    expect(marked.map((el) => [spoken(el), el.getAttribute('aria-current')])).toEqual([
-      ['93 example.com', 'true'],
-    ]);
-    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-  });
-
-  it('has a name when the list of sites does not load', async () => {
-    await open('/dashboard/domains/7', { '/api/domains': { status: 500, body: {} } });
-    const picker = document.querySelector('[data-testid="site-picker"]')!;
-    expect(spoken(picker)).toBe('Site: Choose a site');
-    expect(picker.getAttribute('aria-busy')).toBe('false');
-  });
-
-  it.each<[string, SitePart[], string]>([
-    ['/dashboard/domains/7', [], '/dashboard/domains/8'],
-    ['/dashboard/domains/7/issues', [], '/dashboard/domains/8/issues'],
-    ['/dashboard/domains/7/bots', ['bots'], '/dashboard/domains/8'],
-  ])('on %s with hidden parts %j it opens %s', async (path, parts, target) => {
-    hidden.parts = new Set(parts);
-    await open(path);
-    await openMenu('example.com');
-    expect(link('No score example.org')?.getAttribute('href')).toBe(target);
-  });
-
-  it('asks to add a site after the menu has closed', async () => {
-    await open('/dashboard/domains/7');
-    await openMenu('example.com');
-    const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) =>
-      el.textContent?.includes('Add a site'),
+    expect(siteName()).toBe('example.com');
+    // The list of sites is the only way to another site.
+    expect(document.querySelector('nav button[aria-haspopup="menu"]')?.textContent).toBe(
+      'Help and docs',
     );
-    await click(item);
-    await vi.waitFor(() => expect(addSite).toHaveBeenCalledTimes(1));
-    expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('is empty when the list of sites does not load, and the parts stay', async () => {
+    await open('/dashboard/domains/7', { '/api/domains': { status: 500, body: {} } });
+    expect(siteName()).toBe('');
+    expect(link('Overview')).toBeDefined();
   });
 });
 
@@ -345,7 +318,7 @@ describe('an open report', () => {
 
   it('belongs to its site, and the sidebar sends no request for it', async () => {
     await open('/dashboard/report/a', {}, cached('7'));
-    expect(button('example.com')).toBeDefined();
+    expect(siteName()).toBe('example.com');
     expect(link('Pages')?.getAttribute('aria-current')).toBe('page');
     expect(requestedPaths(requests).filter((p) => p.startsWith('/api/report/'))).toEqual([]);
   });
@@ -398,19 +371,19 @@ describe('an open report', () => {
     await openFromSite();
     client.setQueryData(STATUS, { status: 'processing' });
     await settle();
-    expect(button('example.com')).toBeUndefined();
+    expect(siteName()).toBeUndefined();
     expect(link('Page scans 12')?.getAttribute('aria-current')).toBe('page');
     client.setQueryData(STATUS, { status: 'complete' });
     client.setQueryData(REPORT, report('8'));
     await settle();
-    expect(button('example.org')).toBeDefined();
+    expect(siteName()).toBe('example.org');
   });
 
   it('names no site when the status does not load', async () => {
     await openFromSite();
     await fail(STATUS);
     await settle();
-    expect(button('example.com')).toBeUndefined();
+    expect(siteName()).toBeUndefined();
     expect(link('Page scans 12')?.getAttribute('aria-current')).toBe('page');
   });
 
@@ -419,7 +392,7 @@ describe('an open report', () => {
     client.setQueryData(STATUS, { status: 'complete' });
     await fail(REPORT);
     await settle();
-    expect(button('example.com')).toBeUndefined();
+    expect(siteName()).toBeUndefined();
   });
 });
 
