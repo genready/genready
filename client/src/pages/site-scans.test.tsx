@@ -40,6 +40,8 @@ describe('the page about site scans', () => {
   });
 
   it('promises one site scan per week and no scan that starts by itself', () => {
+    // sortIssues() puts the severity before the number of pages.
+    expect(text).toContain('with the most serious problems at the top');
     expect(text).toContain('one site scan per week');
     expect(text).toContain('No site scan starts by itself');
     expect(text).toContain(`up to ${RESCANS_PER_SITE_PER_DAY} times a day`);
