@@ -8,9 +8,7 @@ Your copy has the features of the paid Pro plan, without the plan limits. The li
 
 - 2 GB of free memory.
 - 5 GB of free disk space. The images, which are the downloaded parts of GenReady, use about 2.5 GB on disk. An upgrade needs space for the old and the new version.
-- Docker. Install it once, like any other app. It does not go into the GenReady folder, which you make later on this page. On Windows and macOS you use Docker Desktop, which needs a computer with at least 8 GB of memory on Windows, or 4 GB on a Mac:
-  - macOS and Windows: [install Docker Desktop](https://docs.docker.com/get-docker/desktop/), open it, and accept the agreement. Docker Desktop can ask you to sign in. You can skip this. On Windows, restart the computer if the installer asks for it. If Docker says that WSL is missing or too old, follow [these steps](https://docs.docker.com/desktop/setup/install/windows-install/#wsl-verification-and-setup).
-  - Linux: [install Docker Engine](https://docs.docker.com/engine/install/).
+- Docker. You install it once, like any other app. It does not go into the GenReady folder, which you make later on this page. On Windows and macOS you use Docker Desktop, which needs a computer with at least 8 GB of memory on Windows, or 4 GB on a Mac.
 
 Now open a terminal: the app "Terminal" on macOS, or "PowerShell" from the Start menu on Windows. Check that Docker runs:
 
@@ -23,11 +21,40 @@ docker compose version
 
 The first command shows a part named `Client` and a part named `Server`. The second shows one version number, which must be 2.24 or higher. If you see something else:
 
-- `docker` is not found: install Docker, then open a new terminal.
+- `docker` is not found: [install Docker](#install-docker).
 - `permission denied` on Linux: put `sudo` before each `docker` command on this page.
 - There is no `Server` part: Docker is not running. Open Docker Desktop and wait a moment. On Linux, run `sudo systemctl start docker`.
 - `compose` is not known on Linux: [install the Compose plugin](https://docs.docker.com/compose/install/linux/).
 - The version of Compose is lower than 2.24: update Docker.
+
+### Install Docker
+
+Skip this part if the check above works.
+
+Windows (PowerShell):
+
+```powershell
+winget install -e --id Docker.DockerDesktop
+```
+
+macOS, with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask docker-desktop
+```
+
+Linux, with the [install script from Docker](https://docs.docker.com/engine/install/ubuntu/#install-using-the-convenience-script):
+
+```bash
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh
+```
+
+If the command does not work, install Docker from its website: [Docker Desktop](https://docs.docker.com/get-docker/desktop/) for Windows and macOS, or [Docker Engine](https://docs.docker.com/engine/install/) for Linux.
+
+On Windows and macOS, open Docker Desktop and accept the agreement. Docker Desktop can ask you to sign in. You can skip this. On Windows, restart the computer if the installer asks for it. If Docker says that WSL is missing or too old, follow [these steps](https://docs.docker.com/desktop/setup/install/windows-install/#wsl-verification-and-setup).
+
+Then open a new terminal and run the check again.
 
 ## Start GenReady
 
