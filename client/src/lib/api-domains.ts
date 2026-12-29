@@ -234,7 +234,7 @@ export const domainsApi = {
     return (await res.json()) as {
       domain: Domain;
       latestSiteAnalysis: SiteAnalysisSummary | null;
-      /** Only after a failed run: the report that the page still shows. */
+      /** Only while the newest run is not complete: the report that the page still shows. */
       lastCompleteSiteAnalysis?: SiteAnalysisSummary | null;
       /** Only after a failed run: why the limit refuses a new one now. */
       nextRunRefusal?: { error: string; nextAvailable: string | null } | null;

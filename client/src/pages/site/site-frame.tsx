@@ -140,7 +140,7 @@ export function SiteFrame({ part, site, onVerify, children }: SiteFrameProps) {
         rerunVariant={isOverview ? 'default' : 'outline'}
         actions={
           <>
-            {/* While a scan runs there is no report, but the owner can still stop the link. */}
+            {/* A site can have a link and no report. The owner can still stop the link. */}
             {(report || site.sharing.on) && (
               <ShareSiteButton siteId={domain.id} sharing={site.sharing} />
             )}

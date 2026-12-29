@@ -28,7 +28,7 @@ export interface ReadySite {
   /** The public link of the report. Off for a reader, who does not manage it. */
   sharing: SiteSharing;
   latest: SiteAnalysisSummary | null;
-  /** The newest run, or after a failed one the last complete run. */
+  /** The newest run, or the last complete one until the newest is complete. */
   report: SiteAnalysisSummary | null;
   /** The pages of the report. Only with the option `pages`. */
   pages?: SiteAnalysisPageRow[];
@@ -74,14 +74,15 @@ function useSiteRun(id: string, pages: boolean) {
   const latest = latestQuery.data?.siteAnalysis ?? cachedLatest;
   const failed = latest?.status === 'failed';
 
-  // The server adds the last report and the limit only to a failed run, so ask
-  // again when the run fails while the page is open.
+  // The server adds the limit only to a failed run, so ask again when the run
+  // fails while the page is open.
   const failureLoaded = cachedLatest?.status === 'failed';
   useEffect(() => {
     if (failed && !failureLoaded) queryClient.invalidateQueries({ queryKey: ['domain', id] });
   }, [failed, failureLoaded, queryClient, id]);
 
-  const lastComplete = failed ? (data?.lastCompleteSiteAnalysis ?? null) : null;
+  const complete = latest?.status === 'complete';
+  const lastComplete = complete ? null : (data?.lastCompleteSiteAnalysis ?? null);
   const lastCompleteQuery = useSiteAnalysis(pages ? lastComplete?.id : undefined);
   const reportQuery = lastComplete ? lastCompleteQuery : latestQuery;
   return {
@@ -90,7 +91,7 @@ function useSiteRun(id: string, pages: boolean) {
     error: isError ? error : null,
     retry: () => void refetch(),
     latest,
-    report: latest?.status === 'complete' ? latest : lastComplete,
+    report: complete ? latest : lastComplete,
     pages: reportQuery.data?.pages,
     pagesFailed: reportQuery.isError && !reportQuery.data,
     reloadPages: () => void reportQuery.refetch(),

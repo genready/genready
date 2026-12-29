@@ -22,6 +22,13 @@ describe('NotFound', () => {
     expect(html).not.toContain('/dashboard');
   });
 
+  it('names the help as the menu does, and gives each link the height of a finger', () => {
+    expect(html).toMatch(/href="\/help"[^>]*>Docs and help</);
+    const links = html.match(/<a [^>]*>/g) ?? [];
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toContain('min-h-11');
+  });
+
   it('leads back to the sites in the app', () => {
     const inApp = renderToString(
       <Router ssrPath="/dashboard/no-such-page">

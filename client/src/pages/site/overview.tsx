@@ -36,7 +36,7 @@ function homepageReportId(pages: SiteAnalysisPageRow[]): string | null {
   return homepage?.report?.id ?? homepage?.analysisReportId ?? null;
 }
 
-/** The report of a complete scan, or the last complete one after a failed scan. */
+/** The report of a complete scan, or the last one while the newest scan is not complete. */
 export function SiteReportHeader({ site }: { site: ReadySite }) {
   const { domain, report, pages, pagesFailed } = site;
   const homepage = useMemo(() => homepageReportId(pages ?? []), [pages]);
@@ -111,6 +111,13 @@ function FirstScan({ site }: { site: ReadySite }) {
   );
 }
 
+/** Under a scan that has no report yet, or never gets one. */
+function reportBelow({ report }: ReadySite): string | null {
+  return report?.completedAt
+    ? `The report below is from ${dayName(new Date(report.completedAt))}.`
+    : null;
+}
+
 export function FailedScan({ site }: { site: ReadySite }) {
   const { latest, report, runRefusal, starting, paused } = site;
   return (
@@ -120,11 +127,7 @@ export function FailedScan({ site }: { site: ReadySite }) {
       <p className="mt-1 text-sm text-red-700">
         {site.isOwner ? latest?.errorMessage : 'The newest site scan did not finish.'}
       </p>
-      {report?.completedAt && (
-        <p className="mt-2 text-sm text-slate-700">
-          The report below is from {dayName(new Date(report.completedAt))}.
-        </p>
-      )}
+      {report && <p className="mt-2 text-sm text-slate-700">{reportBelow(site)}</p>}
       {runRefusal && (
         <p className="mt-2 text-sm text-slate-700">{describeRunRefusal(runRefusal)}</p>
       )}
@@ -150,7 +153,7 @@ interface OverviewProps {
 
 export function Overview({ site, hiddenParts }: OverviewProps) {
   const { user } = useAuth();
-  const { latest, running, failed } = site;
+  const { latest, report, running, failed } = site;
   return (
     <HelpPanelProvider>
       {!latest && <FirstScan site={site} />}
@@ -162,6 +165,11 @@ export function Overview({ site, hiddenParts }: OverviewProps) {
           hideWhenComplete
           planCap={getSiteAnalysisPageCap(user?.plan)}
         />
+      )}
+      {running && report && (
+        <p className="mb-4 mt-8 text-sm text-slate-700">
+          {reportBelow(site)} It changes when the new scan is complete.
+        </p>
       )}
       {failed && <FailedScan site={site} />}
       <SiteReportHeader site={site} />
