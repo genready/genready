@@ -51,7 +51,15 @@ curl -fsSL https://get.docker.com -o get-docker.sh && sudo sh get-docker.sh
 
 If the command does not work, install Docker from its website: [Docker Desktop](https://docs.docker.com/get-docker/desktop/) for Windows and macOS, or [Docker Engine](https://docs.docker.com/engine/install/) for Linux.
 
-On Windows and macOS, open Docker Desktop, accept the agreement, and wait until it says that the engine runs. Docker Desktop can ask you to sign in. You can skip this. On Windows, restart the computer if the installer asks for it. If Docker says that WSL is missing or too old, follow [these steps](https://docs.docker.com/desktop/setup/install/windows-install/#wsl-verification-and-setup).
+On Windows and macOS, open Docker Desktop, accept the agreement, and wait until it says that the engine runs. Docker Desktop can ask you to sign in. You can skip this. On Windows, restart the computer if the installer asks for it.
+
+**The engine does not start on Windows?** Docker needs WSL, a part of Windows that is not always there. Right-click PowerShell in the Start menu, choose "Run as administrator", and run:
+
+```powershell
+wsl --install --no-distribution; wsl --update
+```
+
+Restart the computer and open Docker Desktop again. If the engine still does not start, look in the Task Manager under "Performance" and "CPU". When "Virtualization" is "Disabled", [turn it on](https://support.microsoft.com/en-us/windows/enable-virtualization-on-windows-c5578302-6e43-4b4b-a449-8ced115f58e1).
 
 Then open a new terminal and run the check again.
 
