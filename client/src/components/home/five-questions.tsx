@@ -1,12 +1,12 @@
 import type { ComponentType } from 'react';
 import { Link } from 'wouter';
-import { BRIEFS_PER_MONTH, GAP_LIST_SIZE, PROVE_WEEKS } from '@shared/aiGaps';
+import { GAP_LIST_SIZE } from '@shared/aiGaps';
 import { PLANS } from '@shared/plans';
+import { CitedExample } from '@/components/public/examples/cited';
 import { JsGapExample } from '@/components/public/examples/js-gap';
-import { PlacesExample } from '@/components/public/examples/places';
+import { PlacesShortExample } from '@/components/public/examples/places-short';
 import { RefusedBotExample } from '@/components/public/examples/refused-bot';
 import { SiteScoreExample } from '@/components/public/examples/site-score';
-import { VisibilityExample } from '@/components/public/examples/visibility';
 import { ExampleCard, FactList } from '@/components/public/section';
 import { H2, TEXT_LINK, WRAP } from '@/components/public/styles';
 import { soldPlanNames } from '@/lib/plan-texts';
@@ -25,16 +25,16 @@ interface HomeQuestion {
 /** The result first, then the reasons. */
 const QUESTIONS: readonly HomeQuestion[] = [
   {
-    id: 'named',
-    title: 'Do AI answers name me?',
+    id: 'cited',
+    title: 'Do AI answers cite my site?',
     answer:
-      'We ask four AI engines the questions that your customers ask. Then we count the answers that name you or link to your site.',
+      'We ask ChatGPT, Gemini, Google AI Mode and Google AI Overview the questions that your customers ask. Then we count the answers that link to your site.',
     facts: [
       'The numbers come from real answers',
-      'You see which sites the answers cite',
+      'You see which other sites the answers cite',
       'You see each week if the share goes up or down',
     ],
-    Example: VisibilityExample,
+    Example: CitedExample,
     more: { href: '/ai-visibility', label: 'How AI visibility works' },
   },
   {
@@ -43,11 +43,11 @@ const QUESTIONS: readonly HomeQuestion[] = [
     answer:
       'AI answers cite other sites when people ask about your topic. We find the places where you are missing, so you know where to add your site and raise your chance to be cited.',
     facts: [
-      `A new list each week, with up to ${GAP_LIST_SIZE} places`,
-      `${BRIEFS_PER_MONTH} plans a month for each site: post ideas, a pitch email or a page outline`,
-      `After you do the work, we watch the result for ${PROVE_WEEKS} weeks`,
+      `Get up to ${GAP_LIST_SIZE} suggestions each week`,
+      'Prepared post ideas and pitch emails',
+      'Track results after links are added',
     ],
-    Example: PlacesExample,
+    Example: PlacesShortExample,
     more: { href: '/ai-visibility#places', label: 'How the suggestions work' },
   },
   {

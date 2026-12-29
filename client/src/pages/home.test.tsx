@@ -44,7 +44,7 @@ withArticles.setQueryData(NEWEST_ARTICLES_KEY, { articles: ARTICLES });
 const $ = pageAt('/', Home, withArticles);
 
 const ORDER = [
-  'named',
+  'cited',
   'places',
   'read',
   'reach',
@@ -69,7 +69,7 @@ describe('the home page', () => {
     const main = squash($('main').text());
     expect(main).toContain('Scan any page for free.');
     expect(main.indexOf('Connect your AI agent')).toBeLessThan(
-      main.indexOf('Do AI answers name me?'),
+      main.indexOf('Do AI answers cite my site?'),
     );
   });
 
