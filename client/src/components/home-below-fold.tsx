@@ -8,6 +8,7 @@ import {
 } from '@/components/homepage-previews';
 import { TrustSection } from '@/components/trust-section';
 import { BuiltWithAiSection, ClientWorkSection } from '@/components/audience-sections';
+import { FiveQuestions } from '@/components/home/five-questions';
 import { HOME_QUESTIONS } from '@/components/home/questions';
 import { QuestionList } from '@/components/public/questions';
 import { PublicSection } from '@/components/public/section';
@@ -34,6 +35,8 @@ const staggerContainer = {
 export function HomeBelowFold() {
   return (
     <>
+      <FiveQuestions />
+
       {/* How it works Section */}
       <section className="py-20 md:py-28 bg-slate-50">
         <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
