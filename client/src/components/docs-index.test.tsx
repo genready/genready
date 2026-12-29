@@ -150,7 +150,10 @@ describe('the five pages', () => {
       '/docs/api',
       'quick-start authentication base-url endpoints fix-scopes fix-loop webhook-endpoints rate-limits errors examples playground sdks',
     ],
-    ['/docs/mcp', 'what-is-mcp installation tools sample-report conversations troubleshooting'],
+    [
+      '/docs/mcp',
+      'what-is-mcp chatgpt claude hermes installation tools sample-report conversations troubleshooting',
+    ],
   ])('%s keeps each anchor, and lists it under "On this page"', (path, ids) => {
     const $ = pageAt(path);
     expect(idsOf($)).toEqual(expect.arrayContaining(ids.split(' ')));
