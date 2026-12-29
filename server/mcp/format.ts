@@ -620,7 +620,10 @@ export function formatFindings(source: unknown): string {
     '',
     '### Next steps',
     '- Fix the `apply` findings first, deploy, then call verify_findings with their ids.' +
-      ownText(' That is free and does not use a credit.', ''),
+      ownText(
+        ' That uses no credit and needs a paid plan. On the Free plan, scan the page again with analyze_website: that uses one credit.',
+        '',
+      ),
     '- `propose` findings are judgement calls: draft the change and let a person decide.',
   );
   return lines.join('\n');

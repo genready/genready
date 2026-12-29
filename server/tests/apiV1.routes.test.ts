@@ -120,7 +120,10 @@ vi.mock('../utils/apiResponseTransformer', () => ({
   transformReportForApi: (r: any, scope: string) => ({ id: r.id, url: r.url, scope }),
   transformReportSummary: (r: any) => ({ id: r.id, url: r.url }),
 }));
-vi.mock('../utils/apiResponseGating', () => ({ gateApiReport: (_r: any, t: any) => t }));
+const mockGate = vi.hoisted(() =>
+  vi.fn((_report: any, transformed: any, _features: any) => transformed),
+);
+vi.mock('../utils/apiResponseGating', () => ({ gateApiReport: mockGate }));
 // The site-scoped routers have their own tests; here they only need to mount.
 vi.mock('../routes/apiV1Domains', async () => ({ default: (await import('express')).Router() }));
 vi.mock('../routes/apiV1Findings', async () => ({ default: (await import('express')).Router() }));
@@ -515,6 +518,16 @@ describe('GET /api/v1/reports/:id', () => {
     expect(res.status).toBe(404);
     expect(log).toHaveBeenCalled();
     log.mockRestore();
+  });
+
+  it('opens the fix list for a key on the Free plan', async () => {
+    credential.plan = 'free';
+    mockGetReport.mockResolvedValue(report('https://example.com/'));
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect([...mockGate.mock.lastCall![2]]).toEqual(['report.fixChecklist']);
   });
 
   it('serves a report on the bound host', async () => {

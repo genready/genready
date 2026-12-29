@@ -322,6 +322,35 @@ describe('GenReady MCP tools', () => {
     expect(textOf(result)).toMatch(/do not retry/i);
   });
 
+  it.each([
+    ['verify_findings', 402, 'UPGRADE_REQUIRED', 'Fix verification is included with paid plans.'],
+    [
+      'start_site_analysis',
+      429,
+      'SITE_ANALYSIS_LIMIT',
+      'Site analysis is included with paid plans.',
+    ],
+  ])(
+    '%s on a plan without it names the plan, not credits or a wait',
+    async (name, status, code, message) => {
+      api.mockRejectedValue(new McpApiError(status, message, code));
+      const client = await connect(api as unknown as ApiRequest);
+
+      const result: any = await client.callTool({ name, arguments: { domain_id: DOMAIN_ID } });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain(message);
+      expect(textOf(result)).toMatch(/do not retry/i);
+      expect(textOf(result)).not.toMatch(/credit limit|wait about a minute/i);
+    },
+  );
+
+  it('get_artifact says that it needs a paid plan', async () => {
+    const client = await connect(api as unknown as ApiRequest);
+    const { tools } = await client.listTools();
+    expect(tools.find((t) => t.name === 'get_artifact')!.description).toMatch(/paid plans/);
+  });
+
   it('shows what it already knew about a finding, so the agent does not redo it', async () => {
     api.mockResolvedValue({
       data: {
@@ -360,6 +389,10 @@ describe('GenReady MCP tools', () => {
     // And an agent reading only the text still learns it came back.
     expect(textOf(result)).toMatch(/came back after being confirmed fixed/);
     expect(textOf(result)).toMatch(/Known: regressed/);
+    // An agent on Free cannot verify, so the next step names the other way.
+    expect(textOf(result)).toMatch(
+      /verify_findings[^\n]*paid plan[^\n]*Free plan[^\n]*analyze_website/,
+    );
   });
 
   it('records a fix an agent has made, and says what comes next', async () => {

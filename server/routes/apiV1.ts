@@ -59,6 +59,7 @@ import apiV1VisibilityRouter from './apiV1Visibility';
 import apiV1AiBotsRouter from './apiV1AiBots';
 import apiV1ClientsRouter from '../ee/routes/apiV1Clients';
 import { withFindingState } from '../services/findings/store';
+import { apiReportEntitlements } from '../services/entitlementService';
 import apiV1FindingsRouter from './apiV1Findings';
 import apiV1ArtifactsRouter from './apiV1Artifacts';
 import apiV1ArtifactMergeRouter from './apiV1ArtifactMerge';
@@ -222,7 +223,11 @@ async function completeReport(
   account: NonNullable<ApiKeyAuthenticatedRequest['account']>,
   scope: ReportScope = (report.finalScores as any)?.apiScope || 'full',
 ) {
-  const gated = gateApiReport(report, transformReportForApi(report, scope), account.plan);
+  const gated = gateApiReport(
+    report,
+    transformReportForApi(report, scope),
+    apiReportEntitlements(account.plan),
+  );
   // A scan is complete a moment before its findings are compared with the
   // earlier ones, and the stored state is the old one until then. Without a
   // comparison the findings have no state: the caller must see that it is not known.

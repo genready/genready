@@ -68,7 +68,7 @@ This package forwards to the hosted endpoint, so both options expose the same to
 | `get_findings`        | The fix list for a page or a site, with stable ids.                                           | Free       |
 | `verify_findings`     | Re-check findings against the live site after you deploy a fix (Pro and Agency).              | Free       |
 | `update_finding`      | Record that a finding is fixed, pending, or ignored.                                          | Free       |
-| `get_artifact`        | Generate a `robots.txt`, `llms.txt` or JSON-LD file that fixes a finding.                     | Free       |
+| `get_artifact`        | Generate a `robots.txt`, `llms.txt` or JSON-LD file that fixes a finding (Pro and Agency).    | Free       |
 | `start_site_analysis` | Scan a whole site (needs `site:analyze`). Capped at 25 pages over OAuth.                      | 1 per page |
 | `get_usage`           | Plan, credits used and remaining.                                                             | Free       |
 | `list_domains`        | Your monitored domains (needs `domain:read`).                                                 | Free       |
@@ -79,7 +79,7 @@ This package forwards to the hosted endpoint, so both options expose the same to
 | `update_content_plan` | Mark a plan done or dismiss it. Pro and Agency (needs `content:write`).                       | Free       |
 | `get_ai_bot_visits`   | AI bots that visited a site or were refused. Pro and Agency (needs `domain:read`).            | Free       |
 
-The fix checklist is included on Pro and Agency plans. On other plans, reports say it is locked.
+The fix list of a page is included on every plan. The table says which tools need a paid plan.
 
 ## Environment variables (stdio)
 

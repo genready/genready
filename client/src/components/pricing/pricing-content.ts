@@ -91,7 +91,7 @@ export const FREE_BULLETS: string[] = [
   'Agent Readiness checks',
   `${PLANS.free.monitoredDomains} site you can add and verify`,
   'Fix checklist on every scan',
-  'Works with your AI agent (scores only)',
+  'Works with your AI agent (scores and fix list)',
 ];
 
 export function bulletsFor(plan: SoldPaidPlan): string[] {
@@ -315,7 +315,10 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
           label: 'Single-page scans by your agent, a month',
           values: perSize((p) => fmt(p.apiCallsPerMonth ?? 0)),
         },
-        { label: 'Full recommendations for your agent', values: paidOnly(true) },
+        {
+          label: 'Fix checks on your live site and fix files for your agent',
+          values: paidOnly(true),
+        },
       ],
     },
     {
@@ -358,7 +361,7 @@ export const faqs = [
   },
   {
     q: 'How does my AI agent use GenReady, and what are the limits?',
-    a: `Connect your agent over MCP or the API. It can do what you do in the dashboard. A site scan costs the same from the agent as from the dashboard: nothing extra. Single-page scans by the agent have a monthly allowance, shown in the plan limits table. Reading reports and findings, and verifying fixes, is free. Free returns scores only; paid plans return the full report. Scanning in the app has no cap on paid plans, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. Monthly allowances do not roll over.`,
+    a: `Connect your agent over MCP or the API. It can do what you do in the dashboard. A site scan costs the same from the agent as from the dashboard: nothing extra. Single-page scans by the agent have a monthly allowance, shown in the plan limits table. Reading reports and findings uses no allowance. Free returns the scores and the fix list. Paid plans add fix checks, fix files and the text we extract. Scanning in the app has no cap on paid plans, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. Monthly allowances do not roll over.`,
   },
   {
     q: 'Can I change plans or cancel anytime?',
@@ -381,8 +384,8 @@ export const faqs = [
     a: `The owner and the colleagues the owner invites, up to the seats of the plan: ${agencySeats} including the owner. Colleagues work on all sites of the account. Only the owner manages billing and seats. Each client gets read-only logins, up to ${CLIENT_USERS_PER_CLIENT} for each client, and these never use a seat.`,
   },
   {
-    q: 'Why should I pay for AI readiness analysis?',
-    a: 'Scanning is free, so start there. Pay when you want your AI agent to do the work. Add GenReady to your agent and it runs the analysis and the fixes. The next site scan then shows whether each fix still holds.',
+    q: 'Why should I pay for GenReady?',
+    a: 'Scanning is free, and so is the list of fixes. Pay to follow your site: how often AI answers name you, which AI bots visit, a scan of the whole site once a week, and checks that each fix works on the live site.',
   },
 ];
 

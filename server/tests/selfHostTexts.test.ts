@@ -347,7 +347,7 @@ describe('the MCP tools', () => {
   it('keep them in the cloud', async () => {
     vi.stubEnv('SELF_HOSTED', '0');
     const texts = await toolTexts();
-    expect(texts.filter(([, text]) => /paid plan/.test(text))).toHaveLength(5);
+    expect(texts.filter(([, text]) => /paid plan/.test(text))).toHaveLength(6);
     expect((await tools()).start_site_analysis.description).toContain(
       'Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run.',
     );

@@ -10,6 +10,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { limitedList } from '@shared/limitedList';
+import { getEntitlements } from '@shared/plans';
 import { apiError, apiRateLimited, apiResponse, zodIssueDetails } from '../utils/apiResponse';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
 import { errorKind, errorText } from '../utils/logSafeError';
@@ -190,7 +191,11 @@ router.get('/wp/scans/:scanId', wpReadLimiter, async (req: Request, res: Respons
       return apiResponse(res, 202, { reportId: report.id, status: outcome.status });
     }
     // No account, so no finding state; the Free gate applies.
-    const gated = gateApiReport(report, transformReportForApi(report, 'full'), 'free');
+    const gated = gateApiReport(
+      report,
+      transformReportForApi(report, 'full'),
+      getEntitlements('free'),
+    );
     return apiResponse(res, 200, { ...gated, aiView: buildAiView(report, issuerUrl()) });
   } catch (error) {
     console.error('[wp] scan read failed:', (error as Error)?.message);
