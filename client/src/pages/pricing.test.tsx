@@ -14,7 +14,7 @@ import { CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
 import { BRIEFS_PER_MONTH } from '@shared/aiGaps';
 import { MAX_TRACK_PROMPTS } from '@shared/aiTracking';
 import Pricing from './pricing';
-import { comparisonData } from '@/components/pricing/pricing-content';
+import { TABLE_COLUMNS, comparisonData } from '@/components/pricing/pricing-content';
 
 vi.mock('@/components/header', () => ({ Header: () => null }));
 vi.mock('@/components/footer', () => ({ Footer: () => null }));
@@ -118,27 +118,26 @@ describe('Pricing page', () => {
   it('reads the seats, client logins, client report and PDF hour limit rows from the code', () => {
     const rows = comparisonData('USD').flatMap((g) => g.rows);
     const row = (label: string) => rows.find((r) => r.label === label)?.values;
-    expect(row('Seats (you and your colleagues)')).toEqual(
-      PUBLIC_PLAN_NAMES.map((k) => String(PLANS[k].seats)),
-    );
-    expect(row('Read-only client logins')).toEqual(
-      PUBLIC_PLAN_NAMES.map((k) =>
-        PLANS[k].family === 'agency' ? `${CLIENT_USERS_PER_CLIENT} for each client` : false,
-      ),
-    );
-    expect(row('Client report (one PDF for each client)')).toEqual(
-      PUBLIC_PLAN_NAMES.map((k) => PLANS[k].family === 'agency'),
-    );
-    expect(row('PDF exports an hour (all PDF reports together)')).toEqual(
-      PUBLIC_PLAN_NAMES.map((k) => (PLANS[k].monthlyPrice ? String(PDF_EXPORTS_PER_HOUR) : false)),
-    );
+    expect(row('Seats (you and your colleagues)')).toEqual(['1', '1', '3, 5 or 10']);
+    expect(row('Read-only client logins')).toEqual([
+      false,
+      false,
+      `${CLIENT_USERS_PER_CLIENT} for each client`,
+    ]);
+    expect(row('Client report (one PDF for each client)')).toEqual([false, false, true]);
+    const perHour = String(PDF_EXPORTS_PER_HOUR);
+    expect(row('PDF exports an hour (all PDF reports together)')).toEqual([
+      false,
+      perHour,
+      perHour,
+    ]);
   });
 
-  it('ticks priority support for the Agency sizes only in the comparison table', () => {
+  it('ticks priority support for Agency only in the comparison table', () => {
     const row = comparisonData('USD')
       .flatMap((g) => g.rows)
       .find((r) => r.label === 'Priority support');
-    expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => PLANS[k].family === 'agency'));
+    expect(row?.values).toEqual([false, false, true]);
   });
 
   it('gives Pro standard email support and Agency priority email support', () => {
@@ -180,17 +179,69 @@ describe('Pricing page', () => {
     expect(limits).toContain(String(PLANS.agency50.scheduledScans));
   });
 
-  it('names each plan by its size in the limits table, so no two columns share a name', () => {
+  it('has one column for each of Free, Pro and Agency, with the sizes below the name', () => {
     const head = limits.slice(0, limits.indexOf('</thead>'));
-    const names = [...head.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((m) => m[1]).slice(1);
-    expect(names).toEqual(PUBLIC_PLAN_NAMES.map((k) => planDisplayName(k)));
-    expect(new Set(names).size).toBe(names.length);
+    const names = [...head.matchAll(/<th[^>]*>(.*?)<\/th>/g)]
+      .slice(1)
+      .map((m) => m[1].replace(/<[^>]+>/g, '').trim());
+    expect(names).toEqual(['Free', 'Pro 1, 3 or 5 sites', 'Agency 10, 25 or 50 sites']);
+    // Every plan on sale is in one of the columns.
+    expect(TABLE_COLUMNS.flatMap((column) => column.plans)).toEqual([...PUBLIC_PLAN_NAMES]);
+    for (const { rows } of comparisonData('USD'))
+      for (const { label, values } of rows) expect(values, label).toHaveLength(3);
+  });
+
+  it('gives the price and the agent scans of each size, and one value where all sizes agree', () => {
+    const row = (label: string) =>
+      comparisonData('EUR')
+        .flatMap((g) => g.rows)
+        .find((r) => r.label === label)
+        ?.values.map((cell) =>
+          Array.isArray(cell) ? cell.map(({ value, sites }) => `${value} for ${sites}`) : cell,
+        );
+    expect(row('Price a month')).toEqual([
+      'Free',
+      ['€29 for 1 site', '€49 for 3 sites', '€79 for 5 sites'],
+      ['€199 for 10 sites', '€449 for 25 sites', '€799 for 50 sites'],
+    ]);
+    expect(row('Price a year (2 months free)')?.[2]).toEqual([
+      '€1,990 for 10 sites',
+      '€4,490 for 25 sites',
+      '€7,990 for 50 sites',
+    ]);
+    expect(row('Single-page scans by your agent, a month')).toEqual([
+      '100',
+      '2,000',
+      ['10,000 for 10 sites', '25,000 for 25 sites', '50,000 for 50 sites'],
+    ]);
+    expect(row('Pages per site scan')).toEqual(['Not included', '1,000', '5,000']);
+    expect(row('Pages you can scan on a schedule')).toEqual([
+      'None',
+      '5, 15 or 25',
+      '50, 125 or 250',
+    ]);
+  });
+
+  it('has one row for the agent protocol checks, and the FAQ names all of them', () => {
+    const rows = comparisonData('USD').flatMap((g) => g.rows);
+    const row = rows.filter((r) => /protocol/i.test(r.label));
+    expect(row).toEqual([
+      { label: 'Agent protocol checks (MCP, A2A, webMCP and 5 more)', values: [true, true, true] },
+    ]);
+    expect(rows.map((r) => r.label)).not.toContain('NLWeb');
+    expect(html).toContain(
+      '(MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402)',
+    );
   });
 
   it('lists the monthly and yearly price of every paid plan in the limits table', () => {
+    const text = limits.replace(/<[^>]+>/g, '');
     for (const key of SOLD_PAID_PLAN_NAMES) {
-      expect(limits).toContain(`$${PLANS[key].monthlyPrice}`);
-      expect(limits).toContain(`$${PLANS[key].annualPrice.toLocaleString('en-US')}`);
+      const sites = PLANS[key].monitoredDomains;
+      expect(text).toContain(`$${PLANS[key].monthlyPrice} for ${sites} site`);
+      expect(text).toContain(
+        `$${PLANS[key].annualPrice.toLocaleString('en-US')} for ${sites} site`,
+      );
     }
   });
 
@@ -224,8 +275,8 @@ describe('Pricing page', () => {
     expect(rowAt).toBeGreaterThan(0);
     const rowEnd = html.indexOf('</tr>', rowAt);
     const row = html.slice(rowAt, rowEnd);
-    // One "Every scan" cell for each public plan.
-    expect(row.split('Every scan').length - 1).toBe(PUBLIC_PLAN_NAMES.length);
+    // One "Every scan" cell for each column.
+    expect(row.split('Every scan').length - 1).toBe(TABLE_COLUMNS.length);
     expect(row).not.toContain('/mo');
   });
 
@@ -248,7 +299,7 @@ describe('Pricing page: Search Console', () => {
     const row = html.slice(at, html.indexOf('</tr>', at));
     expect(row.split('Google AI totals (28 days)').length - 1).toBe(1);
     expect(row.split('Search Console history and fix before/after').length - 1).toBe(
-      PUBLIC_PLAN_NAMES.length - 1,
+      TABLE_COLUMNS.length - 1,
     );
   });
 });
@@ -264,8 +315,8 @@ describe('Pricing page: AI bot visits', () => {
     const row = comparisonData('USD')
       .flatMap((g) => g.rows)
       .find((r) => r.label.startsWith('AI bots that came or were refused'));
-    expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => hasFeature(k, 'analytics.aiBots')));
-    expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => k !== 'free'));
+    expect(row?.values).toEqual([false, true, true]);
+    for (const k of PUBLIC_PLAN_NAMES) expect(hasFeature(k, 'analytics.aiBots')).toBe(k !== 'free');
   });
 });
 
@@ -277,8 +328,8 @@ describe('Pricing page: AI visibility', () => {
 
   it('states the limits of the code, for the plans that have the feature', () => {
     const rows = comparisonData('USD').find((g) => g.category === 'AI visibility')!.rows;
-    const paid = PUBLIC_PLAN_NAMES.map((key) => hasFeature(key, 'tracking.citations'));
-    for (const { values } of rows) expect(values.map((value) => value !== false)).toEqual(paid);
+    for (const { values } of rows)
+      expect(values.map((value) => value !== false)).toEqual([false, true, true]);
     expect(limits).toContain(`Up to ${MAX_TRACK_PROMPTS} for each site`);
     expect(limits).toContain(`${BRIEFS_PER_MONTH} for each site in a month`);
   });
