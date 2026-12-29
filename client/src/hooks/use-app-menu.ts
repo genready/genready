@@ -9,9 +9,12 @@ import { reportIdIn, siteIdIn, type SitePart } from '@/lib/app-paths';
 import type { Domain } from '@/lib/api-domains';
 import { fetchReportStatus, getAnalysisReport } from '@/lib/api';
 import { apiRequest } from '@/lib/queryClient';
+import type { ReportsPage } from '@/lib/my-reports';
 import { isReportFinished } from '@/lib/report-prefetch';
+import { isRunning, type ReportRow } from '@/lib/report-row';
+import { SIDEBAR_LIST_MAX } from '@/lib/sidebar-lists';
 
-type CachedReport = { url: string; domainId: string | null };
+type CachedReport = ReportRow & { domainId: string | null };
 
 export interface AppMenu {
   location: string;
@@ -22,16 +25,25 @@ export interface AppMenu {
   /** The open site. Undefined on the lists, and for a site that is not in the list. */
   site: Domain | undefined;
   hiddenParts: ReadonlySet<SitePart>;
+  /** The newest page scans and the number of all. Undefined until they are loaded. */
+  scans: ReportsPage | undefined;
+  /** The report of the open page. Undefined until it is loaded. */
+  openReport: ReportRow | undefined;
   breadcrumb: BreadcrumbItem[];
 }
 
-function useScanCount(): number | undefined {
+const RUNNING_SCAN_REFRESH_MS = 30_000;
+
+function useNewestScans(): ReportsPage | undefined {
   return useQuery({
-    queryKey: ['/api/my-reports', 'count'],
+    queryKey: ['/api/my-reports', 'newest'],
     queryFn: async () => {
-      const res = await apiRequest('/api/my-reports?limit=1', 'GET');
-      return ((await res.json()) as { total: number }).total;
+      const res = await apiRequest(`/api/my-reports?limit=${SIDEBAR_LIST_MAX}`, 'GET');
+      return (await res.json()) as ReportsPage;
     },
+    // A running scan gets its score later.
+    refetchInterval: ({ state }) =>
+      state.data?.reports.some(isRunning) ? RUNNING_SCAN_REFRESH_MS : false,
   }).data;
 }
 
@@ -62,7 +74,7 @@ export function useAppMenu(): AppMenu {
   const { account, hasCmsAccess, isAdmin } = useAuth();
   const { data: siteList, isError: sitesFailed } = useDomainsList();
   const sites = siteList?.domains;
-  const scanCount = useScanCount();
+  const scans = useNewestScans();
   const reportId = reportIdIn(location);
   const { report, loading } = useCachedReport(reportId);
 
@@ -81,7 +93,7 @@ export function useAppMenu(): AppMenu {
     hasCmsAccess,
     isAdmin,
     siteCount: sites?.length,
-    scanCount,
+    scanCount: scans?.total,
     siteId,
     hiddenParts,
   });
@@ -92,5 +104,15 @@ export function useAppMenu(): AppMenu {
     reportUrl: report?.url,
     hiddenParts,
   });
-  return { location, nav, sites, sitesFailed, site, hiddenParts, breadcrumb };
+  return {
+    location,
+    nav,
+    sites,
+    sitesFailed,
+    site,
+    hiddenParts,
+    scans,
+    openReport: report,
+    breadcrumb,
+  };
 }

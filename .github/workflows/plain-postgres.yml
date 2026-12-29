@@ -3,25 +3,14 @@ name: Database tests (plain Postgres)
 # The same database tests on a plain Postgres 16, as a self-hosted copy has
 # it, with the tables from migrations/selfhost and not from `drizzle-kit
 # push`. The job needs no secret and no environment, so it also runs for a
-# pull request from a fork (the step of the Neon job in deploy.yml passes
-# without running there). It also checks that every schema change has its file
-# in migrations/selfhost and that the files give the same database as
+# pull request from a fork. It also checks that every schema change has its
+# file in migrations/selfhost and that the files give the same database as
 # `drizzle-kit push`.
 #
-# This is its own workflow file on purpose. A red job inside deploy.yml makes
-# the whole run of the deploy fail, although the deploy itself worked, and the
-# workflows that wait for a successful deploy run (post-deploy-smoke.yml,
-# ai-readiness.yml) would skip without a message.
-#
-# The deploy does NOT wait for this job yet. After one green week (counted from
-# the merge of this file) a job in deploy.yml waits for it and the deploy
-# waits for that job. Change server/tests/plainPostgresWorkflow.test.ts with it.
+# deploy.yml runs it for pull requests and for main, and the deploy waits for
+# it. release.yml runs it for the commit of a release.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-  # release.yml runs it for the commit of a release.
   workflow_call:
 
 permissions:

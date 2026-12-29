@@ -18,6 +18,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 
 - The signed-in app has one layout, `client/src/layouts/dashboard-layout.tsx`, with flat routes: an absolute path for each page, no nested router. `client/src/lib/app-paths.ts` has the paths and the list of prefixes that go to this layout (`usesAppLayout`). A new page needs its route there, its path in `shared/appRoutes.ts`, and its prefix in `NOINDEX_PREFIXES` of `server/static.ts`.
 - Two pages of the app also have a public address with the public header, for people who do not own the item: `/report/:id` (app: `/dashboard/report/:id`) and `/domains/:id` (app: `/dashboard/domains/:id`). The public address sends the owner to the app and keeps the query. A page report is open to anyone with the link. A site report is private until its owner creates a link (`domains.shared_at`, `server/utils/siteReportAccess.ts`).
+- The sidebar lists up to 10 sites and 10 page scans below their entries (`client/src/components/app-sidebar/sidebar-lists.tsx`). The rules for which list is open and which items it shows are in `client/src/lib/sidebar-lists.ts`.
 - Each part of a site has its own address, `/dashboard/domains/:id/:part` (`shared/siteParts.ts`). Each tab of a page report has `?tab=` (`client/src/lib/report-tabs.ts`).
 - `/help`, its articles, `/docs/api`, `/docs/mcp` and `/support` share one frame, `client/src/components/docs-shell.tsx`, with one index (`docs-index.tsx`). A new page of docs goes into that index. `/docs/mcp#chatgpt`, `#claude` and `#hermes` have the steps for the agents that the home page names (`client/src/lib/agents.ts`).
 - The texts say "site". Addresses, API fields and table names say "domain".
@@ -39,7 +40,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 ## Quality gates
 
 - **Pre-commit** (husky, `core.hooksPath=.husky`): em-dash fix → `lint-staged` (eslint `--fix --quiet` on staged files) → `tsc`. Non-fixable ESLint _errors_ in staged files block the commit.
-- **CI** (`.github/workflows/deploy.yml`): typecheck → `lint:ci` → tests with coverage thresholds. Deploys to prod on push to `main` — a push to main IS a production deploy.
+- **CI** (`.github/workflows/deploy.yml`): five parallel jobs: tests with coverage thresholds, lint and types, all database tests on a local Postgres, a small set on the Neon driver, and the full build. Every night `neon-nightly.yml` runs all database tests on Neon. Deploys to prod on push to `main` — a push to main IS a production deploy.
 - **Lint policy:** errors must stay at zero; warnings are tracked debt (~48k, mostly prettier/`no-explicit-any`), cleaned incrementally as files are touched. Don't downgrade rules to make errors pass; fix the code.
 - **Coverage ratchet** (vitest.config.ts): thresholds sit just below the current baseline (~68% statements as of 2026-11-26). Raise them when coverage grows; never lower them.
 

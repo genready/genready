@@ -25,16 +25,31 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    # Install, typecheck, lint and the full suite with coverage. This ran in
-    # about 8 minutes for a long time and then crossed the line: on
-    # 2026-09-04 every step passed and the job was cancelled anyway at 8m28s,
-    # which skipped the deploy. The suite only grows, so leave real headroom
-    # rather than trimming the cap to the current runtime.
-    # 2026-12-22: with the database tests in this job it took about 14
-    # minutes, and 20+ when a second client used the same test database. The
-    # database tests now run in the db-test job below, at the same time, and
-    # this job takes about 7 minutes.
+    # The full suite with coverage takes about 6 minutes. The suite only
+    # grows, so leave real headroom: on 2026-09-04 every step passed and the
+    # job was cancelled at its limit, which skipped the deploy.
     timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests with coverage thresholds
+        run: npm run test:coverage
+
+  lint:
+    name: Lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -60,16 +75,18 @@ jobs:
       - name: Lint (errors block, warnings are tracked debt)
         run: npm run lint:ci
 
-      - name: Run tests with coverage thresholds
-        run: npm run test:coverage
-
+  # Every *.db.test.ts file on a new Postgres 16 in the runner. They check the
+  # SQL that mocks cannot: parallel API credit reservations, the WordPress
+  # onboarding races, report delete ownership. It needs no secret, so it also
+  # runs for a pull request from a fork.
   db-test:
     name: Database tests
+    uses: ./.github/workflows/plain-postgres.yml
+
+  neon-test:
+    name: Neon driver tests
     runs-on: ubuntu-latest
-    # Runs at the same time as the Test job. The files run one at a time and
-    # take about 8 minutes on a quiet database, up to 15 when another client
-    # uses it. The deploy waits for this job and for Test.
-    timeout-minutes: 30
+    timeout-minutes: 10
 
     steps:
       - name: Checkout
@@ -84,42 +101,51 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # The *.db.test.ts files check the SQL that mocks cannot: parallel API
-      # credit reservations, the WordPress onboarding races, report delete
-      # ownership. They run on the e2e test database, never on production,
-      # and each run's rows carry their own run ID, so parallel runs do not
-      # collide. The files run one at a time: the Listen spend checks read
-      # state that is global by design (the monthly spend ledger and the
-      # count of open jobs), so two files at once change each other's room.
-      # Without the secret (a fork's pull request gets none) the step says
-      # so and passes.
-      - name: Database tests (e2e test database)
+      # Production uses the Neon driver, db-test uses `pg`. These files cover
+      # what can differ: transactions, parallel writes, time zones. All files
+      # run on Neon each night (neon-nightly.yml), because Neon is remote and
+      # they take about 15 minutes there.
+      # Without the secret (a fork's pull request gets none) the step says so
+      # and passes.
+      - name: Neon driver tests
         env:
           E2E_DATABASE_URL: ${{ secrets.E2E_DATABASE_URL }}
         run: |
           if [ -z "$E2E_DATABASE_URL" ]; then
-            echo "::warning::E2E_DATABASE_URL is not set: the database tests did not run."
+            echo "::warning::E2E_DATABASE_URL is not set: the Neon driver tests did not run."
             exit 0
           fi
-          printf '%s' "$E2E_DATABASE_URL" > ~/.genready-e2e-db
-          DATABASE_URL="$E2E_DATABASE_URL" WP_DB_TESTS=1 npx vitest run server/tests/*.db.test.ts --no-file-parallelism
+          npx tsx scripts/neon-db-tests.ts \
+            server/tests/auditFixes.db.test.ts \
+            server/tests/wpOnboarding.db.test.ts \
+            server/tests/aiTrackingSpend.db.test.ts \
+            server/tests/dbTimeZone.db.test.ts
 
-  deploy:
-    name: Deploy to Production
-    needs: [test, db-test]
-    if: github.event_name != 'pull_request'
+  # The build that the server repeats in the deploy, with an empty database.
+  # Without it, a broken build shows up only after the merge.
+  build:
+    name: Build
     runs-on: ubuntu-latest
-    # The server secrets (DATABASE_URL, SERVER_*) live in the `production`
-    # environment, which only the main branch may use. The repository is
-    # public: a pull request, from a fork or not, never sees them.
-    environment: production
-    # This job installs and builds twice: once here, then again over SSH on the
-    # server. Ten minutes was not enough for both - the 2026-09-03 deploy was
-    # killed mid-`npm run build` on the server, leaving dist/ with a new client
-    # bundle, the previous server bundle, and no entry-server.js at all. The
-    # site stayed up only because the running process still held the SSR module
-    # in memory. Give the whole job room; the real work is 8-12 minutes.
-    timeout-minutes: 25
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: genready_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d genready_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/genready_test
+      DATABASE_DRIVER: pg
 
     steps:
       - name: Checkout
@@ -134,11 +160,27 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Create the tables
+        run: npx tsx scripts/migrate-selfhost.ts
+
       - name: Build
         run: npm run build
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
+  deploy:
+    name: Deploy to Production
+    needs: [test, lint, db-test, neon-test, build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    # The server secrets (SERVER_*) live in the `production`
+    # environment, which only the main branch may use. The repository is
+    # public: a pull request, from a fork or not, never sees them.
+    environment: production
+    # The server installs and builds in this job. A job that ends in the middle
+    # of `npm run build` leaves dist/ half written (the 2026-09-03 failure), so
+    # give it room; the real work is about 4 minutes.
+    timeout-minutes: 25
+
+    steps:
       - name: Deploy to server
         # Pinned to the v1.2.0 commit: this step holds the server SSH key, and a
         # moved tag would run new code with it.

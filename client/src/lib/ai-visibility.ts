@@ -115,16 +115,8 @@ export const COPY = {
   seePlans: 'See plans',
 
   // Where to add your site (the gap list). The user sees a brief as a "plan".
-  gapsTitle: 'Where to add your site',
   gapsIntro: 'AI answers for your prompts cite these places. Your brand is not there yet.',
   gapsEmpty: 'No places yet. The list fills after the first week of answers.',
-  kindLabel: {
-    platform: 'Post here',
-    article: 'Ask to be listed',
-    own_site: 'Write your own page',
-    listen_thread: 'Post here',
-    listen_topic: 'Write your own page',
-  },
   kindIntro: {
     platform: 'Platforms that AI cites. Post content here that answers your prompts.',
     article: 'Lists and reviews that AI cites. Ask the author to add your brand.',
