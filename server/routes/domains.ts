@@ -202,10 +202,12 @@ router.get(
     const client = isOwner
       ? ((await clientOfDomains(domain.userId, [domain.id])).get(domain.id) ?? null)
       : null;
-    // After a failed run the page shows the last complete one below the reason.
-    // It offers a new run only when the limit lets the owner start one.
+    // Until the newest run is complete, the page shows the last complete one: a
+    // run can wait for days for the owner to choose the sections.
+    const lastComplete =
+      latest && latest.status !== 'complete' ? await findLatestCompleteRun(domain.id) : null;
+    // After a failed run it offers a new one only when the limit lets the owner start one.
     const failed = latest?.status === 'failed';
-    const lastComplete = failed ? await findLatestCompleteRun(domain.id) : null;
     const gate =
       failed && isOwner
         ? await canStartSiteAnalysis({

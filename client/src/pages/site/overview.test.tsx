@@ -106,6 +106,40 @@ describe('Overview before the first scan', () => {
   });
 });
 
+describe('Overview while a new scan is not complete', () => {
+  const answer = { lastCompleteSiteAnalysis: lastComplete };
+  const routes = {
+    [`/api/site-analyses/${OLD}`]: { body: { siteAnalysis: lastComplete, pages: [] } },
+  };
+  const stamp = () => document.querySelector('[data-testid="domain-run-stamp"]')?.textContent;
+
+  it.each(['discovering', 'awaiting_curation', 'analyzing', 'paused'] as const)(
+    'keeps the last report below the scan, and names its date: %s',
+    async (status) => {
+      await openSite({ status, answer, routes });
+      expect(parts()).toEqual(['runner', ...REPORT]);
+      expect(pageText()).toContain('The report below is from December 8.');
+      expect(stamp()).toMatch(/^Report from Dec 8, 2026 at .+\. A new scan is not complete yet\.$/);
+      expect(buttonByName('Download PDF')).toBeDefined();
+    },
+  );
+
+  it('shows the new report as soon as the scan is complete', async () => {
+    const { setStatus } = await openSite({ status: 'analyzing', answer, routes });
+    await setStatus('complete');
+    expect(parts()).toEqual(REPORT);
+    expect(pageText()).not.toContain('The report below');
+    expect(stamp()).toMatch(/^Report from Dec 15, 2026 at [^.]+$/);
+  });
+
+  it('promises no report during the first scan', async () => {
+    await openSite({ status: 'analyzing', answer: { lastCompleteSiteAnalysis: null } });
+    expect(parts()).toEqual(['runner', 'summaries']);
+    expect(pageText()).not.toContain('The report below');
+    expect(stamp()).toBe('A site scan is running');
+  });
+});
+
 describe('Overview after a run in which every page failed', () => {
   const nextAvailable = new Date(Date.now() + 5 * 24 * 3600 * 1000);
   const refusal = { error: 'weekly_cap_reached', nextAvailable: nextAvailable.toISOString() };

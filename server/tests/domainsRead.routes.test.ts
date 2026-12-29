@@ -124,6 +124,26 @@ describe('GET /api/domains/:id', () => {
     });
   });
 
+  it.each(['discovering', 'awaiting_curation', 'queued', 'analyzing', 'paused'])(
+    'gives the last complete run while the newest one is %s, to the owner and to a link viewer',
+    async (status) => {
+      for (const access of ['owner', 'viewer']) {
+        answers.push(
+          [{ id: 'run-2', status, userId: 'owner-1' }],
+          [{ id: 'run-1', status: 'complete', userId: 'owner-1', discoveredUrls: ['u'] }],
+        );
+        mockReadable.mockResolvedValue({ domain: DOMAIN, access });
+        const { body } = await request(app())
+          .get(`/api/domains/${DOMAIN.id}`)
+          .set('x-test-user', DOMAIN.userId);
+        expect(body.latestSiteAnalysis.id).toBe('run-2');
+        expect(body.lastCompleteSiteAnalysis).toMatchObject({ id: 'run-1' });
+        expect(body.lastCompleteSiteAnalysis.discoveredUrls ?? null).toBeNull();
+        expect(body.nextRunRefusal).toBeNull();
+      }
+    },
+  );
+
   it('adds neither when the newest run is complete', async () => {
     answers.push([{ id: 'run-1', status: 'complete', userId: 'owner-1' }]);
     mockReadable.mockResolvedValue({ domain: DOMAIN, access: 'owner' });

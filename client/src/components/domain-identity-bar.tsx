@@ -19,7 +19,7 @@ interface DomainIdentityBarProps {
   verificationStatus?: 'unverified' | 'verified' | 'failed';
   /** ISO timestamp of the latest completed run, when there is one. */
   completedAt: string | null;
-  /** A scan runs. The answer of the server then has no older report. */
+  /** A scan runs. `completedAt` is then the older report on show. */
   running?: boolean;
   onRerun?: () => void;
   /** Null hides the button, e.g. while the user still picks sections. */
@@ -32,12 +32,13 @@ interface DomainIdentityBarProps {
 }
 
 function runStamp(completedAt: string | null, running = false): string {
-  if (running) return 'A site scan is running';
-  if (!completedAt) return 'No completed scan yet';
+  if (!completedAt) return running ? 'A site scan is running' : 'No completed scan yet';
   const d = new Date(completedAt);
   const date = d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
   const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-  return `Report from ${date} at ${time}`;
+  const report = `Report from ${date} at ${time}`;
+  // The scan can also wait for the owner, so not "is running".
+  return running ? `${report}. A new scan is not complete yet.` : report;
 }
 
 function VerifiedState({ verified }: { verified: boolean }) {
