@@ -1,0 +1,31 @@
+name: Windows commands (temporary)
+on:
+  push:
+    branches: [spike/load-check]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Each Windows command that gets the file, twice, without the start
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion
+          $repo = (Get-Location).Path
+          $n = 0
+          foreach ($page in 'README.md', 'docs/self-host/README.md', 'docs/self-host/install.md') {
+            $line = Get-Content "$repo/$page" | Where-Object { $_ -match '^mkdir genready; ' }
+            if (@($line).Count -ne 1) { throw "$page has $(@($line).Count) commands" }
+            $line = $line -replace '; docker compose up.*$', ''
+            $n++
+            foreach ($try in 1, 2) {
+              New-Item -ItemType Directory -Force "$env:TEMP\t$n" | Set-Location
+              Write-Output "$page : $line"
+              $ErrorActionPreference = 'Continue'
+              Invoke-Expression $line
+              if (-not (Select-String -Path "$env:TEMP\t$n\genready\docker-compose.yml" -Pattern 'ghcr.io/genready' -Quiet)) { throw "no file from $page" }
+            }
+          }

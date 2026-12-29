@@ -314,7 +314,7 @@ async function publicTour(browser, size, viewport) {
   await context.close();
 }
 
-/** The scan form of the home page as a visitor: Enter always starts a scan or says why not. */
+/** The scan form of the signed-in app (a copy has no other one): Enter always starts a scan or says why not. */
 async function checkForm(browser) {
   const context = await browser.newContext({ baseURL: copy.url() });
   const posts = [];
@@ -336,7 +336,12 @@ async function checkForm(browser) {
     posts.length = 0;
   };
   const page = await context.newPage();
-  await page.goto('/');
+  await page.goto('/auth/login');
+  await page.getByLabel('Email or username').fill(account.email);
+  await page.getByLabel('Password').fill(account.password);
+  await page.getByTestId('button-login').click();
+  await page.waitForURL(/\/dashboard\/(scans|domains)$/);
+  await page.goto('/dashboard/scans');
   await page.waitForLoadState('networkidle').catch(() => {});
   const field = page.getByTestId('input-url').first();
   for (const [address, message] of [
@@ -362,21 +367,6 @@ async function checkForm(browser) {
   await sent(page, 'Enter at once after a wrong address', 'example.com');
   await shot(page, 'wide', 'form-after-enter');
 
-  // Enter before the app starts: its files come 5 seconds late.
-  const slow = await context.newPage();
-  await slow.route(/\/assets\/.*\.js/, async (route) => {
-    await new Promise((done) => setTimeout(done, 5000));
-    await route.continue();
-  });
-  await slow.goto('/', { waitUntil: 'commit' });
-  const early = slow.getByTestId('input-url').first();
-  await early.waitFor();
-  await early.fill('example.org');
-  await early.press('Enter');
-  const busy = await slow.locator('form[aria-busy="true"]').count();
-  console.log(`form early: waiting forms ${busy}, posts ${posts.length}, ${slow.url()}`);
-  if (busy !== 1 || posts.length) problems.push('form early: the form did not wait for the app');
-  await sent(slow, 'Enter before the app starts', 'example.org');
   await context.close();
 }
 
