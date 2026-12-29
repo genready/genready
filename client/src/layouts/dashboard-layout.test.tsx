@@ -86,6 +86,8 @@ const breadcrumb = () =>
   );
 
 beforeEach(() => {
+  // The site picker stands in the sidebar while the list of sites is closed.
+  localStorage.setItem('genready_sidebar_lists', JSON.stringify({ sites: false }));
   vi.mocked(selfHost).mockReturnValue(null);
   vi.stubGlobal('matchMedia', () => ({
     matches: false,

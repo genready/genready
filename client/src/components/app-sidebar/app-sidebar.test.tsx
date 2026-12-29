@@ -39,6 +39,17 @@ const user = (over = {}) => ({
 const usage = (over = {}) => ({
   body: { plan: 'pro1', scansToday: 0, dailyCap: null, ...over },
 });
+const scan = (n: number, over = {}) => ({
+  id: `r${n}`,
+  url: `https://www.example.net/page-${n}`,
+  status: 'complete',
+  finalScores: { overall: 60 + n },
+  createdAt: '2026-12-28T10:00:00.000Z',
+  ...over,
+});
+const scans = (count: number, total = count) => ({
+  body: { reports: Array.from({ length: count }, (_, i) => scan(i + 1)), total },
+});
 const DATA: Routes = {
   '/api/auth/user': user(),
   '/api/domains': { body: { domains: SITES } },
@@ -91,6 +102,7 @@ async function openMenu(name: string) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   hidden.parts = new Set();
   vi.mocked(selfHost).mockReturnValue(null);
   vi.stubGlobal(
@@ -111,7 +123,7 @@ describe('the lists', () => {
     expect(link('GenReady')?.getAttribute('href')).toBe('/dashboard');
     expect(link('Sites 2')?.getAttribute('href')).toBe('/dashboard/domains');
     expect(link('Page scans 12')?.getAttribute('aria-current')).toBe('page');
-    expect(requestedPaths(requests)).toContain('/api/my-reports?limit=1');
+    expect(requestedPaths(requests)).toContain('/api/my-reports?limit=10');
     expect(document.querySelector('h1')).toBeNull();
     // Only a site has a site picker.
     expect(button('example.com')).toBeUndefined();
@@ -119,7 +131,9 @@ describe('the lists', () => {
 
   it('offer to add a site when there is none', async () => {
     await open('/dashboard/scans', { '/api/domains': { body: { domains: [] } } });
-    const top = [...document.querySelectorAll('nav a')].map((a) => a.textContent?.trim());
+    const top = [...document.querySelectorAll('nav a')]
+      .filter((a) => !a.closest('li li'))
+      .map((a) => a.textContent?.trim());
     expect(top.slice(1, 3)).toEqual(['Page scans 12', 'Sites 0']);
     await click(button('Add a site'));
     expect(addSite).toHaveBeenCalledTimes(1);
@@ -132,7 +146,143 @@ describe('the lists', () => {
   });
 });
 
+const SITES_CLOSED = JSON.stringify({ sites: false });
+const LISTS_KEY = 'genready_sidebar_lists';
+
+describe('the sites and the page scans in the sidebar', () => {
+  const toggle = (name: string) => document.querySelector(`button[aria-label="${name}"]`)!;
+  const isOpen = (name: string) => toggle(name).getAttribute('aria-expanded');
+  /** The rows of an open list. */
+  const rows = (name: string) => {
+    const list = document.getElementById(toggle(name).getAttribute('aria-controls')!);
+    return [...(list?.querySelectorAll('a') ?? [])];
+  };
+  const marked = (name: string) =>
+    rows(name)
+      .filter((a) => a.hasAttribute('aria-current'))
+      .map(spoken);
+  const manySites = Array.from({ length: 23 }, (_, i) => site(`${i + 1}`, `site${i + 1}.com`));
+  const MANY: Routes = { '/api/domains': { body: { domains: manySites } } };
+
+  it('open the list that the page belongs to', async () => {
+    await open('/dashboard/domains', { '/api/my-reports': scans(2) });
+    expect([isOpen('List of sites'), isOpen('List of page scans')]).toEqual(['true', 'false']);
+    cleanup();
+    await open('/dashboard/scans', { '/api/my-reports': scans(2) });
+    expect([isOpen('List of sites'), isOpen('List of page scans')]).toEqual(['false', 'true']);
+    cleanup();
+    await open('/profile', { '/api/my-reports': scans(2) });
+    expect([isOpen('List of sites'), isOpen('List of page scans')]).toEqual(['false', 'false']);
+  });
+
+  it('keep what the person opened and closed', async () => {
+    await open('/dashboard/domains', { '/api/my-reports': scans(2) });
+    await click(toggle('List of sites'));
+    await click(toggle('List of page scans'));
+    expect(rows('List of sites')).toEqual([]);
+    cleanup();
+    await open('/dashboard/domains', { '/api/my-reports': scans(2) });
+    expect([isOpen('List of sites'), isOpen('List of page scans')]).toEqual(['false', 'true']);
+  });
+
+  it('work when the browser refuses the storage', async () => {
+    const blocked = (key: string) => {
+      if (key === LISTS_KEY) throw new Error('SecurityError');
+      return null;
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    await open('/dashboard/domains');
+    await click(toggle('List of sites'));
+    expect(isOpen('List of sites')).toBe('false');
+  });
+
+  it('show each site with its score, without a link to all when all are there', async () => {
+    await open('/dashboard/domains');
+    expect(rows('List of sites').map((a) => [spoken(a), a.getAttribute('href')])).toEqual([
+      ['93 example.com', '/dashboard/domains/7'],
+      ['No score example.org', '/dashboard/domains/8'],
+    ]);
+  });
+
+  it('show 10 of many, and a link to all of them', async () => {
+    await open('/dashboard/domains', MANY);
+    const sites = rows('List of sites');
+    expect(sites).toHaveLength(11);
+    expect([spoken(sites[10]), sites[10].getAttribute('href')]).toEqual([
+      'See all 23 sites',
+      '/dashboard/domains',
+    ]);
+    cleanup();
+    await open('/dashboard/scans', { '/api/my-reports': scans(10, 15) });
+    const pages = rows('List of page scans');
+    expect(pages).toHaveLength(11);
+    expect([spoken(pages[10]), pages[10].getAttribute('href')]).toEqual([
+      'See all 15 page scans',
+      '/dashboard/scans',
+    ]);
+  });
+
+  it('mark the open site in every part of it, and keep the part for another site', async () => {
+    await open('/dashboard/domains/7/issues');
+    expect(marked('List of sites')).toEqual(['93 example.com']);
+    expect(link('No score example.org')?.getAttribute('href')).toBe('/dashboard/domains/8/issues');
+    // One entry is the open page. The site is only the place around it.
+    const pages = [...document.querySelectorAll('[aria-current="page"]')];
+    expect(pages.map(spoken)).toEqual(['Issues and fixes']);
+  });
+
+  it('show the open site also when it is not one of the first 10', async () => {
+    await open('/dashboard/domains/20', MANY);
+    expect(rows('List of sites')).toHaveLength(11);
+    expect(marked('List of sites')).toEqual(['No score site20.com']);
+  });
+
+  it('name a page scan by its path, its site and its day', async () => {
+    const reports = [
+      scan(1),
+      scan(2, { url: 'https://example.net/', status: 'processing', finalScores: null }),
+      scan(3, { status: 'failed', finalScores: null }),
+    ];
+    await open('/dashboard/scans', { '/api/my-reports': { body: { reports, total: 3 } } });
+    expect(rows('List of page scans').map(spoken)).toEqual([
+      '61 /page-1 example.net, Dec 28',
+      'No score example.net Scanning',
+      'No score /page-3 example.net, Failed',
+    ]);
+  });
+
+  it('mark the open page scan, and not the entry above it', async () => {
+    const cached: [unknown[], unknown][] = [[['/api/report', 'r2'], scan(2, { domainId: null })]];
+    await open('/dashboard/report/r2', { '/api/my-reports': scans(3) }, cached);
+    expect(marked('List of page scans')).toEqual(['62 /page-2 example.net, Dec 28']);
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    await click(toggle('List of page scans'));
+    expect(link('Page scans 3')?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('show an older page scan while it is open', async () => {
+    const cached: [unknown[], unknown][] = [[['/api/report', 'r40'], scan(40, { domainId: null })]];
+    await open('/dashboard/report/r40', { '/api/my-reports': scans(10, 60) }, cached);
+    expect(rows('List of page scans')).toHaveLength(11);
+    expect(marked('List of page scans')).toEqual(['100 /page-40 example.net, Dec 28']);
+  });
+
+  it('have no button without a site or a page scan', async () => {
+    await open('/dashboard/scans', { '/api/domains': { body: { domains: [] } } });
+    expect(toggle('List of sites')).toBeNull();
+  });
+});
+
 describe('the site picker', () => {
+  beforeEach(() => localStorage.setItem(LISTS_KEY, SITES_CLOSED));
+
+  it('gives its place to the name of the site while the list of sites is open', async () => {
+    localStorage.clear();
+    await open('/dashboard/domains/7');
+    expect(document.querySelector('[data-testid="site-picker"]')).toBeNull();
+    expect([...document.querySelectorAll('nav p')].map(spoken)).toContain('example.com');
+  });
+
   it('names the open site and lists every site, with a way to add one', async () => {
     await open('/dashboard/domains/7');
     await openMenu('example.com');
@@ -186,6 +336,8 @@ describe('the site picker', () => {
 });
 
 describe('an open report', () => {
+  beforeEach(() => localStorage.setItem(LISTS_KEY, JSON.stringify({ sites: false, scans: false })));
+
   const report = (domainId: string | null) => ({ id: 'a', url: 'https://example.com/x', domainId });
   const cached = (domainId: string | null): [unknown[], unknown][] => [
     [['/api/report', 'a'], report(domainId)],
@@ -314,9 +466,30 @@ describe('the end of the sidebar', () => {
     ]);
   });
 
+  const accountLink = () => document.querySelector('[data-testid="sidebar-user-profile"]')!;
+
+  it('names the person, the plan and the email address', async () => {
+    await open('/dashboard/scans', { '/api/auth/user': user({ username: 'ada99' }) });
+    expect(spoken(accountLink())).toBe('Account: ada99 Pro ada@example.com');
+    cleanup();
+    // An account without a username has a name.
+    await open('/dashboard/scans');
+    expect(spoken(accountLink())).toBe('Account: Ada Pro ada@example.com');
+  });
+
+  it('shows the plan of the account that a member works in, and none in a self-hosted copy', async () => {
+    const account = { role: 'member', plan: 'agency10', off: false };
+    await open('/dashboard/scans', { '/api/auth/user': user({ plan: 'free', account }) });
+    expect(spoken(accountLink())).toContain('Agency');
+    cleanup();
+    vi.mocked(selfHost).mockReturnValue({ address: 'http://localhost', turnstileSiteKey: null });
+    await open('/dashboard/scans');
+    expect(spoken(accountLink())).toBe('Account: Ada ada@example.com');
+  });
+
   it('opens the account, and the account menu ends with Sign out', async () => {
     await open('/dashboard/scans');
-    expect(link('Account')?.getAttribute('href')).toBe('/profile');
+    expect(accountLink().getAttribute('href')).toBe('/profile');
     expect(button('Sign out')).toBeUndefined();
     cleanup();
     await open('/profile');
@@ -331,7 +504,7 @@ describe('every entry', () => {
     'on %s has an icon',
     async (path) => {
       await open(path, { '/api/auth/user': user({ role: 'admin', plan: 'agency10' }) });
-      const rows = [...document.querySelectorAll('nav li a')];
+      const rows = [...document.querySelectorAll('nav li a')].filter((a) => !a.closest('li li'));
       expect(rows.length).toBeGreaterThan(1);
       for (const row of rows)
         expect(row.querySelector('svg'), row.textContent ?? '').not.toBeNull();

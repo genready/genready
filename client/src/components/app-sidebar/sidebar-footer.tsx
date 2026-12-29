@@ -7,8 +7,9 @@ import { useAuth } from '@/hooks/use-auth';
 import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { useUsage } from '@/hooks/use-usage';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
+import { selfHost } from '@/lib/self-host';
 import { cn } from '@/lib/utils';
-import { getPlanLimits } from '@shared/plans';
+import { getPlanLabel, getPlanLimits } from '@shared/plans';
 import { menuItemClass, rowClass, SidebarMenu } from './sidebar-row';
 
 const HELP_LINKS = [
@@ -81,9 +82,12 @@ function HelpMenu() {
   );
 }
 
-/** The part of the sidebar that never scrolls away. */
+/** The part of the sidebar that never scrolls away. It says who is signed in. */
 export function SidebarFooter({ inAccount }: { inAccount: boolean }) {
   const { user } = useAuth();
+  const name = user?.username || user?.name;
+  // A self-hosted copy has no plans.
+  const plan = user && !selfHost() ? getPlanLabel(user.account?.plan ?? user.plan) : null;
   return (
     <div className="shrink-0 border-t border-slate-200 pt-2">
       <UsageLine />
@@ -91,16 +95,27 @@ export function SidebarFooter({ inAccount }: { inAccount: boolean }) {
       <Link
         href="/profile"
         data-button=""
-        className={cn(rowClass, inAccount && 'bg-slate-100')}
+        className={cn(rowClass, 'h-14 md:h-14', inAccount && 'bg-slate-100')}
         data-testid="sidebar-user-profile"
       >
         <Avatar className="-ml-1 h-7 w-7">
           <AvatarImage src={user?.avatar || undefined} alt="" />
           <AvatarFallback className="bg-brand text-sm font-semibold text-white" aria-hidden="true">
-            {user?.name?.charAt(0).toUpperCase() || 'U'}
+            {name?.charAt(0).toUpperCase() || 'U'}
           </AvatarFallback>
         </Avatar>{' '}
-        Account
+        {user ? (
+          <span className="min-w-0 flex-1 leading-tight" title={user.email}>
+            <span className="sr-only">Account: </span>
+            <span className="flex items-baseline gap-1.5">
+              <span className="truncate font-semibold text-slate-900">{name}</span>{' '}
+              {plan && <span className="shrink-0 text-[13px] text-slate-600">{plan}</span>}
+            </span>{' '}
+            <span className="block truncate text-[13px] text-slate-600">{user.email}</span>
+          </span>
+        ) : (
+          'Account'
+        )}
       </Link>
     </div>
   );

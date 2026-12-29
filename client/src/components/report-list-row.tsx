@@ -11,30 +11,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
 import { publicReportPath } from '@/lib/app-paths';
+import { overallScore, reportName, reportState } from '@/lib/report-row';
 import { reportRowLabel } from '@/lib/sidebar-report-label';
 import type { AnalysisReport } from '@shared/schemas/reports';
-
-function overallScore({ status, finalScores }: AnalysisReport): number | null {
-  if (status !== 'complete') return null;
-  const scores = finalScores as { overall?: unknown; overall_score?: unknown } | null;
-  // An old report has the second name.
-  const score = scores?.overall ?? scores?.overall_score;
-  return typeof score === 'number' ? Math.round(score) : null;
-}
-
-/** The day of a finished scan, or what the scan does now. */
-function stateOf({ status, createdAt }: AnalysisReport): string {
-  if (status === 'failed') return 'Failed';
-  if (status !== 'complete') return 'Scanning';
-  if (!createdAt) return '';
-  return new Date(createdAt).toLocaleDateString('en-US', { dateStyle: 'medium' });
-}
-
-/** The address without https:// and www: "example.com/pricing". */
-export function reportName(url: string): string {
-  const { path, domain } = reportRowLabel(url);
-  return `${domain}${path ?? ''}`;
-}
 
 interface ReportListRowProps {
   report: AnalysisReport;
@@ -45,7 +24,7 @@ interface ReportListRowProps {
 
 export function ReportListRow({ report, href, current, onDelete }: ReportListRowProps) {
   const { path, domain } = reportRowLabel(report.url);
-  const details = [path && domain, stateOf(report)].filter(Boolean).join(', ');
+  const details = [path && domain, reportState(report)].filter(Boolean).join(', ');
   return (
     <li
       data-testid="report-row"
