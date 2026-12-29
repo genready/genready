@@ -8,7 +8,16 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
  */
 test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
 
-const PAGES = ['/', '/pricing', '/blog', '/help', '/docs/api', '/docs/mcp'];
+const PAGES = [
+  '/',
+  '/site-scans',
+  '/ai-visibility',
+  '/pricing',
+  '/blog',
+  '/help',
+  '/docs/api',
+  '/docs/mcp',
+];
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 800, height: 1000 };
 const DESKTOP = { width: 1440, height: 900 };
