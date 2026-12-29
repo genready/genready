@@ -72,11 +72,18 @@ export function AgentsSection() {
         <Conversation />
       </div>
       <div className="mt-12 grid gap-8 lg:grid-cols-3">
-        {AGENTS.map(({ name, how, code }) => (
+        {AGENTS.map(({ name, how, code, listing }) => (
           <div key={name} className="flex min-w-0 flex-col">
             <h3 className="text-lg font-bold text-slate-900">{name}</h3>
             <p className="mb-4 mt-1 leading-relaxed text-slate-600">{how}</p>
             <CodeText>{code}</CodeText>
+            {listing && (
+              <p className="mt-3">
+                <a href={listing} target="_blank" rel="noopener noreferrer" className={TEXT_LINK}>
+                  GenReady in the {name} directory
+                </a>
+              </p>
+            )}
           </div>
         ))}
       </div>

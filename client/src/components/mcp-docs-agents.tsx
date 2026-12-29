@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { MessageSquare, Terminal } from 'lucide-react';
 import { CodeBlock, Section, Step } from '@/components/mcp-docs-blocks';
 import { TEXT_LINK } from '@/components/public/styles';
+import { CLAUDE_LISTING } from '@/lib/agents';
 import { selfHost } from '@/lib/self-host';
 import { BASE_URL } from '@shared/pageMeta';
 
@@ -117,7 +118,18 @@ export function McpAgentSections() {
         id="claude"
         title="Connect Claude"
         icon={MessageSquare}
-        note={`${mustReach('Claude')}On a Team or Enterprise plan, an Owner has to add the connector first.`}
+        note={
+          <>
+            {CLAUDE_LISTING && (
+              <>
+                Open <Out href={CLAUDE_LISTING}>GenReady in the Claude directory</Out>, or add the
+                server yourself with the steps below.{' '}
+              </>
+            )}
+            {mustReach('Claude')}On a Team or Enterprise plan, an Owner has to add the connector
+            first.
+          </>
+        }
         steps={[
           {
             title: 'Add a custom connector',

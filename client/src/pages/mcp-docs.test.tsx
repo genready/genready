@@ -52,6 +52,12 @@ describe('the MCP guide', () => {
     expect((await guide())('main').text()).not.toContain(note);
   });
 
+  it('links to our listing in the Claude directory only in the cloud, which the listing uses', async () => {
+    const listing = 'a[href="https://claude.ai/directory/genready"]';
+    expect((await guide())(`section#claude ${listing}`)).toHaveLength(1);
+    expect((await guide('https://ready.example.org'))(listing)).toHaveLength(0);
+  });
+
   it('uses the names that Cursor and Windsurf have now, next to the old ones', async () => {
     const $ = await guide();
     const tabs = $('#installation label')

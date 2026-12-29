@@ -51,6 +51,12 @@ describe('the AI agents on the home page', () => {
     ]);
   });
 
+  it('links the Claude entry to our listing in the Claude directory', () => {
+    const link = part.find('a[href="https://claude.ai/directory/genready"]');
+    expect(link).toHaveLength(1);
+    expect(link.closest('div').find('h3').text()).toBe('Claude');
+  });
+
   it('marks the conversation as an example, and claims no test', () => {
     expect(part.text()).toContain('Example conversation with made-up numbers');
     expect(part.text()).not.toMatch(/tested|works with hermes/i);
