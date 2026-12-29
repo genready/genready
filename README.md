@@ -22,7 +22,7 @@ Windows (PowerShell):
 mkdir genready; cd genready; curl.exe -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml; docker compose up -d --wait --wait-timeout 300
 ```
 
-If `docker` is not found, [install Docker](docs/self-host/install.md#install-docker), open a new terminal and run the command again. On Linux, put `sudo` before `docker` if you see "permission denied".
+If `docker` is not found, [install Docker](docs/self-host/install.md#install-docker), open a new terminal and run the command again. If you see "failed to connect to the docker API", open Docker Desktop, wait until it says that the engine runs, and try again. On Linux, put `sudo` before `docker` if you see "permission denied".
 
 The first start downloads about 630 MB, so it can take some minutes. When the command is finished, open http://localhost:3030, create your account (it exists only in your copy), and scan a public page.
 

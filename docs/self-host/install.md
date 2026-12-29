@@ -23,7 +23,7 @@ The first command shows a part named `Client` and a part named `Server`. The sec
 
 - `docker` is not found or not recognized: [install Docker](#install-docker). If you installed it a moment ago, open a new terminal.
 - `permission denied` on Linux: put `sudo` before each `docker` command on this page.
-- There is no `Server` part: Docker is not running. Open Docker Desktop and wait a moment. On Linux, run `sudo systemctl start docker`.
+- There is no `Server` part, or you see `failed to connect to the docker API`: Docker is not running. Open Docker Desktop and wait until it says that the engine runs. On Linux, run `sudo systemctl start docker`.
 - `compose` is not known on Linux: [install the Compose plugin](https://docs.docker.com/compose/install/linux/).
 - The version of Compose is lower than 2.24: update Docker.
 
@@ -51,7 +51,7 @@ curl -fsSL https://get.docker.com -o get-docker.sh && sudo sh get-docker.sh
 
 If the command does not work, install Docker from its website: [Docker Desktop](https://docs.docker.com/get-docker/desktop/) for Windows and macOS, or [Docker Engine](https://docs.docker.com/engine/install/) for Linux.
 
-On Windows and macOS, open Docker Desktop and accept the agreement. Docker Desktop can ask you to sign in. You can skip this. On Windows, restart the computer if the installer asks for it. If Docker says that WSL is missing or too old, follow [these steps](https://docs.docker.com/desktop/setup/install/windows-install/#wsl-verification-and-setup).
+On Windows and macOS, open Docker Desktop, accept the agreement, and wait until it says that the engine runs. Docker Desktop can ask you to sign in. You can skip this. On Windows, restart the computer if the installer asks for it. If Docker says that WSL is missing or too old, follow [these steps](https://docs.docker.com/desktop/setup/install/windows-install/#wsl-verification-and-setup).
 
 Then open a new terminal and run the check again.
 
