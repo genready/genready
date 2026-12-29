@@ -153,10 +153,9 @@ describe('the links of the documents', () => {
 describe('the commands of the documents', () => {
   it('starts GenReady with the same commands in the README and in the guide', () => {
     const install = read('docs/self-host/install.md');
-    expect(extractCommands(read('README.md'), 'quick-start')).toEqual([
-      ...extractCommands(install, 'download'),
-      ...extractCommands(install, 'start'),
-    ]);
+    expect(extractCommands(read('README.md'), 'quick-start').join('\n')).toBe(
+      [...extractCommands(install, 'download'), ...extractCommands(install, 'start')].join(' && '),
+    );
   });
 
   it.each(['docs/self-host/README.md', 'docs/self-host/server.md'])(

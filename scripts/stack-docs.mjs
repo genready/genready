@@ -30,12 +30,13 @@ const upgrade = (marker) => commands('docs/self-host/upgrade.md', marker);
 function withThisBuild(lines) {
   if (options.published) return lines;
   return lines.map((line) => {
-    let other = line;
-    if (line === DOWNLOAD) {
-      other = `cp '${ROOT}/docker-compose.yml' .`;
-    } else if (line === 'docker compose pull') {
-      other = 'docker compose pull db';
-    }
+    const other = line
+      .split(' && ')
+      .map((command) => {
+        if (command === DOWNLOAD) return `cp '${ROOT}/docker-compose.yml' .`;
+        return command === 'docker compose pull' ? 'docker compose pull db' : command;
+      })
+      .join(' && ');
     if (other !== line) console.log(`      not word for word: "${line}" runs as "${other}"`);
     return other;
   });

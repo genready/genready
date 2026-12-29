@@ -46,8 +46,7 @@ brew install --cask docker-desktop
 Linux, with the [install script from Docker](https://docs.docker.com/engine/install/ubuntu/#install-using-the-convenience-script):
 
 ```bash
-curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh
+curl -fsSL https://get.docker.com -o get-docker.sh && sudo sh get-docker.sh
 ```
 
 If the command does not work, install Docker from its website: [Docker Desktop](https://docs.docker.com/get-docker/desktop/) for Windows and macOS, or [Docker Engine](https://docs.docker.com/engine/install/) for Linux.
@@ -67,17 +66,13 @@ macOS and Linux:
 <!-- test: download -->
 
 ```bash
-mkdir genready
-cd genready
-curl -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml
+mkdir -p genready && cd genready && curl -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml
 ```
 
 Windows (PowerShell):
 
 ```powershell
-mkdir genready
-cd genready
-curl.exe -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml
+mkdir genready; cd genready; curl.exe -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml
 ```
 
 You see a short progress table. The folder `genready` now has the file `docker-compose.yml`, which tells Docker what to start.
