@@ -216,6 +216,14 @@ describe('a visitor without an account', () => {
     expect(openTab()).toBe('Fixes');
   });
 
+  it('goes to the plans from the parts that a free account does not open', async () => {
+    await openReport({ report: { ownerPaid: false, locked }, routes: usage(1) });
+    const lock = byTestId('locked-section-monitoring', part('Fixes'))!;
+    expect(lock.querySelector('a')?.textContent).toBe('See plans');
+    expect(lock.querySelector('a')?.getAttribute('href')).toBe('/pricing');
+    expect(part('Fixes')?.textContent).not.toContain('Sign up');
+  });
+
   it('is asked to make an account only when no free scan is left', async () => {
     await openReport({ report: { ownerPaid: false, locked }, routes: usage(2) });
     expect(buttonByName('Create free account')).toBeUndefined();
