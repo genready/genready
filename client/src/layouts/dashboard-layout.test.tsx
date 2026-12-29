@@ -86,6 +86,7 @@ const breadcrumb = () =>
   );
 
 beforeEach(() => {
+  localStorage.clear();
   // The site picker stands in the sidebar while the list of sites is closed.
   localStorage.setItem('genready_sidebar_lists', JSON.stringify({ sites: false }));
   vi.mocked(selfHost).mockReturnValue(null);
@@ -137,6 +138,60 @@ describe('the page area', () => {
     await go('/dashboard/domains/7');
     expect(breadcrumb()).toEqual(['Sites', 'example.com']);
     expect(document.querySelectorAll('h1')).toHaveLength(1);
+  });
+});
+
+describe('the width of the sidebar', () => {
+  const edge = () => document.querySelector<HTMLElement>('[role="separator"]')!;
+  const width = () => edge().getAttribute('aria-valuenow');
+  const press = (key: string) =>
+    act(
+      async () => void edge().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })),
+    );
+  const point = (type: string, clientX: number) =>
+    act(async () => void edge().dispatchEvent(new MouseEvent(type, { clientX, bubbles: true })));
+
+  beforeEach(() => {
+    let held = false;
+    HTMLElement.prototype.setPointerCapture = () => void (held = true);
+    HTMLElement.prototype.hasPointerCapture = () => held;
+  });
+
+  it('comes back after a reload', async () => {
+    localStorage.setItem('genready_sidebar_width', '400');
+    await open('/dashboard/domains');
+    expect(width()).toBe('400');
+  });
+
+  it('follows the pointer while the edge is held', async () => {
+    await open('/dashboard/domains');
+    expect(width()).toBe('288');
+    await point('pointermove', 400);
+    expect(width()).toBe('288');
+    await point('pointerdown', 288);
+    await point('pointermove', 400);
+    expect(width()).toBe('400');
+    expect(localStorage.getItem('genready_sidebar_width')).toBe('400');
+  });
+
+  it('changes with the arrow keys, Home and End, and a double click sets it back', async () => {
+    await open('/dashboard/domains');
+    await press('ArrowRight');
+    expect(width()).toBe('304');
+    await press('ArrowLeft');
+    await press('ArrowLeft');
+    expect(width()).toBe('272');
+    await press('End');
+    expect(width()).toBe('480');
+    await press('Home');
+    expect(width()).toBe('220');
+    await point('dblclick', 220);
+    expect(width()).toBe('288');
+  });
+
+  it('is not there on a phone', async () => {
+    await open('/dashboard/domains', PHONE);
+    expect(edge()).toBeNull();
   });
 });
 
