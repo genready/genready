@@ -2,12 +2,9 @@ import type { ReactNode } from 'react';
 import { Lock } from 'lucide-react';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
-import type { ReportSectionId } from '@shared/reportSections';
 import { CloudOnly } from '@/components/cloud-only';
 
 interface LockedSectionProps {
-  /** Which report section this teaser stands in for (used for the test id). */
-  sectionId?: ReportSectionId;
   title: string;
   /** What the user gets by upgrading, one sentence. */
   teaser: string;
@@ -17,20 +14,17 @@ interface LockedSectionProps {
    * rows when omitted.
    */
   children?: ReactNode;
-  /** Free-form test id for locked surfaces that are not a ReportSectionId
-   *  (e.g. the recurring-monitoring upsell). Overrides the sectionId-derived id. */
   testId?: string;
   /** 'outline' beside another main button: a view has only one. */
   buttonVariant?: 'default' | 'outline';
 }
 
 /**
- * Paywall placeholder for a locked report section: a blurred teaser plus an
- * upgrade (signed-in) or sign-up (anonymous) CTA. Never renders raw missing
- * data - this is the only UI a locked viewer sees for a gated section.
+ * Stands in for a part of the report that needs a paid plan: a blurred teaser
+ * and a link to the plans. A visitor goes there too, not to sign-up: a free
+ * account does not open these parts.
  */
 export function LockedSection({
-  sectionId,
   title,
   teaser,
   isAuthenticated,
@@ -38,16 +32,10 @@ export function LockedSection({
   testId,
   buttonVariant,
 }: LockedSectionProps) {
-  const returnTo =
-    typeof window !== 'undefined'
-      ? encodeURIComponent(window.location.pathname + window.location.search)
-      : '';
-  const href = isAuthenticated ? '/pricing' : `/auth/register?returnTo=${returnTo}`;
-
   return (
     <CloudOnly>
       <div
-        data-testid={testId ?? (sectionId ? `locked-section-${sectionId}` : 'locked-section')}
+        data-testid={testId ?? 'locked-section'}
         className="relative mb-10 overflow-hidden rounded-xl border-0 bg-white p-8 shadow-lg shadow-slate-200/50 md:p-10"
       >
         <div
@@ -70,8 +58,8 @@ export function LockedSection({
           <p className="font-semibold text-slate-900">{title}</p>
           <p className="max-w-sm text-sm text-slate-500">{teaser}</p>
           <Button asChild size="sm" variant={buttonVariant} className="mt-2">
-            <Link href={href} data-testid="button-locked-section-cta">
-              {isAuthenticated ? 'Upgrade to unlock' : 'Sign up to unlock'}
+            <Link href="/pricing" data-testid="button-locked-section-cta">
+              {isAuthenticated ? 'Upgrade to unlock' : 'See plans'}
             </Link>
           </Button>
         </div>

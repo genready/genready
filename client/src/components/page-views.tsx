@@ -13,6 +13,10 @@ const DELAY_MS = 300;
 /** The last counted address. It is the referrer of the next one. */
 let counted: string | undefined;
 
+/** The script is async, so a slow one can come after the first page view. */
+const hasScript = () => 'umami' in window && Boolean(window.umami);
+const scriptTag = () => document.querySelector('script[data-website-id]');
+
 function countPageView(): void {
   const { umami } = window as { umami?: Umami };
   if (!umami) return;
@@ -47,11 +51,18 @@ export function PageViews() {
     sameVisit = false;
     if (alreadyCounted) return;
     pageCounted = false;
-    const timer = setTimeout(() => {
+    const count = () => {
       countPageView();
       pageCounted = true;
+    };
+    const timer = setTimeout(() => {
+      if (hasScript()) count();
+      else scriptTag()?.addEventListener('load', count, { once: true });
     }, DELAY_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      scriptTag()?.removeEventListener('load', count);
+    };
   }, [location]);
   return null;
 }

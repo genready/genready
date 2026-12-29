@@ -30,10 +30,8 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'components/docs-index.tsx': [6, 'shownLinks() takes these links out'],
   'components/docs-shell.tsx': [1, 'shownLinks() takes this link out'],
   'components/domain-pdf-download-dialog.tsx': [1, 'only for a site with a client'],
-  'components/fix-files-section.tsx': [1, 'the link of a button inside <CloudOnly>'],
   'components/header.tsx': [3, 'isHiddenPage() takes the links out of the menu'],
   'components/js-visibility-gap.tsx': [2, 'used through cloudPage()'],
-  'components/locked-section.tsx': [1, 'the link of a button inside <CloudOnly>'],
   'components/mcp-tool-reference.tsx': [8, 'a copy gets `copy`, or withoutPlanSentences()'],
   'components/page-type-curation-table.tsx': [1, PLACEHOLDER],
   'components/search-console/fix-impact-dialog.tsx': [1, NOT_FOR_SELFHOST],
@@ -50,7 +48,6 @@ const OTHER_FILES: Record<string, [number, string]> = {
     'the upgrade card, a limit that a copy does not have, and a content plan',
   ],
   'lib/plan-texts.ts': [1, 'only the public pages and the plan cards of the cloud use it'],
-  'lib/fix-checklist-lock.ts': [1, 'used in <LockedSection>'],
   'layouts/dashboard-layout.tsx': [
     6,
     'the routes: isHiddenPage() in App.tsx stands before them, and AppFooter() picks the other footer',

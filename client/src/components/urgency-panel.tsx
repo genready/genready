@@ -1,5 +1,4 @@
 import { ShieldAlert } from 'lucide-react';
-import { Link } from 'wouter';
 import type { UrgencyTrigger } from '@shared/urgencyTriggers';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -7,9 +6,7 @@ import { CloudOnly } from '@/components/cloud-only';
 
 interface UrgencyPanelProps {
   triggers: UrgencyTrigger[];
-  /** Path of this report. The sign-up page sends the reader back to it. */
-  reportPath: string;
-  onSignUpClick?: () => void;
+  onSeeFixes: () => void;
 }
 
 function lineFor(trigger: UrgencyTrigger, othersShown: boolean): string {
@@ -28,7 +25,7 @@ function lineFor(trigger: UrgencyTrigger, othersShown: boolean): string {
   }
 }
 
-export function UrgencyPanel({ triggers, reportPath, onSignUpClick }: UrgencyPanelProps) {
+export function UrgencyPanel({ triggers, onSeeFixes }: UrgencyPanelProps) {
   if (triggers.length === 0) return null;
   const othersShown = triggers.length > 1;
 
@@ -50,16 +47,9 @@ export function UrgencyPanel({ triggers, reportPath, onSignUpClick }: UrgencyPan
               </li>
             ))}
           </ul>
-          <div className="mt-4">
-            <Button asChild onClick={onSignUpClick}>
-              <Link href={`/auth/register?returnTo=${encodeURIComponent(reportPath)}`}>
-                Sign up free
-              </Link>
-            </Button>
-            <p className="text-xs text-slate-500 mt-2">
-              Sign up to get the step-by-step fix checklist for this page. No credit card needed.
-            </p>
-          </div>
+          <Button className="mt-4" onClick={onSeeFixes}>
+            See how to fix this
+          </Button>
         </CardContent>
       </Card>
     </CloudOnly>

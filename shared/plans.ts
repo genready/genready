@@ -12,7 +12,7 @@
  */
 export type FeatureKey =
   | 'report.recommendations' // suggestions, action items, "why" detail
-  | 'report.fixChecklist' // the fix checklist; signed-in users get it on the web report
+  | 'report.fixChecklist' // the fix checklist; the web report has it for everyone
   | 'report.fixArtifacts' // ready-to-commit robots.txt / llms.txt / JSON-LD; Pro and up, never granted
   | 'report.pdfExport'
   | 'report.whiteLabel'

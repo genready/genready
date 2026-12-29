@@ -1,15 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
-import { Router } from 'wouter';
 import type { UrgencyTrigger } from '@shared/urgencyTriggers';
 import { UrgencyPanel } from './urgency-panel';
 
-const render = (triggers: UrgencyTrigger[], reportPath = '/report/abc') =>
-  renderToString(
-    <Router ssrPath={reportPath}>
-      <UrgencyPanel triggers={triggers} reportPath={reportPath} />
-    </Router>,
-  ).replace(/<!-- -->/g, '');
+const render = (triggers: UrgencyTrigger[]) =>
+  renderToString(<UrgencyPanel triggers={triggers} onSeeFixes={() => {}} />).replace(
+    /<!-- -->/g,
+    '',
+  );
 
 describe('UrgencyPanel', () => {
   it('renders nothing for an empty list', () => {
@@ -47,13 +45,10 @@ describe('UrgencyPanel', () => {
     expect(many).toContain('3 more critical or high-severity issues are open');
   });
 
-  it('sends the visitor to sign-up and back to the report', () => {
-    const html = render([{ key: 'firewall' }], '/report/abc?x=1');
-    expect(html).toContain('href="/auth/register?returnTo=%2Freport%2Fabc%3Fx%3D1"');
-    expect(html).toContain('Sign up free');
-    expect(html).toContain(
-      'Sign up to get the step-by-step fix checklist for this page. No credit card needed.',
-    );
+  it('leads to the fixes, not to sign-up', () => {
+    const html = render([{ key: 'firewall' }]);
+    expect(html).toContain('See how to fix this');
+    expect(html).not.toMatch(/sign up|register/i);
   });
 
   it('stays out of the printed report', () => {

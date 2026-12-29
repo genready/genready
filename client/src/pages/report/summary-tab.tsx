@@ -11,12 +11,10 @@ import { UrlInputForm } from '@/components/url-input-form';
 import { useAuth } from '@/hooks/use-auth';
 import type { LazyScreenshot } from '@/hooks/use-lazy-screenshot';
 import { trackEvent } from '@/lib/analytics';
-import { publicReportPath } from '@/lib/app-paths';
 import type { ReportTab } from '@/lib/report-tabs';
 import { cn } from '@/lib/utils';
 import { generateFixChecklist, type ChecklistItem } from '@shared/fixChecklist';
 import { urgencyTriggers, type UrgencyTrigger } from '@shared/urgencyTriggers';
-import { LockedChecklist } from './fixes-tab';
 import { checksOf, type ReportView } from './report-data';
 import { PartCards } from './report-tabs';
 import type { ReportActions } from './use-report-actions';
@@ -33,7 +31,7 @@ interface SummaryTabProps {
 }
 
 export function SummaryTab({ view, screenshot, scan, isOpen, goTo }: SummaryTabProps) {
-  const { report, scores, isAuthenticated, readOnly } = view;
+  const { report, scores, readOnly } = view;
   const checks = checksOf(report);
   const fixes = useMemo(
     () =>
@@ -45,8 +43,7 @@ export function SummaryTab({ view, screenshot, scan, isOpen, goTo }: SummaryTabP
     [report, scores.contentScore],
   );
   const urgency = useUrgency(view, fixes, isOpen);
-  const isLocked = view.locked.has('fixChecklist');
-  const hasSignUp = urgency.length > 0;
+  const hasProblems = urgency.length > 0;
   return (
     <PartCards>
       <JsGapWarning
@@ -55,22 +52,17 @@ export function SummaryTab({ view, screenshot, scan, isOpen, goTo }: SummaryTabP
         onOpenDetails={() => goTo('crawlability')}
       />
       <ScoreCard view={view} screenshot={screenshot} goTo={goTo} />
-      {hasSignUp && (
+      {hasProblems && (
         <UrgencyPanel
           triggers={urgency}
-          reportPath={publicReportPath(view.jobId)}
-          onSignUpClick={() => trackEvent('urgency_panel_clicked', { reportId: view.jobId })}
+          onSeeFixes={() => {
+            trackEvent('urgency_panel_clicked', { reportId: view.jobId });
+            goTo('fixes');
+          }}
         />
       )}
-      {isLocked ? (
-        <LockedChecklist
-          isAuthenticated={isAuthenticated}
-          buttonVariant={hasSignUp ? 'outline' : 'default'}
-        />
-      ) : (
-        <TopFixes fixes={fixes} onSeeAll={() => goTo('fixes')} />
-      )}
-      {!readOnly && <ScanCard url={report.url} scan={scan} isMain={!hasSignUp && !isLocked} />}
+      <TopFixes fixes={fixes} onSeeAll={() => goTo('fixes')} />
+      {!readOnly && <ScanCard url={report.url} scan={scan} isMain={!hasProblems} />}
     </PartCards>
   );
 }
