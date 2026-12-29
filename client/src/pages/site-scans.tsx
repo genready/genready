@@ -28,7 +28,7 @@ const STEPS = [
   },
   {
     title: 'Fix the weakest section first',
-    body: 'You get a score for the site and one for each section, with the problems that affect the most pages at the top.',
+    body: 'You get a score for the site and one for each section, with the most serious problems at the top.',
   },
 ] as const;
 

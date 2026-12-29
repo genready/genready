@@ -7,6 +7,7 @@ import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { trackEvent } from '@/lib/analytics';
+import { scrollToHash } from '@/lib/scroll-to-hash';
 import { setPageSEO } from '@/lib/seo';
 import { faqPage, type Question } from './questions';
 
@@ -34,6 +35,11 @@ export function ProductPage({
     const { title, description } = staticPageMeta(path)!;
     setPageSEO({ title, description, path });
   }, [path]);
+
+  // A link inside the app, for example /ai-visibility#places, does not jump by itself.
+  useEffect(() => {
+    scrollToHash(window.location.hash);
+  }, []);
 
   const data = {
     '@context': 'https://schema.org',
