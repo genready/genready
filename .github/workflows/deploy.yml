@@ -14,8 +14,8 @@ permissions:
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'deploy' }}
   # Cancel only pull request runs. A deploy that is cancelled during "Deploy to
-  # server" drops the SSH session and kills `npm run build` on the server,
-  # which leaves dist/ half written (the 2026-09-03 failure). A second merge
+  # server" drops the SSH session and stops deploy/release.sh on the server,
+  # maybe between the exchange of the folders and the restart. A second merge
   # waits for the running deploy instead. GitHub keeps one pending run per
   # group, so the newest merge still deploys next.
   # server/tests/deployWorkflow.test.ts fails if this goes back to `true`.
@@ -175,9 +175,8 @@ jobs:
     # environment, which only the main branch may use. The repository is
     # public: a pull request, from a fork or not, never sees them.
     environment: production
-    # The server installs and builds in this job. A job that ends in the middle
-    # of `npm run build` leaves dist/ half written (the 2026-09-03 failure), so
-    # give it room; the real work is about 4 minutes.
+    # The server installs and builds in this job. A job that ends too early
+    # stops deploy/release.sh, so give it room; the real work is about 4 minutes.
     timeout-minutes: 25
 
     steps:
@@ -199,7 +198,7 @@ jobs:
             set -e
             cd /home/petko/genready-ai
             # This checkout is also the working copy agent sessions edit, and
-            # `npm run build` below compiles whatever is in it. Two guards:
+            # the app runs in it. Two guards:
             #
             # 1. Uncommitted tracked changes would ship to production. Refuse
             #    rather than silently release someone's half-finished work.
@@ -219,36 +218,4 @@ jobs:
             git fetch origin main
             git checkout main
             git merge --ff-only origin/main
-            npm ci --production=false
-            npm run build
-            # drizzle-kit push exits 0 even when it fails to load the schema
-            # ("Error: ...") or Postgres refuses a statement ("error: ...")
-            # (2026-12-05 to 12-06: a test file in shared/schemas/ broke every
-            # push, and a restart into code that needed a new column took
-            # sign-in down). Stop before the restart when it prints an error
-            # or exits with another code; the old process keeps running on
-            # the old schema. pipefail is on for this one pipe only. The
-            # pattern allows white space and terminal codes before the word.
-            push_status=0
-            (set -o pipefail; npx drizzle-kit push 2>&1 | tee /tmp/drizzle-push.log) || push_status=$?
-            if [ "$push_status" -ne 0 ] || grep -qiE '^([[:space:]]|[[:cntrl:]][[][0-9;]*[A-Z])*error' /tmp/drizzle-push.log; then
-              echo "Refusing to restart: drizzle-kit push failed. See the log above."
-              exit 1
-            fi
-            # Non-interactive SSH shells don't source ~/.bashrc, which is
-            # where pm2 (npm install -g pm2) gets put on PATH via
-            # ~/.npm-global/bin. Add it explicitly so the reload/start below
-            # actually run instead of failing with "pm2: command not found".
-            export PATH="$HOME/.npm-global/bin:$PATH"
-            # `pm2 reload <name>` reuses the environment PM2 cached when the
-            # process was first started - it does NOT re-read
-            # ecosystem.config.cjs, and therefore never re-reads .env. A rotated
-            # secret or a newly added variable would silently fail to reach
-            # production until someone restarted by hand, which has already cost
-            # us a rejected webhook secret and an undelivered alert address.
-            # Going through the ecosystem file with --update-env rebuilds the
-            # env from .env on every deploy. startOrRestart also covers the
-            # cold-start case, so no `||` fallback is needed.
-            pm2 startOrRestart ecosystem.config.cjs --only genready --update-env
-            pm2 save
-            echo "✅ Deploy complete at $(date)"
+            bash deploy/release.sh deploy
