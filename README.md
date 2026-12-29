@@ -6,7 +6,9 @@ GenReady scans a web page and finds things that can stop AI search engines like 
 
 These steps install your own copy of GenReady on your computer. The [install guide](docs/self-host/install.md) explains each step for macOS, Windows and Linux. To look first without installing anything, scan a page on [genready.ai](https://genready.ai).
 
-You need [Docker](https://docs.docker.com/get-docker/), installed and running, with Docker Compose 2.24 or newer (`docker compose version` shows it). You do not need an API key. Open a terminal and run:
+You need [Docker](docs/self-host/install.md#install-docker), installed and running, with Docker Compose 2.24 or newer (`docker compose version` shows it). You do not need an API key. Open a terminal and run these commands.
+
+macOS and Linux:
 
 <!-- test: quick-start -->
 
@@ -17,7 +19,16 @@ curl -fLO https://github.com/genready/genready/releases/latest/download/docker-c
 docker compose up -d --wait --wait-timeout 300
 ```
 
-On Windows, use PowerShell and type `curl.exe` instead of `curl`. On Linux, put `sudo` before `docker` if you see "permission denied".
+Windows (PowerShell):
+
+```powershell
+mkdir genready
+cd genready
+curl.exe -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml
+docker compose up -d --wait --wait-timeout 300
+```
+
+On Linux, put `sudo` before `docker` if you see "permission denied".
 
 The first start downloads about 630 MB, so it can take some minutes. When the command is finished, open http://localhost:3030, create your account (it exists only in your copy), and scan a public page.
 

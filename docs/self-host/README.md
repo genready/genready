@@ -1,5 +1,7 @@
 # Run your own copy of GenReady
 
+You need [Docker](install.md#install-docker), installed and running, with Docker Compose 2.24 or newer. Then run these commands. On Windows, use PowerShell and type `curl.exe` instead of `curl`:
+
 ```bash
 mkdir genready
 cd genready
@@ -7,7 +9,7 @@ curl -fLO https://github.com/genready/genready/releases/latest/download/docker-c
 docker compose up -d --wait --wait-timeout 300
 ```
 
-You need [Docker](https://docs.docker.com/get-docker/), installed and running, with Docker Compose 2.24 or newer. On Windows, type `curl.exe` instead of `curl`. When the last command ends without an error, open http://localhost:3030. You see a form for your account.
+When the last command ends without an error, open http://localhost:3030. You see a form for your account.
 
 You do not need an API key. A scan without a key gives you a real report.
 
