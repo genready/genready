@@ -1,6 +1,6 @@
 /* global document, innerWidth */
 /** Temporary: pictures of a new self-hosted copy, on a computer and on a phone. */
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { Copy, Visitor } from './stack-copy.mjs';
 import {
@@ -126,6 +126,99 @@ async function tour(browser, size, viewport, reportId, siteId, state) {
   await context.close();
 }
 
+/** Pages that only the cloud has. A copy must answer 404 and must not link them on itself. */
+const CLOUD_PAGES = [
+  '/site-scans',
+  '/ai-visibility',
+  '/ai-bot-visits',
+  '/pricing',
+  '/for-agencies',
+  '/help',
+  '/support',
+  '/how-the-score-works',
+  '/bot',
+  '/blog',
+  '/wordpress',
+  '/js-rendering',
+  '/privacy',
+];
+const CLOUD_WORDS =
+  /pricing|\bupgrade\b|paid plan|free (?:account|plan|trial)|\btrial\b|sign up|billing|pro plan|agency plan|\$\d+|claude directory|contact support/gi;
+
+/** The public pages of step 3, without an account: status, texts, links, width. */
+async function publicTour(browser, size, viewport) {
+  const phone = viewport.width < 500;
+  const context = await browser.newContext({
+    viewport,
+    baseURL: copy.url(),
+    isMobile: phone,
+    hasTouch: phone,
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) =>
+    problems.push(`${size} public page error: ${e.message.slice(0, 200)} ${page.url()}`),
+  );
+  const links = new Map();
+  for (const path of [
+    '/',
+    '/docs/api',
+    '/docs/mcp',
+    '/docs/mcp#chatgpt',
+    '/docs/mcp#claude',
+    '/docs/mcp#hermes',
+    '/no-such-page',
+  ]) {
+    const name = `public-${path.replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '') || 'home'}`;
+    const answer = await page.goto(path);
+    if (path.includes('#')) await page.reload();
+    await shot(page, size, name, !path.includes('#'));
+    const text = await page.locator('body').innerText();
+    writeFileSync(`look/${size}-${name}.txt`, text);
+    const found = text.match(CLOUD_WORDS);
+    if (found) problems.push(`${size} ${name}: text ${[...new Set(found)].join(', ')}`);
+    for (const href of await page.locator('a[href]').evaluateAll((all) => all.map((a) => a.href)))
+      links.set(href.split('#')[0], [...(links.get(href.split('#')[0]) ?? []), name]);
+    console.log(
+      `${size} ${name} ${answer?.status()} ${await page.title()} | ${page.url().replace(copy.url(), '')}`,
+    );
+  }
+  await page.goto('/docs/mcp');
+  const button = phone
+    ? page.getByRole('button', { name: /^docs/i }).first()
+    : page.getByRole('navigation', { name: /^docs/i }).first();
+  await (phone ? button.click({ timeout: 5000 }) : button.waitFor({ timeout: 5000 })).then(
+    () => shot(page, size, 'public-docs-index'),
+    (e) => problems.push(`${size}: docs index ${e.message.slice(0, 80)}`),
+  );
+  if (phone) {
+    await page.goto('/docs/mcp');
+    await page
+      .getByRole('button', { name: /menu/i })
+      .first()
+      .click({ timeout: 5000 })
+      .then(
+        () => shot(page, size, 'public-menu'),
+        (e) => problems.push(`${size}: public menu ${e.message.slice(0, 80)}`),
+      );
+  }
+  for (const [href, from] of links) {
+    const own = href.startsWith(copy.url());
+    console.log(`${size} link ${own ? '' : 'OUT '}${href} <- ${[...new Set(from)].join(' ')}`);
+    if (!own) continue;
+    const answer = await context.request.get(href);
+    if (answer.status() >= 400)
+      problems.push(`${size} dead link ${href} ${answer.status()} <- ${from[0]}`);
+  }
+  if (!phone)
+    for (const path of CLOUD_PAGES) {
+      const answer = await page.goto(path);
+      console.log(`cloud page ${path} ${answer?.status()} ${await page.title()}`);
+      if (answer?.status() !== 404) problems.push(`cloud page ${path} answers ${answer?.status()}`);
+      if (path === '/site-scans') await shot(page, size, 'cloud-page-hidden');
+    }
+  await context.close();
+}
+
 const sizes = [
   ['wide', { width: 1440, height: 900 }],
   ['phone', { width: 390, height: 844 }],
@@ -139,6 +232,7 @@ try {
   await first.goto('/');
   await shot(first, 'wide', 'first-account');
   await createFirstAccount(visitor, account);
+  for (const [size, viewport] of sizes) await publicTour(browser, size, viewport);
   for (const [size, viewport] of sizes) await tour(browser, size, viewport, null, null, 'empty');
   const { data } = await startScan(visitor, 'https://www.python.org/about/');
   await waitFor(240, async () =>
