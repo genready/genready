@@ -15,7 +15,7 @@ export const PLAN_PHRASES: readonly (readonly [cloud: string, copy: string])[] =
   ['Each plan uses 1 of 4 monthly plans for the site. ', ''],
   ['Each plan uses 1 of the 4 plans of the site this month (a failed write does not count). ', ''],
   [' A dismissed plan still counts for the month.', ''],
-  [", with a note on any fixes locked on the account's plan", ''],
+  [", with a note on any parts locked on the account's plan", ''],
 ];
 
 /** The text of the cloud, or the whole text that a self-hosted copy has instead. */

@@ -345,6 +345,18 @@ describe('GenReady MCP tools', () => {
     },
   );
 
+  it.each(['RATE_LIMITED', undefined])(
+    'waits a minute after a 429 with the code %s',
+    async (code) => {
+      api.mockRejectedValue(new McpApiError(429, 'Too many requests.', code));
+      const client = await connect(api as unknown as ApiRequest);
+
+      const result: any = await client.callTool({ name: 'list_domains', arguments: {} });
+
+      expect(textOf(result)).toMatch(/wait about a minute/i);
+    },
+  );
+
   it('get_artifact says that it needs a paid plan', async () => {
     const client = await connect(api as unknown as ApiRequest);
     const { tools } = await client.listTools();

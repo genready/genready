@@ -6344,8 +6344,8 @@ paths:
                     code: NOT_FOUND
                     message: Domain not found
         '429':
-          description: Plan does not include site analysis, the domain was analyzed too
-            recently, or rate limited
+          description: Plan does not include site analysis, the site had its scan of the
+            week, or rate limited
           content:
             application/json:
               schema:
@@ -6363,7 +6363,8 @@ paths:
                     timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: SITE_ANALYSIS_LIMIT
-                    message: This domain was analyzed too recently. Next run available later.
+                    message: This site already had its scan of the week. The next one can start at
+                      2027-01-05T10:00:00.000Z.
         '500':
           description: Internal server error
           content:

@@ -1990,12 +1990,12 @@ registry.registerPath({
     404: notFound('Domain not found'),
     429: {
       description:
-        'Plan does not include site analysis, the domain was analyzed too recently, or rate limited',
+        'Plan does not include site analysis, the site had its scan of the week, or rate limited',
       content: {
         'application/json': {
           schema: errorEnvelope(
             'SITE_ANALYSIS_LIMIT',
-            'This domain was analyzed too recently. Next run available later.',
+            'This site already had its scan of the week. The next one can start at 2027-01-05T10:00:00.000Z.',
           ),
         },
       },

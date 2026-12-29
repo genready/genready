@@ -649,8 +649,12 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
     expect(mockStartDiscovery).not.toHaveBeenCalled();
   });
 
-  it('refuses a second run in the same week with 429', async () => {
-    mockCanStartSiteAnalysis.mockResolvedValue({ allowed: false, reason: 'weekly_cap_reached' });
+  it('refuses a second run in the same week with 429, and says when the next one can start', async () => {
+    mockCanStartSiteAnalysis.mockResolvedValue({
+      allowed: false,
+      reason: 'weekly_cap_reached',
+      nextAvailable: new Date('2027-01-05T10:00:00Z'),
+    });
 
     const res = await request(await app())
       .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
@@ -658,6 +662,9 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
 
     expect(res.status).toBe(429);
     expect(res.body.error.code).toBe('SITE_ANALYSIS_LIMIT');
+    expect(res.body.error.message).toBe(
+      'This site already had its scan of the week. The next one can start at 2027-01-05T10:00:00.000Z.',
+    );
     expect(mockStartDiscovery).not.toHaveBeenCalled();
   });
 

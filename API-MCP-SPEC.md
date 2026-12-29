@@ -799,8 +799,8 @@ Current billing period usage stats.
 
 `reports` reflects the web-UI scan model: unlimited under the pivot, so `limit` and
 `remaining` are always `null`. `apiCredits` is the real allowance check — a flat
-monthly count of `POST /api/v1/analyze` calls against the plan's limit (Free 25, Pro
-500, Agency 3,000; Internal `null`/unlimited), with no scope weighting. There is no
+monthly count of `POST /api/v1/analyze` calls against the plan's limit (Free 100, Pro
+2,000, Agency 10,000 to 50,000; Internal `null`/unlimited), with no scope weighting. There is no
 `overage` field — overage packs are a post-Phase-1 add-on (§8 of the pricing pivot
 design doc), not yet implemented.
 
@@ -1029,12 +1029,12 @@ headers are returned on every response (`server/routes/apiV1.ts`).
 
 ### Monthly Quotas (from `shared/plans.ts`)
 
-| Plan     | API calls/month | Response shape                            |
-| -------- | --------------- | ----------------------------------------- |
-| Free     | 25              | No extracted page text, `locked` manifest |
-| Pro      | 500             | Full                                      |
-| Agency   | 3,000           | Full                                      |
-| Internal | Unlimited       | Full                                      |
+| Plan     | API calls/month  | Response shape                            |
+| -------- | ---------------- | ----------------------------------------- |
+| Free     | 100              | No extracted page text, `locked` manifest |
+| Pro      | 2,000            | Full                                      |
+| Agency   | 10,000 to 50,000 | Full                                      |
+| Internal | Unlimited        | Full                                      |
 
 - Every `POST /api/v1/analyze` call counts once against the monthly allowance,
   regardless of `scope` — there is no half-credit weighting.

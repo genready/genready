@@ -31,7 +31,7 @@ sold and not shown on the pricing page. `internal` is staff only.
 
 | Plan key   | Name            | Sites | Monthly | Annual (10 months) | Scheduled scan slots | API/MCP calls a month | Site check page cap |
 | ---------- | --------------- | ----- | ------- | ------------------ | -------------------- | --------------------- | ------------------- |
-| `free`     | Free            | 1     | $0      | -                  | 0                    | 100 (score-only)      | 10                  |
+| `free`     | Free            | 1     | $0      | -                  | 0                    | 100 (no page text)    | 10                  |
 | `pro1`     | Pro 1 site      | 1     | $29     | $290               | 5                    | 2,000 (full)          | 1,000               |
 | `pro3`     | Pro 3 sites     | 3     | $49     | $490               | 15                   | 2,000 (full)          | 1,000               |
 | `pro5`     | Pro 5 sites     | 5     | $79     | $790               | 25                   | 2,000 (full)          | 1,000               |

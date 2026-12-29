@@ -463,7 +463,7 @@ router.post(
           'SITE_ANALYSIS_LIMIT',
           gate.reason === 'plan_does_not_include_site_analysis'
             ? `Site analysis is included with paid plans.${pricingHint('Upgrade at')}`
-            : `This domain was analyzed too recently. Next run available ${gate.nextAvailable ?? 'later'}.`,
+            : `This site already had its scan of the week. The next one can start ${gate.nextAvailable ? `at ${gate.nextAvailable.toISOString()}` : 'later'}.`,
         );
       }
 

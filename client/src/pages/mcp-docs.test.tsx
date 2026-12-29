@@ -52,6 +52,11 @@ describe('the MCP guide', () => {
     expect((await guide())('main').text()).not.toContain(note);
   });
 
+  it('says that the check of a fix needs a paid plan, only in the cloud', async () => {
+    expect((await guide()).text()).toContain('checks each fix on the live site (paid plans)');
+    expect((await guide('https://ready.example.org')).text()).not.toMatch(/paid plan/);
+  });
+
   it('links to our listing in the Claude directory only in the cloud, which the listing uses', async () => {
     const listing = 'a[href="https://claude.ai/directory/genready"]';
     expect((await guide())(`section#claude ${listing}`)).toHaveLength(1);
