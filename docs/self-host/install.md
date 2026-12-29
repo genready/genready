@@ -8,7 +8,7 @@ Your copy has the features of the paid Pro plan, without the plan limits. The li
 
 - 2 GB of free memory.
 - 5 GB of free disk space. The images, which are the downloaded parts of GenReady, use about 2.5 GB on disk. An upgrade needs space for the old and the new version.
-- Docker. On Windows and macOS you use Docker Desktop, which needs a computer with at least 8 GB of memory on Windows, or 4 GB on a Mac:
+- Docker. Install it once, like any other app. It does not go into the GenReady folder, which you make later on this page. On Windows and macOS you use Docker Desktop, which needs a computer with at least 8 GB of memory on Windows, or 4 GB on a Mac:
   - macOS and Windows: [install Docker Desktop](https://docs.docker.com/get-docker/desktop/), open it, and accept the agreement. Docker Desktop can ask you to sign in. You can skip this. On Windows, restart the computer if the installer asks for it. If Docker says that WSL is missing or too old, follow [these steps](https://docs.docker.com/desktop/setup/install/windows-install/#wsl-verification-and-setup).
   - Linux: [install Docker Engine](https://docs.docker.com/engine/install/).
 
@@ -32,6 +32,8 @@ The first command shows a part named `Client` and a part named `Server`. The sec
 ## Start GenReady
 
 **1. Make a folder and download one file.**
+
+The folder can be anywhere on your computer.
 
 macOS and Linux:
 
