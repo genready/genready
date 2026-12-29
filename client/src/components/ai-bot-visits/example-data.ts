@@ -3,6 +3,7 @@
  * so next to them. The real case of our own site is REAL_CASE in content.ts.
  */
 import type { AiBotLine, AiBotView, AiBotWarning } from '@shared/aiBotTypes';
+import { EXAMPLE_LABEL } from '@/components/public/example-label';
 
 const line = (bot: string, read: number, over: Partial<AiBotLine> = {}): AiBotLine => ({
   bot,
@@ -23,7 +24,7 @@ interface Example {
 }
 
 export const EXAMPLE: Example = {
-  label: 'Example with made-up numbers',
+  label: EXAMPLE_LABEL,
   warning: {
     bot: 'Claude-SearchBot',
     visits: 146,

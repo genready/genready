@@ -107,6 +107,8 @@ function articleRoute(category: 'blog' | 'help'): SsrRoute {
 export const SSR_ROUTES: SsrRoute[] = [
   staticRoute('/', 'src/pages/home.tsx'),
   staticRoute('/pricing', 'src/pages/pricing.tsx'),
+  staticRoute('/site-scans', 'src/pages/site-scans.tsx'),
+  staticRoute('/ai-visibility', 'src/pages/ai-visibility.tsx'),
   staticRoute('/js-rendering', 'src/pages/js-rendering.tsx'),
   staticRoute('/ai-bot-visits', 'src/pages/ai-bot-visits.tsx'),
   staticRoute('/for-agencies', 'src/pages/for-agencies.tsx'),

@@ -22,6 +22,8 @@ const PUBLIC_PAGES = [
   '/wordpress',
   '/how-the-score-works',
   '/bot',
+  '/site-scans',
+  '/ai-visibility',
   '/js-rendering',
   '/ai-bot-visits',
   '/docs/api',
