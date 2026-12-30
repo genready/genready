@@ -31,6 +31,7 @@ import adminDomainsRouter from './routes/adminDomains';
 import adminRateLimitsRouter from './routes/adminRateLimits';
 import scheduledScansRouter from './routes/scheduledScans';
 import analyticsRouter from './routes/analytics';
+import internalBrowserRouter from './routes/internalBrowser';
 import clientErrorsRouter from './routes/clientErrors';
 import polarRouter from './routes/polar';
 import sitePickRouter from './routes/sitePick';
@@ -149,6 +150,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(adminRateLimitsRouter);
   app.use(scheduledScansRouter);
   app.use(analyticsRouter);
+  app.use(internalBrowserRouter);
   app.use(clientErrorsRouter);
 
   // Sitemap and robots.txt (must be before static file serving)

@@ -147,6 +147,14 @@ export default function Privacy() {
                 numbers before we store them.
               </li>
               <li>
+                Errors on our server while it answers you: the technical message, the trace and the
+                address pattern
+              </li>
+              <li>
+                Calls from AI agents over MCP: the name of the tool, whether it worked and how long
+                it took. We do not record what the agent asked for or what it got back.
+              </li>
+              <li>
                 Campaign tags in the link you followed to GenReady (the <code>utm_source</code>,{' '}
                 <code>utm_medium</code>, <code>utm_campaign</code>, <code>utm_content</code> and{' '}
                 <code>utm_term</code> parameters, or a <code>ref</code> parameter that names a known
@@ -165,6 +173,11 @@ export default function Privacy() {
                 so it no longer points to a single connection
               </li>
               <li>Your account ID, if you are signed in</li>
+              <li>
+                The kind of visitor: a person, an AI agent, a bot or our own team. We tell them
+                apart by the account, the name your browser sends, and whether software controls the
+                browser.
+              </li>
               <li>
                 A visitor code made from a one-way hash of your IP address and browser, using a
                 secret that changes every day. It lets us count visitors without recognising the
@@ -825,6 +838,11 @@ export default function Privacy() {
                 before the sign-in join your account. They expire after 10 minutes at the latest.
               </li>
             </ul>
+            <p>
+              One more cookie, <code>gr_internal</code>, marks the browsers of our own team, so we
+              do not count our own visits. It is set only when someone opens the page made for it,
+              together with an entry in local storage that turns Umami off. It expires after 1 year.
+            </p>
             <p>
               We also keep a small amount of data in your browser's local storage, only to make
               features you use work: a random identifier that lets you return to a report you ran
