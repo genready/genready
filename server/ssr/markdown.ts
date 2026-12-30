@@ -26,7 +26,7 @@ const MARKDOWN_HEADERS = {
 const MIN_CONTENT_CHARS = 50;
 
 const LIST_TITLES: Record<string, string> = {
-  '/help': 'Help center',
+  '/help': 'Docs and help',
   '/blog': 'Blog',
 };
 
@@ -161,6 +161,8 @@ function listMarkdown(title: string, articles: ArticleLike[]): string {
 function mainMarkdown(appHtml: string): string {
   const $ = cheerio.load(appHtml);
   const main = $('main').first();
+  // The text starts with the title of the page, not with the way to it.
+  main.find('nav[aria-label="Breadcrumb"]').remove();
   return main.length ? htmlToMarkdown(main.html() ?? '') : '';
 }
 

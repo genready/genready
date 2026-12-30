@@ -69,6 +69,12 @@ describe('robots.txt', () => {
 });
 
 describe('llms.txt', () => {
+  it('gives the help the name that the page has', async () => {
+    const res = await request(app).get('/llms.txt');
+    expect(res.text).toContain('- [Docs and help](https://genready.ai/help): ');
+    expect(res.text).not.toMatch(/help center/i);
+  });
+
   it('serves plain text describing the product and its endpoints', async () => {
     const res = await request(app).get('/llms.txt');
     expect(res.status).toBe(200);
