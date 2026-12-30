@@ -30,6 +30,7 @@ interface QueuedSnapshot {
   user_id: string;
   domain_id: string;
   hostname: string;
+  report_id: string | null;
   plan: string | null;
   role: string;
 }
@@ -98,7 +99,7 @@ async function reuseResults(now: Date): Promise<void> {
  */
 async function listDue(now: Date): Promise<QueuedSnapshot[]> {
   const { rows } = await pool.query<QueuedSnapshot & { host_runs: boolean }>(
-    `SELECT s.user_id, s.domain_id, s.hostname, u.plan, u.role,
+    `SELECT s.user_id, s.domain_id, s.hostname, s.report_id, u.plan, u.role,
             EXISTS (SELECT 1 FROM ai_snapshots o
                     WHERE o.hostname = s.hostname AND o.status = 'running') AS host_runs
      FROM ai_snapshots s
@@ -265,6 +266,7 @@ async function startSnapshot(
   try {
     const inputs = await collectSetupInputs(row.user_id, row.domain_id, {
       useSearchConsole: false,
+      ...(row.report_id ? { reportId: row.report_id } : {}),
     });
     if (inputs.pages.length === 0) {
       await dropWithoutText(row);

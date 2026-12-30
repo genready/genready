@@ -144,6 +144,15 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
   const request = (site: Site, now = NOW) =>
     snapshot.requestSnapshot(site.userId, site.domainId, now);
   const view = (site: Site) => snapshot.getSnapshotView(site.userId, site.domainId);
+  /** A complete page report of `userId`, or of nobody. */
+  const reportOf = async (userId: string | null, hostname: string, text = 'We sell tea.') =>
+    (
+      await t.pool.query(
+        `INSERT INTO analysis_reports (user_id, url, status, markdown_content)
+         VALUES ($1, $2, 'complete', $3) RETURNING id`,
+        [userId, `https://www.${hostname}/visitor`, text],
+      )
+    ).rows[0].id as string;
   const endRuns = (site: Site, done: number, mentioned: number) =>
     t.pool.query(
       `UPDATE ai_tracking_runs r
@@ -154,6 +163,39 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
        WHERE r.id = n.id`,
       [site.domainId, done, mentioned],
     );
+
+  it('starts from the report of a visitor, which keeps no owner', async () => {
+    const site = await free('visitor');
+    const reportId = await reportOf(null, site.hostname);
+    try {
+      expect(await request(site)).toBe('not_eligible');
+      expect(await snapshot.requestSnapshot(site.userId, site.domainId, NOW, reportId)).toBe(
+        'queued',
+      );
+      expect(await rowOf(site)).toMatchObject({ report_id: reportId });
+      await processing.processSnapshots(NOW);
+      expect(llm.complete.mock.calls[0][1]).toContain('We sell tea.');
+      expect(await statusOf(site)).toBe('running');
+      const { rows } = await t.pool.query('SELECT user_id FROM analysis_reports WHERE id = $1', [
+        reportId,
+      ]);
+      expect(rows).toEqual([{ user_id: null }]);
+    } finally {
+      await t.pool.query('DELETE FROM analysis_reports WHERE id = $1', [reportId]);
+    }
+    // The snapshot stays when its report is deleted.
+    expect(await rowOf(site)).toMatchObject({ report_id: null, status: 'running' });
+  });
+
+  it('does not start from the report of another account', async () => {
+    const site = await free('mine');
+    const other = await free('other-owner');
+    const reportId = await reportOf(other.userId, site.hostname);
+    expect(await snapshot.requestSnapshot(site.userId, site.domainId, NOW, reportId)).toBe(
+      'not_eligible',
+    );
+    expect(await rowOf(site)).toBeUndefined();
+  });
 
   it('from the request to the result: the profile, 5 prompts, 20 runs, one start', async () => {
     const site = await free('full');
