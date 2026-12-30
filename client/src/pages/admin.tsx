@@ -859,7 +859,7 @@ function AdminContent() {
                 disabled={logout.isPending}
               >
                 <LogOut className="w-4 h-4 mr-2" />
-                Sign Out
+                Sign out
               </Button>
             </div>
           </div>
@@ -2839,7 +2839,7 @@ function AnalyticsTab() {
                       <td className="p-2">
                         <Badge
                           variant={
-                            r.status === 'completed'
+                            r.status === 'complete'
                               ? 'default'
                               : r.status === 'failed'
                                 ? 'destructive'
