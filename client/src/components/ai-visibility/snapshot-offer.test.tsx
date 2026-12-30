@@ -108,7 +108,7 @@ describe('SnapshotOfferCard', () => {
     expect(posts.map(([url]) => String(url))).toEqual([PATH]);
     expect(pageText()).toContain('in the queue');
     expect(pageText()).toContain('email');
-    expect(pageText()).not.toMatch(/minute|hour/);
+    expect(pageText()).toContain('This usually takes 5 to 10 minutes.');
     expect(buttonByName('Ask the AI engines')).toBeUndefined();
   });
 
