@@ -122,6 +122,11 @@ const { mockApplySeatLimit } = vi.hoisted(() => ({
 }));
 vi.mock('../ee/seats', () => ({ applySeatLimit: mockApplySeatLimit }));
 
+const { mockTrackEvent } = vi.hoisted(() => ({
+  mockTrackEvent: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../services/analyticsService', () => ({ trackEvent: mockTrackEvent }));
+
 const { mockLinkCloudflareSoon } = vi.hoisted(() => ({ mockLinkCloudflareSoon: vi.fn() }));
 vi.mock('../services/aiBots/linkSoon', () => ({ linkCloudflareSoon: mockLinkCloudflareSoon }));
 
@@ -751,6 +756,63 @@ describe('polar routes', () => {
       expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro1' });
     });
 
+    describe('the event plan_started', () => {
+      const becomes = async (from: string, productId: string | null) => {
+        storedPlan(from);
+        holds(...(productId ? [{ productId, status: 'active' }] : []));
+        const res = await send('subscription.updated', customer);
+        expect(res.status).toBe(200);
+      };
+
+      beforeEach(() => {
+        mockTrackEvent.mockReset().mockResolvedValue(undefined);
+      });
+
+      it('is recorded when a free account gets a paid plan', async () => {
+        await becomes('free', 'prod_pro1_month');
+        expect(mockTrackEvent.mock.calls).toEqual([
+          [{ userId: 'user-1', eventType: 'plan_started', eventData: { plan: 'pro1' } }],
+        ]);
+      });
+
+      it.each([
+        ['pro1', 'prod_pro3_month'],
+        ['pro1', null],
+        ['pro1', 'prod_pro1_month'],
+      ])('is not recorded from %s to %s', async (from, productId) => {
+        await becomes(from, productId);
+        expect(mockTrackEvent).not.toHaveBeenCalled();
+      });
+
+      it('does not fail the webhook when it cannot be stored', async () => {
+        mockTrackEvent.mockRejectedValue(new Error('down'));
+        await becomes('free', 'prod_pro1_month');
+        expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro1' });
+      });
+
+      // Polar sends subscription.created, subscription.active and order.paid
+      // within milliseconds, and the browser asks /sync after the checkout.
+      it('is recorded once when webhooks come at the same time', async () => {
+        let plan = 'free';
+        vi.mocked(storage.getUser).mockImplementation(async () => ({ id: 'user-1', plan }) as any);
+        mockUpdateUser.mockImplementation(async (_id: string, patch: { plan: string }) => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          plan = patch.plan;
+        });
+        holds({ productId: 'prod_pro1_month', status: 'active' });
+
+        const answers = await Promise.all(
+          ['subscription.created', 'subscription.active', 'order.paid'].map((type) =>
+            send(type, customer),
+          ),
+        );
+
+        expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
+        expect(mockTrackEvent).toHaveBeenCalledTimes(1);
+        expect(mockUpdateUser).toHaveBeenCalledTimes(1);
+      });
+    });
+
     describe('trials and site limits', () => {
       const trialEnd = new Date('2026-12-26T10:00:00Z');
 
@@ -1197,6 +1259,21 @@ describe('polar routes', () => {
       expect(res.body).toEqual({ plan: 'pro', changed: true });
       expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro' });
       expect(mockLinkCloudflareSoon.mock.calls).toEqual([['user-1']]);
+    });
+
+    // The webhook can store the plan between the sign-in check and this request.
+    it('answers the new plan when a webhook was faster', async () => {
+      authAs('free');
+      vi.mocked(storage.getUser).mockResolvedValueOnce({ id: 'user-1', plan: 'pro' } as any);
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [{ productId: 'prod_pro_123', status: 'active' }],
+      });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.body).toEqual({ plan: 'pro', changed: true });
+      expect(mockUpdateUser).not.toHaveBeenCalled();
     });
 
     it('writes nothing when the plan already matches', async () => {

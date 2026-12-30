@@ -37,6 +37,8 @@ import {
   saveSitePick,
 } from '../services/siteLimit';
 import { applySeatLimit } from '../ee/seats';
+import { trackEvent } from '../services/analyticsService';
+import { withKeyLock } from '../utils/keyedLock';
 import { linkCloudflareSoon } from '../services/aiBots/linkSoon';
 import { chooseKeptSites } from '../services/chooseKeptSites';
 import { resolveEffectivePlan } from '../services/usageService';
@@ -129,6 +131,35 @@ async function planInPolar(
   }
 }
 
+type StoredPlan = { plan?: string | null; trialEndsAt?: Date | null };
+
+/**
+ * Stores what Polar says. Polar sends several webhooks for one purchase within
+ * milliseconds and the browser asks /sync too, so this runs under a lock and
+ * reads the stored plan again: one change is one write and one event.
+ */
+async function storePlan(
+  userId: string,
+  before: StoredPlan,
+  polar: { plan: PlanName; trialEnd: Date | null },
+): Promise<{ planChanged: boolean }> {
+  const stored: StoredPlan = (await storage.getUser(userId)) ?? before;
+  const planChanged = polar.plan !== stored.plan;
+  const trialChanged =
+    polar.trialEnd !== null && polar.trialEnd.getTime() !== stored.trialEndsAt?.getTime();
+  const patch: { plan?: PlanName; trialEndsAt?: Date } = {
+    ...(planChanged ? { plan: polar.plan } : {}),
+    ...(trialChanged && polar.trialEnd ? { trialEndsAt: polar.trialEnd } : {}),
+  };
+  if (planChanged || trialChanged) await storage.updateUser(userId, patch);
+  if ((stored.plan ?? 'free') === 'free' && polar.plan !== 'free') {
+    trackEvent({ userId, eventType: 'plan_started', eventData: { plan: polar.plan } }).catch(
+      (err) => console.warn(`[Polar] plan_started was not stored: ${(err as Error)?.message}`),
+    );
+  }
+  return { planChanged };
+}
+
 /**
  * Store what changed for a real user, then fit their sites to the plan.
  * The trial end is written only when Polar reports one and it differs from the
@@ -140,17 +171,12 @@ async function planInPolar(
  */
 async function storeAndApplyLimit(
   userId: string,
-  stored: { plan?: string | null; trialEndsAt?: Date | null },
+  stored: StoredPlan,
   polar: { plan: PlanName; trialEnd: Date | null },
 ): Promise<{ planChanged: boolean }> {
-  const planChanged = polar.plan !== stored.plan;
-  const trialChanged =
-    polar.trialEnd !== null && polar.trialEnd.getTime() !== stored.trialEndsAt?.getTime();
-  const patch: { plan?: PlanName; trialEndsAt?: Date } = {
-    ...(planChanged ? { plan: polar.plan } : {}),
-    ...(trialChanged && polar.trialEnd ? { trialEndsAt: polar.trialEnd } : {}),
-  };
-  if (planChanged || trialChanged) await storage.updateUser(userId, patch);
+  const { planChanged } = await withKeyLock(`plan:${userId}`, () =>
+    storePlan(userId, stored, polar),
+  );
   // Before the limits: when one fails, the retry of Polar finds the plan unchanged. In the
   // background, and it never throws. A site that the limit resumes gets its own load.
   if (hasFeature(polar.plan, 'analytics.aiBots') && !hasFeature(stored.plan, 'analytics.aiBots')) {
@@ -716,11 +742,9 @@ router.post(
         return res.json({ plan: user.plan, changed: false });
       }
 
-      const { planChanged } = await storeAndApplyLimit(user.id, user, {
-        plan: expectedPlan,
-        trialEnd,
-      });
-      if (!planChanged) return res.json({ plan: user.plan, changed: false });
+      await storeAndApplyLimit(user.id, user, { plan: expectedPlan, trialEnd });
+      // Compared with the plan that the browser knows: a webhook can be faster.
+      if (expectedPlan === user.plan) return res.json({ plan: user.plan, changed: false });
       console.log(`[Polar] Reconciled user ${user.id}: ${user.plan} -> ${expectedPlan}`);
       return res.json({ plan: expectedPlan, changed: true });
     } catch (err: any) {

@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
 import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
 import { trackEvent } from '../services/analyticsService';
+import { requestSignals } from '../services/traffic';
 import { CLIENT_ERROR_EVENT, clientErrorSchema } from '@shared/clientErrors';
 import { getClientIpKey } from '../utils/clientIpKey';
 import { redactSecretPath, redactSecretPathsDeep } from '@shared/redactSecretPath';
@@ -55,6 +56,7 @@ router.post(
       eventData: redactSecretPathsDeep(report),
       ipAddress: getClientIp(req),
       userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
+      signals: requestSignals(req),
     }).catch((err) => console.error('Failed to store client error:', err));
 
     return res.status(204).end();

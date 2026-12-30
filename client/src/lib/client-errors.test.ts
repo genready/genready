@@ -34,6 +34,17 @@ describe('reportClientError', () => {
     });
   });
 
+  it.each([
+    [{ webdriver: true }, true],
+    [{ webdriver: false }, undefined],
+    [undefined, undefined],
+  ])('says when software controls the browser: %j', (navigator, automated) => {
+    vi.stubGlobal('navigator', navigator);
+    reportClientError('error', 'boom');
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).automated).toBe(automated);
+  });
+
   it('sends each message once and at most five per page', () => {
     reportClientError('error', 'same');
     reportClientError('error', 'same');

@@ -65,6 +65,7 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     if (!m) return;
     const { sql } = m;
     await m.db.execute(sql`DELETE FROM app_events WHERE user_id = ${userId}`);
+    await m.db.execute(sql`DELETE FROM app_events WHERE session_id LIKE ${`${run}%`}`);
     // Reports cascade with the user.
     await m.db.execute(sql`DELETE FROM users WHERE email = ${email}`);
     await m.pool.end();
@@ -117,5 +118,178 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     expect(cases.map((_, i) => scoreOf(`https://example.com/${i + 1}`))).toEqual(
       cases.map(([, , score]) => score),
     );
+  });
+
+  describe('the funnel of people', () => {
+    type Totals = Record<'visitors' | 'scans' | 'reports' | 'signups' | 'paid', number>;
+    interface Row {
+      type: string;
+      traffic: string | null;
+      session?: string;
+      data?: object;
+      user?: string;
+    }
+    const insert = async (...rows: Row[]) => {
+      for (const { type, traffic, session = 'a', data = {}, user } of rows) {
+        await m.db.execute(m.sql`
+          INSERT INTO app_events (event_type, traffic, session_id, event_data, user_id)
+          VALUES (${type}, ${traffic}, ${`${run}-${session}`}, ${JSON.stringify(data)}::jsonb, ${user ?? null})`);
+      }
+    };
+    const funnel = async () => {
+      const res = await request(m.app).get('/api/admin/analytics/funnel');
+      expect(res.status).toBe(200);
+      return res.body as { days: (Totals & { date: string })[]; totals: Totals };
+    };
+    /** What the inserted rows add to the totals and to today. */
+    const added = async (...rows: Row[]) => {
+      const before = await funnel();
+      await insert(...rows);
+      const after = await funnel();
+      const minus = (a: Totals, b: Totals) =>
+        Object.fromEntries(
+          (['visitors', 'scans', 'reports', 'signups', 'paid'] as const).map((key) => [
+            key,
+            a[key] - b[key],
+          ]),
+        );
+      const today = minus(after.days.at(-1)!, before.days.at(-1)!);
+      expect(minus(after.totals, before.totals)).toEqual(today);
+      return today;
+    };
+    const none = { visitors: 0, scans: 0, reports: 0, signups: 0, paid: 0 };
+
+    it('has 30 days in order, the last one is today (UTC)', async () => {
+      const { days } = await funnel();
+      expect(days).toHaveLength(30);
+      expect(days.map(({ date }) => date)).toEqual(days.map(({ date }) => date).sort());
+      expect(days.at(-1)!.date).toBe(new Date().toISOString().slice(0, 10));
+    });
+
+    it('counts a visitor once a day', async () => {
+      const view = { type: 'page_view', traffic: 'person', session: 'v1' };
+      expect(await added(view, view)).toEqual({ ...none, visitors: 1 });
+    });
+
+    it('counts no bot, agent, internal browser or row without a label', async () => {
+      const rows = ['bot', 'agent', 'internal', null].flatMap((traffic, i) =>
+        ['page_view', 'scan_started', 'report_viewed'].map((type) => ({
+          type,
+          traffic,
+          session: `x${i}`,
+        })),
+      );
+      expect(await added(...rows)).toEqual(none);
+    });
+
+    it('counts the visitors who scan and who open a report', async () => {
+      expect(
+        await added(
+          { type: 'scan_started', traffic: 'person', session: 'v2' },
+          { type: 'scan_started', traffic: 'person', session: 'v2' },
+          { type: 'report_viewed', traffic: 'person', session: 'v2' },
+        ),
+      ).toEqual({ ...none, scans: 1, reports: 1 });
+    });
+
+    // A sign-up can come from the WordPress plugin or from an agent.
+    it('counts each sign-up and paid plan that is not internal', async () => {
+      expect(
+        await added(
+          { type: 'signup', traffic: 'bot' },
+          { type: 'signup', traffic: null },
+          { type: 'signup', traffic: 'internal' },
+          { type: 'plan_started', traffic: 'person' },
+          { type: 'plan_started', traffic: 'internal' },
+        ),
+      ).toEqual({ ...none, signups: 2, paid: 1 });
+    });
+
+    it('lists the sites that people come from', async () => {
+      const site = `news-${run}.example`;
+      const view = (referrer: string, traffic: string) => ({
+        type: 'page_view',
+        traffic,
+        data: { path: '/', referrer },
+      });
+      await insert(
+        view(`https://${site}/x`, 'person'),
+        view(`https://${site}/y`, 'bot'),
+        view('https://genready.ai/blog', 'person'),
+        view('https://www.genready.ai/blog', 'person'),
+        { type: 'page_view', traffic: 'person', data: { utm: { utm_source: `mail-${run}` } } },
+        { type: 'page_view', traffic: 'bot', data: { utm: { utm_source: `spam-${run}` } } },
+      );
+      const res = await request(m.app).get('/api/admin/analytics/referrers');
+      expect(res.status).toBe(200);
+      const own = res.body.filter(({ source }: { source: string }) => source.includes(run));
+      expect(own).toEqual(
+        expect.arrayContaining([
+          { source: site, count: 1 },
+          { source: `utm:mail-${run}`, count: 1 },
+        ]),
+      );
+      expect(own).toHaveLength(2);
+      expect(JSON.stringify(res.body)).not.toContain('genready.ai');
+    });
+  });
+
+  describe('the scan success rate', () => {
+    const rate = async () =>
+      (await request(m.app).get('/api/admin/analytics/overview')).body.scanSuccessRate as number;
+    const scan = (status: string) =>
+      m.db.execute(m.sql`
+      INSERT INTO analysis_reports (url, user_id, status)
+      VALUES (${`https://example.com/rate-${status}`}, ${userId}, ${status})`);
+
+    it('comes from the scans, and a scan of an internal account changes nothing', async () => {
+      await scan('complete');
+      const { resetInternalAccounts } = await import('../services/internalAccounts');
+      const before = await rate();
+      expect(before).toBeGreaterThan(0);
+      await scan('failed');
+      expect(await rate()).toBeLessThan(before);
+
+      vi.stubEnv('INTERNAL_ACCOUNTS', email);
+      resetInternalAccounts();
+      const without = await rate();
+      await scan('failed');
+      expect(await rate()).toBe(without);
+      vi.unstubAllEnvs();
+      resetInternalAccounts();
+    });
+  });
+
+  describe('the labels of old rows', () => {
+    const labelOf = async (session: string) =>
+      (
+        await m.db.execute(
+          m.sql`SELECT traffic FROM app_events WHERE session_id = ${`${run}-${session}`}`,
+        )
+      ).rows.map((row) => (row as { traffic: string | null }).traffic);
+    const old = (session: string, type: string, userAgent: string, traffic: string | null) =>
+      m.db.execute(m.sql`
+        INSERT INTO app_events (event_type, traffic, session_id, user_agent)
+        VALUES (${type}, ${traffic}, ${`${run}-${session}`}, ${userAgent})`);
+    const PLAYWRIGHT =
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36';
+
+    it('are written only with --write, and a label that exists stays', async () => {
+      const { labelOldEvents } = await import('../../scripts/label-old-events');
+      await old('old-1', 'page_view', PLAYWRIGHT, null);
+      await old('old-2', 'client_error', PLAYWRIGHT, 'person');
+      await old('old-3', 'api_request', PLAYWRIGHT, null);
+
+      const counts = await labelOldEvents({ write: false });
+      expect(counts.bot).toBeGreaterThan(0);
+      expect(await labelOf('old-1')).toEqual([null]);
+
+      // Other suites write to the same database, so the counts are no exact numbers.
+      await labelOldEvents({ write: true });
+      expect(await labelOf('old-1')).toEqual(['bot']);
+      expect(await labelOf('old-2')).toEqual(['person']);
+      // The request log is no part of the statistics.
+      expect(await labelOf('old-3')).toEqual([null]);
+    });
   });
 });

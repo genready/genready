@@ -19,6 +19,12 @@ const thirdParties = html.slice(
 );
 
 describe('Privacy policy', () => {
+  it('names the mark of our own browsers, the MCP calls and the server errors', () => {
+    expect(html).toContain('gr_internal');
+    expect(html).toContain('over MCP');
+    expect(html).toContain('Errors on our server');
+  });
+
   // Every outside service the server sends personal data to. When code starts
   // calling a new one, add it here and to section 5 in the same change.
   it.each([

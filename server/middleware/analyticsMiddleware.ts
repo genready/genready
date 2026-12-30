@@ -2,6 +2,7 @@ import { type NextFunction, type Response } from 'express';
 import type { AuthenticatedRequest } from '../auth';
 import { getClientIp } from './securityMiddleware';
 import { trackEvent } from '../services/analyticsService';
+import { requestSignals } from '../services/traffic';
 import { recordedAddress } from '@shared/pageAddress';
 import { redactSecretPath } from '@shared/redactSecretPath';
 import { isPublicFile } from './publicFile';
@@ -31,7 +32,9 @@ export function analyticsRequestMiddleware(
   res: Response,
   next: NextFunction,
 ) {
-  if (shouldSkipPath(req.path)) {
+  // Read now: inside a mounted router, req.path loses the first part.
+  const path = req.path;
+  if (shouldSkipPath(path)) {
     return next();
   }
 
@@ -52,13 +55,14 @@ export function analyticsRequestMiddleware(
       eventData: {
         method: req.method,
         // The token of an invite link is in the path.
-        path: redactSecretPath(req.path),
+        path: redactSecretPath(path),
         statusCode: res.statusCode,
         responseTimeMs,
         referer: redactSecretPath(referer) || undefined,
       },
       ipAddress: getClientIp(req),
       userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
+      signals: requestSignals(req),
     }).catch(() => {});
   });
 

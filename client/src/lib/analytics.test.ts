@@ -62,3 +62,25 @@ describe('trackEvent campaign tags', () => {
     });
   });
 });
+
+describe('an automated browser', () => {
+  function postedBody(navigator: unknown) {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 202 })));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('navigator', navigator);
+    trackEvent('page_view', { path: '/' });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    return JSON.parse(init.body as string);
+  }
+
+  it('says so in the event', () => {
+    expect(postedBody({ webdriver: true }).automated).toBe(true);
+  });
+
+  it.each([[{ webdriver: false }], [{}], [undefined]])(
+    'adds nothing for a normal browser: %j',
+    (navigator) => {
+      expect(postedBody(navigator)).not.toHaveProperty('automated');
+    },
+  );
+});

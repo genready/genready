@@ -13,6 +13,8 @@ const own = () => ({ website: 'w', url: window.location.href, referrer: document
 
 let root: Root;
 let sent: Record<string, unknown>[];
+/** The data of the page_view events for our own table. */
+let recorded: Record<string, unknown>[];
 
 async function open(address: string) {
   window.history.replaceState(null, '', address);
@@ -28,6 +30,12 @@ beforeEach(() => {
   vi.useFakeTimers();
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   sent = [];
+  recorded = [];
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    if (url === '/api/events' && body.event === 'page_view') recorded.push(body.data);
+    return Promise.resolve(new Response(null, { status: 202 }));
+  });
   vi.stubGlobal('umami', {
     track: (change: (payload: object) => Record<string, unknown>) => sent.push(change(own())),
   });
@@ -124,6 +132,77 @@ describe('page views', () => {
     vi.stubGlobal('umami', undefined);
     await open('/pricing');
     await expect(wait()).resolves.not.toThrow();
+  });
+});
+
+describe('page views in our own table', () => {
+  it('has one for each page, with the route and the page before it', async () => {
+    await open(`/reset-password?token=${TOKEN}`);
+    await wait();
+    await go(`/invite/${TOKEN}`);
+    await wait();
+    await go('/pricing?utm_source=mail');
+    await wait();
+    const { origin } = window.location;
+    expect(recorded).toEqual([
+      { path: '/reset-password' },
+      { path: '/invite/:token', referrer: `${origin}/reset-password` },
+      { path: '/pricing', referrer: `${origin}/invite/:token` },
+    ]);
+  });
+
+  it('has the site that the visitor came from', async () => {
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://news.example/x?q=1');
+    await open('/');
+    await wait();
+    expect(recorded).toEqual([{ path: '/', referrer: 'https://news.example/x' }]);
+  });
+
+  it('does not wait for the script of Umami', async () => {
+    vi.stubGlobal('umami', undefined);
+    await open('/pricing');
+    await wait();
+    await go('/blog');
+    await wait();
+    expect(recorded.map(({ path: page }) => page)).toEqual(['/pricing', '/blog']);
+  });
+
+  it('counts a page that only forwards as nothing', async () => {
+    await open('/dashboard');
+    await go('/auth/login?returnTo=/dashboard');
+    await wait();
+    expect(recorded.map(({ path: page }) => page)).toEqual(['/auth/login']);
+  });
+
+  it('has one for a page that replaces its address, and Umami too when its script is late', async () => {
+    const { umami } = window as unknown as { umami: unknown };
+    vi.stubGlobal('umami', undefined);
+    const script = document.createElement('script');
+    script.dataset.websiteId = 'w';
+    document.head.append(script);
+    await open('/report/a');
+    await wait();
+    const { continuePageView } = await import('./page-views');
+    await act(async () => {
+      continuePageView();
+      window.history.replaceState(null, '', '/dashboard/report/a');
+    });
+    await wait();
+    vi.stubGlobal('umami', umami);
+    await act(async () => script.dispatchEvent(new Event('load')));
+    script.remove();
+    expect(recorded.map(({ path: page }) => page)).toEqual(['/report/:jobId']);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('an automated browser', () => {
+  it('sends nothing to Umami, and our own table still gets the page', async () => {
+    vi.stubGlobal('navigator', { userAgent: 'Chrome', webdriver: true });
+    await open('/pricing');
+    await wait();
+    expect(sent).toEqual([]);
+    expect(recorded).toHaveLength(1);
   });
 });
 

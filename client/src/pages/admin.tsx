@@ -62,6 +62,7 @@ import { DomainAnalysisReset } from '@/components/admin/domain-analysis-reset';
 import { RateLimitReset } from '@/components/admin/rate-limit-reset';
 import { HelpInsightsCard } from '@/components/admin/help-insights-card';
 import { ClientErrorsCard } from '@/components/admin/client-errors-card';
+import { FunnelCard } from '@/components/admin/funnel-card';
 import { RichTextEditor } from '@/components/rich-text-editor';
 import { HELP_CATEGORIES } from '@shared/helpCategories';
 import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
@@ -2546,7 +2547,6 @@ function AnalyticsTab() {
       return res.json();
     },
   });
-  const { data: funnel } = useQuery<any>({ queryKey: ['/api/admin/analytics/funnel'] });
   const { data: referrers = [] } = useQuery<any[]>({
     queryKey: ['/api/admin/analytics/referrers'],
   });
@@ -2602,8 +2602,10 @@ function AnalyticsTab() {
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>Scan Success Rate</CardDescription>
-            <CardTitle>{overview?.scanSuccessRate ?? 0}%</CardTitle>
+            <CardDescription>Scan Success Rate (30d)</CardDescription>
+            <CardTitle>
+              {overview?.scanSuccessRate == null ? '-' : `${overview.scanSuccessRate}%`}
+            </CardTitle>
           </CardHeader>
         </Card>
       </div>
@@ -2706,34 +2708,10 @@ function AnalyticsTab() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <FunnelCard />
         <Card>
           <CardHeader>
-            <CardTitle>Conversion Funnel</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {['visitors', 'signups', 'firstScan', 'repeatScan', 'paidUsers'].map((key) => {
-              const max = Math.max(1, funnel?.visitors || 1);
-              const value = funnel?.[key] || 0;
-              return (
-                <div key={key}>
-                  <div className="flex justify-between text-sm">
-                    <span>{key}</span>
-                    <span>{value}</span>
-                  </div>
-                  <div className="h-2 bg-slate-100 rounded">
-                    <div
-                      className="h-2 bg-blue-500 rounded"
-                      style={{ width: String((value / max) * 100) + '%' }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Top Referrers</CardTitle>
+            <CardTitle>Top Referrers (30 days)</CardTitle>
           </CardHeader>
           <CardContent>
             <table className="w-full text-sm">

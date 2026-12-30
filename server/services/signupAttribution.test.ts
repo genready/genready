@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Request } from 'express';
 
 // A signup carries the campaign of the visit that led to it. The link between
 // the visit and the signup is the daily visitor hash, never a browser-stored
@@ -102,8 +103,19 @@ describe('recordSignup', () => {
 });
 
 describe('signupRequest', () => {
+  it('passes the internal mark of the browser on to the event', async () => {
+    const req = { headers: {}, cookies: { gr_internal: '1' } } as unknown as Request;
+    const track = vi.fn().mockResolvedValue(undefined);
+    await recordSignup(
+      { userId: 'u1', method: 'password', ...signupRequest(req) },
+      async () => null,
+      track,
+    );
+    expect(track.mock.calls[0][0].signals.internalBrowser).toBe(true);
+  });
+
   it('reads the address and user agent the way the events route does', () => {
     const req = { ip: '::ffff:203.0.113.77', headers: { 'user-agent': 'Firefox' } } as any;
-    expect(signupRequest(req)).toEqual({ ipAddress: '203.0.113.77', userAgent: 'Firefox' });
+    expect(signupRequest(req)).toMatchObject({ ipAddress: '203.0.113.77', userAgent: 'Firefox' });
   });
 });

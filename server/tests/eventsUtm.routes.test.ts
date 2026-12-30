@@ -42,6 +42,17 @@ beforeEach(() => {
   mockTrackEvent.mockResolvedValue(undefined);
 });
 
+describe('POST /api/events from an automated browser', () => {
+  it('passes the signal on and does not store it in the data', async () => {
+    await request(makeApp())
+      .post('/api/events')
+      .send({ event: 'page_view', data: { path: '/' }, automated: true });
+    const call = mockTrackEvent.mock.calls[0][0];
+    expect(call.signals.automated).toBe(true);
+    expect(call.eventData).toEqual({ path: '/' });
+  });
+});
+
 describe('POST /api/events campaign tags', () => {
   it('stores the utm tags sent in the body', async () => {
     const res = await request(makeApp())

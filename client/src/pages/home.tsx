@@ -92,10 +92,6 @@ function CloudHome() {
   }>({});
 
   useEffect(() => {
-    trackEvent('page_view', {
-      referrer: document.referrer || null,
-      path: window.location.pathname,
-    });
     setPageSEO({
       title: "GenReady - AI Readiness Analyzer | Check Your Website's AI Visibility",
       description:

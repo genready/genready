@@ -24,6 +24,7 @@ const PLACEHOLDER = 'an example of an address, not a link';
 /** The number of texts in the file, and why a self-hosted copy does not show them. */
 const OTHER_FILES: Record<string, [number, string]> = {
   'App.tsx': [32, 'the routes: isHiddenPage() stands before all of them'],
+  'components/admin/funnel-card.tsx': [1, 'the step is shown through <CloudOnly>'],
   'components/ai-bots/ai-bots-section.tsx': [1, 'a key of the code'],
   'components/ai-bots/test-fixtures.ts': [1, PLACEHOLDER],
   'components/app-sidebar/sidebar-footer.tsx': [2, 'shown through <CloudPageLink>'],
