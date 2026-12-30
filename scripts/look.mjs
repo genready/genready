@@ -515,10 +515,11 @@ async function checkSiteScan(browser, visitor) {
     'the server sends the last complete scan',
     answer?.lastCompleteSiteAnalysis?.id === one.id,
   );
+  const shown = await page.locator('main').first().innerText();
   expectThat(
-    'the page still shows the score',
-    (await page.getByTestId('text-hostname').count()) > 0 ||
-      /overall/i.test(await page.locator('main').first().innerText()),
+    'the overview still shows the score',
+    /Site Health Score/i.test(shown),
+    shown.slice(-300).replace(/\n/g, ' '),
   );
   await page.goto(`/dashboard/domains/${siteId}/issues`);
   await shot(page, 'wide', 'site-second-issues', true);
