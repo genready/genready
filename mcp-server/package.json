@@ -1,10 +1,10 @@
 {
   "name": "@genready/mcp-server",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "mcpName": "io.github.odb366/genready",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/odb366/genready-mcp-server.git"
+    "url": "git+https://github.com/genready/genready-mcp-server.git"
   },
   "description": "GenReady MCP server: scan websites for AI readiness and get a fix checklist your coding agent can act on, from Claude Desktop, Claude Code, Cursor, Windsurf or any stdio MCP client.",
   "main": "dist/index.js",
