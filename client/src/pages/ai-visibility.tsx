@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import { BRIEFS_PER_MONTH, GAP_LIST_SIZE, GAP_WINDOW_DAYS, PROVE_WEEKS } from '@shared/aiGaps';
-import { MAX_TRACK_PROMPTS, SETUP_PROMPTS } from '@shared/aiTracking';
+import { AI_ENGINES, MAX_TRACK_PROMPTS, SETUP_PROMPTS, SNAPSHOT_PROMPTS } from '@shared/aiTracking';
 import { PLANS, TRIAL_DAYS } from '@shared/plans';
 import { PlacesExample } from '@/components/public/examples/places';
 import { VisibilityExample } from '@/components/public/examples/visibility';
@@ -67,7 +67,7 @@ const QUESTIONS: readonly Question[] = [
   },
   {
     question: 'Can I try it for free?',
-    answer: `It is part of the ${soldPlanNames()} plans, from $${PLANS.pro1.monthlyPrice} a month, and of their ${TRIAL_DAYS}-day free trial. The Free plan does not track AI answers.`,
+    answer: `Yes. A free account gets one AI snapshot: we ask ${SNAPSHOT_PROMPTS} questions in ${AI_ENGINES.length} AI engines and count the answers that name you. Scan a page of your site and start it on the report. Tracking is part of the ${soldPlanNames()} plans, from $${PLANS.pro1.monthlyPrice} a month, and of their ${TRIAL_DAYS}-day free trial.`,
   },
 ];
 

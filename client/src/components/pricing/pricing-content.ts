@@ -14,7 +14,7 @@ import {
 } from '@shared/plans';
 import { CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
 import { BRIEFS_PER_MONTH, GAP_LIST_SIZE } from '@shared/aiGaps';
-import { AI_ENGINES, MAX_TRACK_PROMPTS } from '@shared/aiTracking';
+import { AI_ENGINES, MAX_TRACK_PROMPTS, SNAPSHOT_PROMPTS } from '@shared/aiTracking';
 import { formatMoney, type DisplayCurrency } from '@/lib/currency';
 
 /* ─── Plan families and sizes (all numbers come from PLANS) ─── */
@@ -266,6 +266,12 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
     {
       category: 'AI visibility',
       rows: [
+        {
+          label: `Free AI snapshot: ${SNAPSHOT_PROMPTS} questions in ${AI_ENGINES.length} AI engines, one time`,
+          values: perPlan((_, key) =>
+            hasFeature(key, 'tracking.citations') ? 'Tracking replaces it' : '1',
+          ),
+        },
         {
           label: `Questions we ask in ${AI_ENGINES.length} AI engines, 3 days a week`,
           values: trackingOnly(`Up to ${MAX_TRACK_PROMPTS} for each site`),

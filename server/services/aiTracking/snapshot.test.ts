@@ -17,6 +17,8 @@ interface World {
   /** The joined row of the domain, its owner and the snapshot. Null: not a live domain of the user. */
   state?: Record<string, unknown> | null;
   reports?: string[];
+  /** The report of the request, when the account can use it. */
+  oneReport?: string;
   /** What the insert of a snapshot returns. Null: another request was first. */
   inserted?: string | null;
   requeued?: boolean;
@@ -36,6 +38,8 @@ function database(w: World = {}) {
   };
   h.query.mockImplementation(async (text: string) => {
     if (text.includes('AS runs_domain_id')) return { rows: w.state === null ? [] : [state] };
+    if (text.includes('FROM analysis_reports WHERE id ='))
+      return { rows: w.oneReport ? [{ url: w.oneReport }] : [] };
     if (text.includes('FROM analysis_reports'))
       return { rows: (w.reports ?? []).map((url) => ({ url })) };
     if (text.includes('INSERT INTO ai_snapshots')) {
@@ -61,8 +65,30 @@ describe('requestSnapshot', () => {
     database({ reports: ['https://www.Example.com/pricing'], inserted: 'queued' });
     expect(await request()).toBe('queued');
     expect(calls('INSERT INTO ai_snapshots')).toEqual([
-      ['u1', 'd1', 'example.com', NOW, new Date('2026-11-15T10:00:00Z')],
+      ['u1', 'd1', 'example.com', NOW, new Date('2026-11-15T10:00:00Z'), null],
     ]);
+  });
+
+  it('a request from one report uses only that report and keeps its id', async () => {
+    database({ oneReport: 'https://www.example.com/a', inserted: 'queued' });
+    expect(await requestSnapshot('u1', 'd1', NOW, 'r1')).toBe('queued');
+    expect(calls('FROM analysis_reports')).toEqual([['r1', 'u1']]);
+    expect(calls('INSERT INTO ai_snapshots')[0]).toEqual([
+      'u1',
+      'd1',
+      'example.com',
+      NOW,
+      new Date('2026-11-15T10:00:00Z'),
+      'r1',
+    ]);
+  });
+
+  it('a request from a report that the account cannot use, or of another host, is not eligible', async () => {
+    for (const oneReport of [undefined, 'https://blog.example.com/a']) {
+      database({ oneReport, reports: ['https://example.com/'], inserted: 'queued' });
+      expect(await requestSnapshot('u1', 'd1', NOW, 'r1')).toBe('not_eligible');
+    }
+    expect(calls('INSERT')).toEqual([]);
   });
 
   it('a paid owner is not eligible', async () => {

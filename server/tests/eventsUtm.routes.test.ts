@@ -112,6 +112,7 @@ describe('POST /api/events upgrade prompt and AI bot events', () => {
   it.each([
     'search_console_upgrade_prompt_seen',
     'ai_visibility_upgrade_prompt_seen',
+    'ai_snapshot_offer_shown',
     'ai_bots_upgrade_prompt_seen',
     'ai_bots_refused_shown',
     'ai_bots_block_marked_intentional',

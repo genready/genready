@@ -64,6 +64,14 @@ describe('the page about AI visibility', () => {
     expect(text).not.toMatch(/a plan for each place|guarantee|will be cited/i);
   });
 
+  it('says what a free account gets, and that tracking needs a paid plan', () => {
+    expect(text).toContain(
+      'A free account gets one AI snapshot: we ask 5 questions in 4 AI engines',
+    );
+    expect(text).toContain('Tracking is part of the');
+    expect(text).not.toContain('The Free plan does not track AI answers');
+  });
+
   it('shows three places that nobody can click, because nothing would happen', () => {
     const example = part('places').find('[inert]');
     expect(example).toHaveLength(1);

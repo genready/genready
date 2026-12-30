@@ -82,6 +82,24 @@ export interface SnapshotView {
   prompts: string[];
 }
 
+/**
+ * What a page report says about the free snapshot. `hidden`: no card, because no
+ * snapshot can start from this report. `other_site`: the one snapshot or the one
+ * site place of the account is used. `taken`: another account has verified the site.
+ */
+export type SnapshotOfferState =
+  'hidden' | 'sign_up' | 'available' | 'queued' | 'running' | 'done' | 'other_site' | 'taken';
+
+export interface SnapshotOffer {
+  state: SnapshotOfferState;
+  /** The host of the report. */
+  hostname: string;
+  /** The site of the snapshot. For `other_site` the site that is in the way, null when it is removed. */
+  site: { id: string; hostname: string } | null;
+  /** Only for `done`. */
+  view: SnapshotView | null;
+}
+
 /** The numbers of one engine in one week, without the branded prompts. A percentage is 0 to 100. */
 export interface EngineWeek {
   engine: AiEngine;

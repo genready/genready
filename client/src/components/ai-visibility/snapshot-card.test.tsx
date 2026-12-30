@@ -77,7 +77,7 @@ describe('SnapshotCard', () => {
   it('not_eligible says why, and what to do', async () => {
     await show(snapshot({ status: 'not_eligible' }));
     expect(pageText()).toContain('This site has no AI snapshot');
-    expect(pageText()).toContain('one snapshot for each account');
+    expect(pageText()).toContain('Each account gets one snapshot');
     expect(document.querySelector('a[href$="/pricing"]')?.textContent).toBe('See plans');
     expect(trackEvent).toHaveBeenCalledTimes(1);
   });
