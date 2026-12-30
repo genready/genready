@@ -154,6 +154,23 @@ describe('the tabs of a page report', () => {
     }
     expect(mainButtons(part('Summary'))).toEqual(['See how to fix this']);
   });
+
+  it('gives the main button to the free AI snapshot, but not before an urgent problem', async () => {
+    const offer = (state: string) => ({
+      [`/api/report/${REPORT}/ai-snapshot`]: {
+        body: { success: true, data: { state, hostname: 'example.com', site: null, view: null } },
+      },
+    });
+    await openReport({ user: person('free'), inApp: true, routes: offer('available') });
+    expect(mainButtons(part('Summary'))).toEqual(['Ask the AI engines']);
+    cleanup();
+    await openReport({
+      report: { ownerPaid: false, locked: ['fixFiles'] },
+      routes: offer('sign_up'),
+    });
+    expect(mainButtons(part('Summary'))).toEqual(['See how to fix this']);
+    expect(byTestId('snapshot-offer')?.textContent).toContain('Create a free account');
+  });
 });
 
 describe('Summary', () => {

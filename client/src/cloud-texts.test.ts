@@ -44,8 +44,8 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'lib/add-domain-errors.ts': [5, NOT_FOR_SELFHOST],
   'lib/ai-bots.ts': [3, 'used through cloudPage() and in the upgrade card'],
   'lib/ai-visibility.ts': [
-    4,
-    'the upgrade card, a limit that a copy does not have, and a content plan',
+    7,
+    'the upgrade card, a limit that a copy does not have, a content plan, and the snapshot card of a report in <CloudOnly>',
   ],
   'lib/plan-texts.ts': [1, 'only the public pages and the plan cards of the cloud use it'],
   'layouts/dashboard-layout.tsx': [

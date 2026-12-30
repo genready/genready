@@ -5,9 +5,11 @@
  */
 import { BRIEFS_PER_MONTH, GAP_WINDOW_DAYS } from '@shared/aiGaps';
 import {
+  AI_ENGINES,
   ANSWER_TEXT_RETENTION_DAYS,
   MAX_BRANDED_PROMPTS,
   MAX_TRACK_PROMPTS,
+  SNAPSHOT_PROMPTS,
   type AiEngine,
   type PromptGroup,
 } from '@shared/aiTracking';
@@ -220,9 +222,36 @@ export const RESULT_LABELS: Record<RunResult, string> = {
   pending: 'Waiting',
 };
 
+/** The free snapshot on a page report. */
+export const OFFER_COPY = {
+  title: 'See if AI answers name your brand',
+  text: (hostname: string) =>
+    `We ask ${AI_ENGINES.length} AI engines ${SNAPSHOT_PROMPTS} questions about the topics of ${hostname} and count the answers that name you. Each account gets this check once, for free.`,
+  signUp: 'Create a free account',
+  start: 'Ask the AI engines',
+  addsSite: (hostname: string) =>
+    `This adds ${hostname} to your account. A free account has one site.`,
+  startError: 'The check did not start. Try again.',
+  running: (hostname: string) => `We are asking ${AI_ENGINES.length} AI engines about ${hostname}`,
+  wait: 'We email you when the result is ready. It also shows here, so you can close this page.',
+  usedTitle: 'Your free AI snapshot is for another site',
+  oneSite: 'A free account has one site and one AI snapshot.',
+  openSite: (hostname: string) => `Open ${hostname}`,
+  usedOnRemovedSite: 'You used it for a site that you removed.',
+  takenTitle: 'No AI snapshot for this site',
+  taken: (hostname: string) =>
+    `Another account has verified ${hostname}, so you cannot add it to yours.`,
+};
+
 // --- Numbers ------------------------------------------------------------------------
 
 export function snapshotLine(mentioned: number, answers: number): string {
+  if (answers > 1 && mentioned === 0) {
+    return `None of the ${formatCount(answers)} AI answers names your brand`;
+  }
+  if (answers > 1 && mentioned === answers) {
+    return `Your brand appears in all ${formatCount(answers)} AI answers`;
+  }
   return `Your brand appears in ${formatCount(mentioned)} of ${formatCount(answers)} AI answers`;
 }
 
