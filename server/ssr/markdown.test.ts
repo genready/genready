@@ -105,6 +105,17 @@ describe('markdown middleware', () => {
     expect(res.body.trimStart().startsWith('<')).toBe(false);
   });
 
+  it('starts a guide with its title and not with the breadcrumb', async () => {
+    const page = PAGE_HTML.replace(
+      '<main>',
+      '<main><nav aria-label="Breadcrumb"><a href="/">Home</a><span>Pricing</span></nav>',
+    ).replace('</main>', '<nav aria-label="Related pages"><a href="/bot">Our bot</a></nav></main>');
+    const res = fakeRes();
+    await createMarkdownMiddleware({ renderApp: async () => page })(get('/pricing'), res, vi.fn());
+    expect(res.body).toMatch(/^# Pricing\n/);
+    expect(res.body).toContain('[Our bot](/bot)');
+  });
+
   it('serves a published article from its stored HTML', async () => {
     vi.mocked(storage.getArticleBySlug).mockResolvedValue(ARTICLE as any);
     const res = fakeRes();
@@ -142,7 +153,7 @@ describe('markdown middleware', () => {
     vi.mocked(storage.getArticles).mockResolvedValue({ articles: [ARTICLE], total: 1 } as any);
     const res = fakeRes();
     await mw()(get('/help'), res, vi.fn());
-    expect(res.body).toContain('# Help center');
+    expect(res.body).toMatch(/^# Docs and help\n/);
     expect(res.body).toContain(
       '- [Markdown for agents](https://genready.ai/help/markdown-content-negotiation): Send a markdown version of your pages.',
     );
