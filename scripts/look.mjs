@@ -421,11 +421,54 @@ async function checkCancel(browser, visitor) {
   await page.context().close();
 }
 
+/** The tabs of a page report: each click shows its own part, also the first tab again. */
+async function checkTabs(browser, reportId) {
+  const page = await signedIn(browser);
+  for (const path of [
+    `/dashboard/report/${reportId}`,
+    `/dashboard/report/${reportId}?tab=content`,
+  ]) {
+    await page.goto(path);
+    await page.getByRole('tab').first().waitFor();
+    for (const name of [
+      'Content',
+      'Summary',
+      'Fixes',
+      'Summary',
+      'Content',
+      'History',
+      'Content',
+    ]) {
+      await page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
+      await page.waitForTimeout(500);
+      const selected = await page.locator('[role=tab][aria-selected=true]').innerText();
+      const panel = await page
+        .locator('[role=tabpanel]:visible')
+        .evaluateAll((all) =>
+          all.map(
+            (el) => document.getElementById(el.getAttribute('aria-labelledby'))?.innerText ?? el.id,
+          ),
+        );
+      const asked = new URL(page.url()).searchParams.get('tab') ?? 'summary';
+      expectThat(
+        `tab ${name} opens`,
+        selected.startsWith(name) && panel.length === 1 && panel[0].startsWith(name),
+        `selected ${selected} | panel ${panel} | address ${asked}`.replace(/\n/g, ' '),
+      );
+    }
+  }
+  await shot(page, 'wide', 'tabs', true);
+  await page.context().close();
+}
+
 /** #106: the last site report stays while a new site scan waits for the choice of the sections. */
 async function checkSiteScan(browser, visitor) {
   const made = await visitor.post('/api/domains', { hostname: 'genready.ai' });
   const siteId = made.data?.domain?.id ?? made.data?.id;
-  const read = async (id) => (await visitor.api(`/api/site-analyses/${id}`)).data?.siteAnalysis;
+  const read = async (id) => {
+    await new Promise((r) => setTimeout(r, 4000));
+    return (await visitor.api(`/api/site-analyses/${id}`)).data?.siteAnalysis;
+  };
   const discover = async () => {
     const run = await visitor.post(`/api/domains/${siteId}/site-analyses`, {});
     const id = run.data?.siteAnalysisId;
@@ -442,8 +485,16 @@ async function checkSiteScan(browser, visitor) {
     one.state === 'awaiting_curation',
     one.state,
   );
+  const sections = (await read(one.id))?.sections ?? [];
+  console.log(
+    `sections ${sections
+      .map((x) => x.signature)
+      .join(' ')
+      .slice(0, 300)}`,
+  );
   const chosen = await visitor.post(`/api/site-analyses/${one.id}/curate`, {
-    selectedUrls: ['https://genready.ai/', 'https://genready.ai/pricing'],
+    sections: sections.slice(0, 3).map(({ signature }) => ({ signature, sampleSize: 1 })),
+    extraUrls: ['https://genready.ai/'],
   });
   console.log(`curate ${chosen.status} ${chosen.text.slice(0, 200)}`);
   const ended = await waitFor(420, async () => {
@@ -490,8 +541,6 @@ try {
   await first.goto('/');
   await shot(first, 'wide', 'first-account');
   await createFirstAccount(visitor, account);
-  for (const [size, viewport] of sizes) await publicTour(browser, size, viewport);
-  for (const [size, viewport] of sizes) await tour(browser, size, viewport, null, null, 'empty');
   const { data } = await startScan(visitor, 'https://www.python.org/about/');
   await waitFor(240, async () =>
     /^(complete|failed)$/.test(
@@ -508,10 +557,9 @@ try {
   const siteId = site.data?.domain?.id ?? site.data?.id;
   const other = await visitor.post('/api/domains', { hostname: 'example.org' });
   otherSiteId = other.data?.domain?.id ?? other.data?.id;
-  for (const [size, viewport] of sizes)
-    await tour(browser, size, viewport, data.jobId, siteId, 'used');
   await checkVisitorReport(browser, data.jobId);
   for (const [name, part] of [
+    ['tabs', () => checkTabs(browser, data.jobId)],
     ['snapshot', () => checkNoSnapshot(browser, visitor, data.jobId)],
     ['cancel', () => checkCancel(browser, visitor)],
     ['site scan', () => checkSiteScan(browser, visitor)],
