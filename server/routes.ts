@@ -15,6 +15,7 @@ import searchConsoleRouter from './routes/searchConsole';
 import cloudflareRouter from './routes/cloudflare';
 import aiBotsRouter from './routes/aiBots';
 import botListsRouter from './routes/botLists';
+import aiSnapshotOfferRouter from './routes/aiSnapshotOffer';
 import aiVisibilityRouter from './routes/aiVisibility';
 import aiGapsRouter from './routes/aiGaps';
 import settingsRouter from './routes/settings';
@@ -133,6 +134,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(aiBotsRouter);
   app.use(botListsRouter);
   app.use(aiVisibilityRouter);
+  app.use(aiSnapshotOfferRouter);
   app.use(aiGapsRouter);
   app.use(settingsRouter);
   app.use(articlesRouter);

@@ -330,6 +330,10 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
         'snapshot',
         request(app).get(`/api/domains/${id}/ai-visibility/snapshot`).set('Cookie', clientCookie),
       ],
+      [
+        'snapshot from a page report',
+        post('/api/report/00000000-0000-4000-8000-000000000000/ai-snapshot', {}),
+      ],
       ['countries', request(app).get('/api/ai-visibility/countries').set('Cookie', clientCookie)],
       ['brief', post(`/api/domains/${id}/ai-visibility/briefs`, { placeKey: 'https://x.test/x' })],
       [
