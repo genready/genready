@@ -38,6 +38,14 @@ describe('internalUserIds', () => {
     expect(sql).toMatch(/split_part\(lower\("users"\."email"\), '@', 2\) in \(\$4\)/);
   });
 
+  // The admin of a copy is the person who scans.
+  it('does not count the admin of a self-hosted copy as internal', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('INTERNAL_ACCOUNTS', 'a@x.test');
+    await internalUserIds();
+    expect(query().params).toEqual(['internal', 'a@x.test']);
+  });
+
   it('keeps the answer for 5 minutes', async () => {
     vi.useFakeTimers();
     await internalUserIds();

@@ -26,6 +26,16 @@ describe('classifyTraffic by user agent', () => {
       'person',
       'Mozilla/5.0 (iPhone; CPU iPhone OS 19_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.2 Mobile/15E148 Safari/604.1',
     ],
+    // Real browsers that send the full version, with their own name.
+    [
+      'person',
+      'Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/31.0.0.10.60 Chrome/120.0.6099.210 VR Safari/537.36',
+    ],
+    [
+      'person',
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) QtWebEngine/6.8.2 Chrome/122.0.6261.171 Safari/537.36',
+    ],
+    ['person', WIN + 'Some-App/2.1.0 Chrome/130.0.6723.191 Electron/33.4.0 Safari/537.36'],
     ['person', undefined],
     ['person', ''],
     // Playwright sends the full version.

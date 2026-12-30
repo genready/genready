@@ -187,6 +187,7 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
         view(`https://${site}/x`, 'person'),
         view(`https://${site}/y`, 'bot'),
         view('https://genready.ai/blog', 'person'),
+        view('https://www.genready.ai/blog', 'person'),
         { type: 'page_view', traffic: 'person', data: { utm: { utm_source: `mail-${run}` } } },
         { type: 'page_view', traffic: 'bot', data: { utm: { utm_source: `spam-${run}` } } },
       );
@@ -241,7 +242,8 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       m.db.execute(m.sql`
         INSERT INTO app_events (event_type, traffic, session_id, user_agent)
         VALUES (${type}, ${traffic}, ${`${run}-${session}`}, ${userAgent})`);
-    const PLAYWRIGHT = 'Mozilla/5.0 (X11; Linux x86_64) Chrome/156.0.8078.4 Safari/537.36';
+    const PLAYWRIGHT =
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36';
 
     it('are written only with --write, and a label that exists stays', async () => {
       const { labelOldEvents } = await import('../../scripts/label-old-events');

@@ -83,7 +83,8 @@ export async function getFunnel(days: number): Promise<Funnel> {
 
 /** Where people come from: the site of the page before, or `utm:` and the source of the campaign. */
 export async function getReferrers(days: number): Promise<ReferrerRow[]> {
-  const own = [new URL(ownAddress()).hostname, 'localhost', '127.0.0.1'];
+  const host = new URL(ownAddress()).hostname;
+  const own = [host, `www.${host}`, 'localhost', '127.0.0.1'];
   const { rows } = await db.execute(sql`
     with views as (
       select event_data

@@ -1,6 +1,7 @@
 import { eq, inArray, or, sql } from 'drizzle-orm';
 import { users } from '@shared/schemas/auth';
 import { db } from '../db';
+import { isSelfHosted } from '../selfHost/mode';
 
 const KEEP_MS = 5 * 60_000;
 
@@ -31,7 +32,8 @@ async function load(): Promise<string[]> {
     .from(users)
     .where(
       or(
-        eq(users.role, 'admin'),
+        // The admin of a self-hosted copy is the person who uses it.
+        isSelfHosted() ? undefined : eq(users.role, 'admin'),
         eq(users.plan, 'internal'),
         emails.length ? inArray(email, emails) : undefined,
         domains.length ? inArray(sql`split_part(${email}, '@', 2)`, domains) : undefined,
@@ -41,7 +43,8 @@ async function load(): Promise<string[]> {
 }
 
 /**
- * The accounts of the team: admins, the plan "internal" and INTERNAL_ACCOUNTS.
+ * The accounts of the team: admins of the cloud, the plan "internal" and
+ * INTERNAL_ACCOUNTS.
  * Their use of GenReady is not counted as use by customers. Never rejects.
  */
 export async function internalUserIds(): Promise<string[]> {

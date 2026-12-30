@@ -27,9 +27,10 @@ const ASSISTANT =
 // CUBOT is a phone brand.
 const BOT =
   /(?<!cu)bot|crawl|spider|headless|externalhit|externalagent|webindexer|googleother|python|curl/i;
-// Since version 110 a desktop Chrome sends `Chrome/159.0.0.0`. Only an
-// automated one (Playwright, Puppeteer) still sends the full version.
-const FULL_VERSION = /Chrome\/(\d+)\.0\.[1-9]\d*\.\d+/;
+// Since version 110 a desktop Chrome sends `Chrome/159.0.0.0`. An automated one
+// (Playwright, Puppeteer) still sends the full version. Real browsers that do so
+// too (Quest, Qt, Electron) add their own name, so only the plain form counts.
+const FULL_VERSION = /\(KHTML, like Gecko\) Chrome\/(\d+)\.0\.[1-9]\d*\.\d+ Safari\/537\.36$/;
 const FIRST_REDUCED_VERSION = 110;
 
 function isAutomatedChrome(userAgent: string): boolean {
