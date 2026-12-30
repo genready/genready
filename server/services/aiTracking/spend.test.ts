@@ -324,18 +324,60 @@ describe('maybeSendSpendAlert', () => {
         return Promise.resolve({ rows: rowsByLevel[level] ? [{ level }] : [] });
       }
       if (/DELETE FROM ai_spend_alerts/.test(text)) return Promise.resolve({ rows: [] });
+      if (/FROM ai_snapshots/.test(text)) return Promise.resolve({ rows: [{ waiting: '12' }] });
       return Promise.resolve({
         rows: [{ month_credits: monthCredits, snapshot_month_credits: '0', snapshots_today: '0' }],
       });
     };
   const deletes = () => queryMock.mock.calls.filter(([t]) => /DELETE FROM ai_spend_alerts/.test(t));
 
+  const inserts = () => queryMock.mock.calls.filter(([t]) => /INSERT INTO ai_spend_alerts/.test(t));
+
+  it('warns at 70% of the cap, and not before', async () => {
+    queryMock.mockImplementation(fresh({ 70: true }, '172500')); // 69%
+    await maybeSendSpendAlert('ok', now);
+    expect(sendAlertMock).not.toHaveBeenCalled();
+    queryMock.mockImplementation(fresh({ 70: true }, '175000')); // 70%
+    await maybeSendSpendAlert('ok', now);
+    expect(sendAlertMock).toHaveBeenCalledTimes(1);
+    expect(sendAlertMock.mock.calls[0][0]).toBe('AI tracking spend 70%');
+    queryMock.mockImplementation(fresh({ 70: false }, '175000'));
+    await maybeSendSpendAlert('ok', now);
+    expect(sendAlertMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('the 70% mail names the credits left, the waiting snapshots and the next step', async () => {
+    queryMock.mockImplementation(fresh({ 70: true }, '175000'));
+    await maybeSendSpendAlert('ok', now);
+    const text = sendAlertMock.mock.calls[0][1] as string;
+    expect(text).toContain('$70.00 of the $100.00 cap');
+    expect(text).toContain('75,000 credits are left');
+    expect(text).toContain('Free snapshots in the queue: 12');
+    expect(text).toContain('buy a larger cloro plan');
+    for (const name of [
+      'CLORO_MONTHLY_CAP_USD',
+      'CLORO_USD_PER_1K_CREDITS',
+      'AI_SNAPSHOT_MONTHLY_CAP_USD',
+    ])
+      expect(text).toContain(name);
+  });
+
+  it('sends the 70% mail also when the queue cannot be counted', async () => {
+    queryMock.mockImplementation((text: string, params?: unknown[]) =>
+      /FROM ai_snapshots/.test(text)
+        ? Promise.reject(new Error('read failed'))
+        : fresh({ 70: true }, '175000')(text, params),
+    );
+    await maybeSendSpendAlert('ok', now);
+    expect(sendAlertMock.mock.calls[0][1]).toContain('Free snapshots in the queue: unknown');
+  });
+
   it('sends the 85 alert once: no row back means no mail', async () => {
     queryMock.mockImplementation(fresh({ 85: true }));
     await maybeSendSpendAlert('high', now);
     expect(sendAlertMock).toHaveBeenCalledTimes(1);
     const text = sendAlertMock.mock.calls[0][1] as string;
-    expect(text).toMatch(/Raise CLORO_MONTHLY_CAP_USD in \.env to continue\.$/);
+    expect(text).toContain('buy a larger cloro plan');
     expect(text).toContain('has passed 85% of the cap');
     sendAlertMock.mockClear();
     queryMock.mockImplementation(fresh({ 85: false }));
@@ -343,13 +385,17 @@ describe('maybeSendSpendAlert', () => {
     expect(sendAlertMock).not.toHaveBeenCalled();
   });
 
-  it('a capped call also sends the missing 85 alert', async () => {
-    queryMock.mockImplementation(fresh({ 85: true, 100: true }));
-    await maybeSendSpendAlert('capped', now);
+  it('a later level also sends the missing earlier ones', async () => {
+    queryMock.mockImplementation(fresh({ 70: true, 85: true, 100: true }));
+    await maybeSendSpendAlert('high', now);
+    expect(inserts().map(([, p]) => p[1])).toEqual([70, 85]);
     expect(sendAlertMock).toHaveBeenCalledTimes(2);
-    const inserts = queryMock.mock.calls.filter(([t]) => /INSERT INTO ai_spend_alerts/.test(t));
-    expect(inserts.map(([, p]) => p[1])).toEqual([85, 100]);
-    expect(inserts[0][1][0]).toBe('2026-12-01');
+    queryMock.mockClear();
+    sendAlertMock.mockClear();
+    await maybeSendSpendAlert('capped', now);
+    expect(sendAlertMock).toHaveBeenCalledTimes(3);
+    expect(inserts().map(([, p]) => p[1])).toEqual([70, 85, 100]);
+    expect(inserts()[0][1][0]).toBe('2026-12-01');
   });
 
   it('inserts before it sends', async () => {
@@ -362,7 +408,7 @@ describe('maybeSendSpendAlert', () => {
       order.push('send');
     });
     await maybeSendSpendAlert('high', now);
-    expect(order).toEqual(['insert', 'send']);
+    expect(order).toEqual(['insert', 'insert', 'send']);
   });
 
   it('never throws when the database or the mailer fails', async () => {
@@ -376,14 +422,15 @@ describe('maybeSendSpendAlert', () => {
 
   describe('after the cap is raised in the middle of a month', () => {
     it('at level ok it deletes the alert rows of the month that are over 5 points above the used percentage, and sends nothing', async () => {
-      queryMock.mockImplementation(fresh({}, '175000')); // $70 of $100 = 70%
+      queryMock.mockImplementation(fresh({}, '150000')); // $60 of $100 = 60%
       await maybeSendSpendAlert('ok', now);
       expect(deletes()).toHaveLength(1);
       const [text, params] = deletes()[0];
       expect(params[0]).toBe('2026-12-01');
-      expect(params[1]).toBeCloseTo(70, 5);
+      expect(params[1]).toBeCloseTo(60, 5);
       expect(text).toMatch(/level = 100 AND \$2::float8 < 95/);
       expect(text).toMatch(/level = 85 AND \$2::float8 < 80/);
+      expect(text).toMatch(/level = 70 AND \$2::float8 < 65/);
       expect(sendAlertMock).not.toHaveBeenCalled();
       expect(queryMock.mock.calls.some(([t]) => /INSERT INTO ai_spend_alerts/.test(t))).toBe(false);
     });
@@ -396,7 +443,7 @@ describe('maybeSendSpendAlert', () => {
         return fresh({ 85: true })(text, params);
       });
       await maybeSendSpendAlert('high', now);
-      expect(order).toEqual(['delete', 'insert']);
+      expect(order).toEqual(['delete', 'insert', 'insert']);
     });
 
     it('does not delete on a capped call, so the level 100 row stays', async () => {
