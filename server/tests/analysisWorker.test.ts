@@ -821,7 +821,30 @@ describe('analysisWorker', () => {
       });
       await startAnalysisWorker('test-job-123');
       await waitForJob();
-      expect(refundApiCredit).toHaveBeenCalledWith(42);
+      expect(refundApiCredit).toHaveBeenCalledWith(42, 'site');
+    });
+
+    it('blames the website for a failed fetch, and us for a failure after it', async () => {
+      const finalScores = { apiKeyId: 'key-1', apiScope: 'full', apiUsageLogId: 42 };
+      mStorage.getAnalysisReport.mockResolvedValue(makeReport({ finalScores }));
+
+      mFetch.mockRejectedValueOnce(new Error('getaddrinfo ENOTFOUND example.invalid'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(refundApiCredit).toHaveBeenLastCalledWith(42, 'site');
+
+      const stalled = new ReadableStream({ pull: (c) => c.error(new Error('terminated')) });
+      mFetch.mockResolvedValueOnce({ ...makeFetchResponse(VALID_HTML), body: stalled });
+      vi.mocked(refundApiCredit).mockClear();
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(refundApiCredit).toHaveBeenLastCalledWith(42, 'site');
+
+      // The name of the error is the same as for a slow website.
+      mPerformDeterministicAnalysis.mockRejectedValueOnce(new Error('database timeout'));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(refundApiCredit).toHaveBeenLastCalledWith(42, 'internal');
     });
 
     it('should NOT call performDeterministicAnalysis when error detected', async () => {
@@ -1039,7 +1062,7 @@ describe('analysisWorker', () => {
     it('gives back the API credit and tells the webhook why', async () => {
       refuse();
       const failed = await scan({ finalScores });
-      expect(refundApiCredit).toHaveBeenCalledWith(42);
+      expect(refundApiCredit).toHaveBeenCalledWith(42, 'site');
       expect(notifyReportFailed).toHaveBeenCalledWith(
         'test-job-123',
         PAGE,
@@ -1262,37 +1285,80 @@ describe('analysisWorker', () => {
       );
     });
 
-    it('keeps the API metadata on the cloned-scores fallback too', async () => {
-      // The second cache write site, reached when the crawlability refresh
-      // throws. It had the same bug.
-      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
-      mCloneCachedResult.mockResolvedValue(true);
-      mAnalyzeCrawlability.mockRejectedValue(new Error('crawlability refresh failed'));
-
+    describe('when the page is unchanged', () => {
+      const oldChecks = { crawlability_analysis: { overallScore: 80 } };
       const routeMetadata = { apiScope: 'full', source: 'api', apiKeyId: 'key-2' };
-      mStorage.getAnalysisReport
-        .mockResolvedValueOnce(makeReport({ finalScores: routeMetadata }))
-        .mockResolvedValueOnce(
+      const writes = () => mStorage.updateAnalysisReport.mock.calls.map((c: any) => c[1]);
+      const completeWrites = () => writes().filter((w: any) => w.status === 'complete');
+
+      beforeEach(() => {
+        mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+        mCloneCachedResult.mockResolvedValue(true);
+        mStorage.getAnalysisReport.mockResolvedValue(
           makeReport({
             finalScores: routeMetadata,
-            deterministicData: { crawlability_analysis: { overallScore: 80 } },
+            deterministicData: oldChecks,
             aiPromptResults: {},
           }),
         );
+      });
 
-      await startAnalysisWorker('test-job-123');
-      await waitForJob();
+      it('is complete only together with the fresh crawlability check', async () => {
+        const fresh = { overallScore: 75 };
+        mAnalyzeCrawlability.mockImplementation(async () => {
+          expect(completeWrites()).toEqual([]);
+          return fresh;
+        });
 
-      const fallbackWrite = mStorage.updateAnalysisReport.mock.calls.find(
-        (c: any) =>
-          c[1]?.finalScores?._fromCache === true &&
-          c[1]?.finalScores?._crawlabilityRefreshed === undefined,
-      );
-      expect(fallbackWrite).toBeTruthy();
-      expect(fallbackWrite[1].finalScores).toMatchObject(routeMetadata);
-      expect(notifyReportCompleted).toHaveBeenCalledTimes(1);
-      expect(reconcileReportFindings).toHaveBeenCalledWith('test-job-123', {
-        regressionEmail: false,
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+
+        expect(mAnalyzeCrawlability).toHaveBeenCalled();
+        expect(completeWrites()).toHaveLength(1);
+        expect(completeWrites()[0].deterministicData.crawlability_analysis).toEqual(fresh);
+      });
+
+      // It used to end as complete with the old result of robots.txt.
+      it('scans the page in full when the fresh check fails', async () => {
+        mAnalyzeCrawlability
+          .mockRejectedValueOnce(new Error('crawlability refresh failed'))
+          .mockResolvedValue({ overallScore: 75 });
+
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+
+        expect(mPerformDeterministicAnalysis).toHaveBeenCalled();
+        expect(completeWrites()).toHaveLength(1);
+        expect(completeWrites()[0].finalScores).toMatchObject(routeMetadata);
+        expect(completeWrites()[0].finalScores._fromCache).toBeUndefined();
+        expect(notifyReportCompleted).toHaveBeenCalledTimes(1);
+        expect(reconcileReportFindings).toHaveBeenCalledTimes(1);
+      });
+
+      it('ends as failed when the full scan fails too', async () => {
+        mAnalyzeCrawlability.mockRejectedValue(new Error('crawlability check failed'));
+        mPerformDeterministicAnalysis.mockRejectedValue(new Error('no analysis'));
+
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+
+        expect(completeWrites()).toEqual([]);
+        expect(writes().at(-1)).toMatchObject({ status: 'failed' });
+        expect(notifyReportCompleted).not.toHaveBeenCalled();
+      });
+
+      it('stays cancelled when the cancel comes during the fresh check', async () => {
+        mAnalyzeCrawlability.mockImplementation(async () => {
+          mStorage.getAnalysisReport.mockResolvedValue(makeReport({ status: 'cancelled' }));
+          return { overallScore: 75 };
+        });
+
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+
+        expect(completeWrites()).toEqual([]);
+        expect(mPerformDeterministicAnalysis).not.toHaveBeenCalled();
+        expect(notifyReportCompleted).not.toHaveBeenCalled();
       });
     });
 
@@ -1358,38 +1424,6 @@ describe('analysisWorker', () => {
       expect(mAnalyzeCrawlability.mock.calls[0][2]).toMatchObject({
         extractableContentPercent: percent,
       });
-    });
-
-    it('should persist fromCache and snapshot on the fallback path when crawlability refresh fails', async () => {
-      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
-      mCloneCachedResult.mockResolvedValue(true);
-      // Force the first cache-clone path to throw so the worker falls back to
-      // the cloned report's stored scores — the SECOND cache-clone write site.
-      mAnalyzeCrawlability.mockRejectedValue(new Error('crawlability check failed'));
-      mStorage.getAnalysisReport.mockResolvedValue(
-        makeReport({
-          deterministicData: { crawlability_analysis: { overallScore: 80 } },
-          aiPromptResults: {},
-        }),
-      );
-
-      await startAnalysisWorker('test-job-123');
-      await waitForJob();
-
-      const calls = mStorage.updateAnalysisReport.mock.calls;
-      const cacheWrite = calls.find((c: any) => c[1]?.finalScores?._fromCache === true);
-      expect(cacheWrite).toBeTruthy();
-      // Fallback path never sets _crawlabilityRefreshed
-      expect(cacheWrite[1].finalScores._crawlabilityRefreshed).toBeUndefined();
-      expect(cacheWrite[1].fromCache).toBe(true);
-      const snapshot = cacheWrite[1].finalScores.snapshot;
-      expect(snapshot).toBeDefined();
-      expect(snapshot.overall).toBe(72);
-      expect(snapshot.contentScore).toBe(65);
-      // Fallback reads crawlability from the cloned report's deterministicData
-      expect(snapshot.crawlabilityScore).toBe(80);
-      expect(snapshot.criticalIssueCount).toBe(0);
-      expect(snapshot.contentBreakdown).toEqual({ overall: 6.5 });
     });
 
     it('should fall back to fresh analysis when clone fails', async () => {
@@ -2109,7 +2143,7 @@ describe('analysisWorker', () => {
         vi.mocked(refundApiCredit).mockClear();
         await cleanupStaleReports();
 
-        expect(refundApiCredit).toHaveBeenCalledExactlyOnceWith(7);
+        expect(refundApiCredit).toHaveBeenCalledExactlyOnceWith(7, 'internal');
         expect(notifyReportFailed).toHaveBeenCalledWith(
           'old',
           'https://x.test/',

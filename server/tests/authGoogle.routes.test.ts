@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
-import { postLoginPath } from '@shared/post-login';
+import { GOOGLE_SESSION_COOKIE, postLoginPath } from '@shared/post-login';
 import { MARKETING_CONSENT_TEXT } from '@shared/marketingConsent';
 import { SignupClosedError } from '../selfHost/signup';
 
@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
     deleteSessionsByUserId: vi.fn(),
     invalidatePasswordResetTokensForUser: vi.fn(),
     revokeApiCredentialsForUser: vi.fn(),
+    transferSessionReportsToUser: vi.fn(),
   },
   claimWithGoogle: vi.fn(),
   findUnclaimedByEmail: vi.fn(),
@@ -141,6 +142,56 @@ describe('the way back after Google', () => {
       .get(`/auth/google/callback?code=x&state=${state}`)
       .set('Cookie', cookies.join('; '));
     expect(res.headers.location).toBe(target);
+  });
+});
+
+describe('scans from before the sign-in with Google', () => {
+  const SESSION = 'a1'.repeat(32);
+  const signIn = async (session: string) => {
+    h.profile = profile({ email_verified: true });
+    h.claimWithGoogle.mockResolvedValue({ ...unclaimed, googleId: 'g-123', claimedAt: new Date() });
+    return request(await makeApp())
+      .get(`/auth/google/callback?code=x&state=${STATE}`)
+      .set('Cookie', `g-oauth-state=${STATE}; ${GOOGLE_SESSION_COOKIE}=${session}`);
+  };
+  const cleared = (res: request.Response) =>
+    ([] as string[])
+      .concat(res.headers['set-cookie'] ?? [])
+      .some((c) => c.startsWith(`${GOOGLE_SESSION_COOKIE}=;`) && c.includes('Path=/auth/google'));
+
+  it('moves the scans of this browser to the account, and forgets the cookie', async () => {
+    h.storage.transferSessionReportsToUser.mockResolvedValue(2);
+    const res = await signIn(SESSION);
+    expect(h.storage.transferSessionReportsToUser).toHaveBeenCalledWith(SESSION, 'u-wp');
+    expect(res.headers.location).toBe('/dashboard');
+    expect(cleared(res)).toBe(true);
+  });
+
+  it('signs in when the move fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.storage.transferSessionReportsToUser.mockRejectedValue(new Error('db down'));
+    const res = await signIn(SESSION);
+    expect(res.headers.location).toBe('/dashboard');
+    expect(authCookie(res)).toBe(true);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it.each(['', 'short', `${'a1'.repeat(32)}x`, 'Z'.repeat(64)])(
+    'ignores the value "%s"',
+    async (v) => {
+      expect((await signIn(v)).headers.location).toBe('/dashboard');
+      expect(h.storage.transferSessionReportsToUser).not.toHaveBeenCalled();
+    },
+  );
+
+  it('moves nothing when the callback is refused', async () => {
+    const res = await request(await makeApp())
+      .get('/auth/google/callback?code=x&state=wrong')
+      .set('Cookie', `g-oauth-state=${STATE}; ${GOOGLE_SESSION_COOKIE}=${SESSION}`);
+    expect(res.headers.location).toBe('/auth/login');
+    expect(h.storage.transferSessionReportsToUser).not.toHaveBeenCalled();
+    expect(cleared(res)).toBe(true);
   });
 });
 

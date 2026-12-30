@@ -312,19 +312,19 @@ const ReportSchema = z
     }),
     recommendations: z.array(RecommendationSchema).optional().openapi({
       description:
-        'The ten most severe items of `fixChecklist`, as short title and description pairs. Empty on Free keys (see `locked`).',
+        'The ten most severe items of `fixChecklist`, as short title and description pairs.',
     }),
     fixChecklist: z.array(z.record(z.unknown())).nullable().optional().openapi({
       description:
-        "Prioritized fix items (severity, category, metric, problem, fix) derived from the report. `null` when the `fixChecklist` section is locked for the caller's plan — see `locked`.",
+        'Prioritized fix items (severity, category, metric, problem, fix) derived from the report. Included on every plan.',
     }),
     locked: z
       .array(z.string())
       .optional()
       .openapi({
         description:
-          'Report section IDs withheld from this response because the API key\'s plan doesn\'t include them. Free-tier keys get scores and check statuses only, with this manifest listing what a paid key would additionally return (typically `["recommendations", "fixChecklist", "contentDetail"]`). Paid-plan keys receive full responses (`locked: []`). The section → feature mapping lives in `shared/reportSections.ts`.',
-        example: ['recommendations', 'fixChecklist', 'contentDetail'],
+          'Report section IDs withheld from this response because the API key\'s plan doesn\'t include them. Free-tier keys get the scores and the fix checklist, and this manifest names what a paid key returns in addition (`["contentDetail"]`: the text that we extract from the page). Paid-plan keys receive full responses (`locked: []`). The section → feature mapping lives in `shared/reportSections.ts`.',
+        example: ['contentDetail'],
       }),
     aiView: z
       .object({
@@ -663,7 +663,7 @@ you can poll. Set \`options.waitForCompletion: true\` to block until the analysi
 - \`content\` — Content quality only (~15-25s)
 - \`crawlability\` — Technical crawlability only (~10-15s)
 
-Every call counts once against your monthly allowance regardless of scope (${ALLOWANCES} a month — see \`GET /api/v1/usage\`). Free-tier keys get score-only responses with a \`locked\` manifest; paid plans get full responses including recommendations and the fix checklist.
+Every call counts once against your monthly allowance regardless of scope (${ALLOWANCES} a month — see \`GET /api/v1/usage\`). Free-tier keys get the scores and the fix checklist, with a \`locked\` manifest for the rest; paid plans get full responses.
 
 **Degraded sync:** the server caps how many \`waitForCompletion: true\` requests it will hold open concurrently. If that capacity is full when your request arrives, it silently degrades to the async flow — you get a \`202\` with a \`message\` noting the degradation instead of a blocking \`200\`. Always poll \`statusUrl\` as a fallback rather than assuming synchronous mode is guaranteed.`,
   security: [{ [bearerAuth.name]: [] }],
@@ -1644,7 +1644,7 @@ registry.registerPath({
   path: '/api/v1/domains',
   operationId: 'listDomains',
   tags: ['Domains'],
-  summary: 'List monitored domains',
+  summary: 'List your sites',
   description:
     'The domains on your account. Requires the `domain:read` scope ("Read site data"), which keys do not carry unless you enable it when creating them.',
   security: [{ [bearerAuth.name]: [] }],
@@ -1990,12 +1990,12 @@ registry.registerPath({
     404: notFound('Domain not found'),
     429: {
       description:
-        'Plan does not include site analysis, the domain was analyzed too recently, or rate limited',
+        'Plan does not include site analysis, the site had its scan of the week, or rate limited',
       content: {
         'application/json': {
           schema: errorEnvelope(
             'SITE_ANALYSIS_LIMIT',
-            'This domain was analyzed too recently. Next run available later.',
+            'This site already had its scan of the week. The next one can start at 2027-01-05T10:00:00.000Z.',
           ),
         },
       },
@@ -2040,6 +2040,18 @@ const FixPlanSchema = z
   });
 
 const DomainFixPlanSchema = FixPlanSchema.extend({
+  analyzedAt: z.string().datetime().nullable().openapi({
+    description:
+      'When the last full analysis of the site ended. A re-scan of chosen pages does not change it. `generatedAt` is when this plan was built from the stored pages.',
+  }),
+  accessUnverified: z.boolean().optional().openapi({
+    description:
+      '`true` when the analysis did not check what robots.txt allows, so a missing finding about it is not a result. Left out when it was checked.',
+  }),
+  completedPages: z.number().int().openapi({
+    description: 'Pages of the run that have a result.',
+    example: 40,
+  }),
   blockedRun: z
     .object({ siteAnalysisId: z.string().uuid(), error: z.string() })
     .nullable()
@@ -2072,7 +2084,7 @@ registry.registerPath({
   path: '/api/v1/domains/{id}/fix-plan',
   operationId: 'getDomainFixPlan',
   tags: ['Domains'],
-  summary: "Read a domain's site-wide fix plan",
+  summary: 'Read the fix plan of a site',
   description:
     'The fix plan from the latest completed site analysis of this domain. Requires the `domain:read` scope. Does not use API credits.',
   security: [{ [bearerAuth.name]: [] }],
@@ -2096,7 +2108,7 @@ registry.registerPath({
   path: '/api/v1/site-analyses/{id}/fix-plan',
   operationId: 'getSiteAnalysisFixPlan',
   tags: ['Domains'],
-  summary: 'Read the fix plan of one site analysis',
+  summary: 'Read the fix plan of one site scan',
   description:
     'The fix plan from a specific site analysis run, for example one started with `POST /api/v1/domains/{id}/site-analyses`. Requires the `domain:read` scope. Does not use API credits.',
   security: [{ [bearerAuth.name]: [] }],
@@ -2388,8 +2400,8 @@ export function generateOpenAPIDocument() {
 GenReady helps you understand how well your content performs in AI-powered search engines like
 ChatGPT, Perplexity, and Google AI Overviews.
 
-**Plan allowances:** ${ALLOWANCES} calls a month. Free gets score-only responses, with a
-\`locked\` manifest listing withheld sections. Paid plans get full responses. A site analysis
+**Plan allowances:** ${ALLOWANCES} calls a month. Free gets the scores and the fix
+checklist, with a \`locked\` manifest listing withheld sections. Paid plans get full responses. A site analysis
 uses no credits.
 Every call counts once against the monthly allowance regardless of \`scope\`. See \`GET /api/v1/usage\`
 for current consumption and \`PRICING.md\` in the repo for the full plan comparison.`,

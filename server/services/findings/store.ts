@@ -80,9 +80,13 @@ function toStoredRow(row: FindingRow): StoredFindingRow {
   };
 }
 
-/** Put what we know onto the findings a scan just produced. */
+/**
+ * Put what we know onto the findings a scan just produced. A page scanned before
+ * its site was added has rows under both owners: the one seen last counts.
+ */
 export function attachState(items: Finding[], rows: FindingRow[]): Finding[] {
-  const byFingerprint = new Map(rows.map((row) => [row.fingerprint, row]));
+  const bySeen = [...rows].sort((a, b) => a.lastSeenAt.getTime() - b.lastSeenAt.getTime());
+  const byFingerprint = new Map(bySeen.map((row) => [row.fingerprint, row]));
 
   return items.map((finding) => {
     const row = byFingerprint.get(finding.fingerprint);

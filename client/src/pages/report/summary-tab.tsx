@@ -9,12 +9,12 @@ import { SeverityBadge } from '@/components/ui/severity-badge';
 import { UrgencyPanel } from '@/components/urgency-panel';
 import { UrlInputForm } from '@/components/url-input-form';
 import { useAuth } from '@/hooks/use-auth';
+import type { LazyScreenshot } from '@/hooks/use-lazy-screenshot';
 import { trackEvent } from '@/lib/analytics';
-import { publicReportPath } from '@/lib/app-paths';
 import type { ReportTab } from '@/lib/report-tabs';
+import { cn } from '@/lib/utils';
 import { generateFixChecklist, type ChecklistItem } from '@shared/fixChecklist';
 import { urgencyTriggers, type UrgencyTrigger } from '@shared/urgencyTriggers';
-import { LockedChecklist } from './fixes-tab';
 import { checksOf, type ReportView } from './report-data';
 import { PartCards } from './report-tabs';
 import type { ReportActions } from './use-report-actions';
@@ -23,15 +23,15 @@ const TOP_FIXES = 3;
 
 interface SummaryTabProps {
   view: ReportView;
-  screenshotUrl: string | null;
+  screenshot: LazyScreenshot;
   scan: ReportActions['scan'];
   /** The tab is open, so a person can see it. */
   isOpen: boolean;
   goTo: (tab: ReportTab) => void;
 }
 
-export function SummaryTab({ view, screenshotUrl, scan, isOpen, goTo }: SummaryTabProps) {
-  const { report, scores, isAuthenticated, readOnly } = view;
+export function SummaryTab({ view, screenshot, scan, isOpen, goTo }: SummaryTabProps) {
+  const { report, scores, readOnly } = view;
   const checks = checksOf(report);
   const fixes = useMemo(
     () =>
@@ -43,8 +43,7 @@ export function SummaryTab({ view, screenshotUrl, scan, isOpen, goTo }: SummaryT
     [report, scores.contentScore],
   );
   const urgency = useUrgency(view, fixes, isOpen);
-  const isLocked = view.locked.has('fixChecklist');
-  const hasSignUp = urgency.length > 0;
+  const hasProblems = urgency.length > 0;
   return (
     <PartCards>
       <JsGapWarning
@@ -52,23 +51,18 @@ export function SummaryTab({ view, screenshotUrl, scan, isOpen, goTo }: SummaryT
         isJavascriptRendered={!!checks.isJavascriptRendered}
         onOpenDetails={() => goTo('crawlability')}
       />
-      <ScoreCard view={view} screenshotUrl={screenshotUrl} goTo={goTo} />
-      {hasSignUp && (
+      <ScoreCard view={view} screenshot={screenshot} goTo={goTo} />
+      {hasProblems && (
         <UrgencyPanel
           triggers={urgency}
-          reportPath={publicReportPath(view.jobId)}
-          onSignUpClick={() => trackEvent('urgency_panel_clicked', { reportId: view.jobId })}
+          onSeeFixes={() => {
+            trackEvent('urgency_panel_clicked', { reportId: view.jobId });
+            goTo('fixes');
+          }}
         />
       )}
-      {isLocked ? (
-        <LockedChecklist
-          isAuthenticated={isAuthenticated}
-          buttonVariant={hasSignUp ? 'outline' : 'default'}
-        />
-      ) : (
-        <TopFixes fixes={fixes} onSeeAll={() => goTo('fixes')} />
-      )}
-      {!readOnly && <ScanCard url={report.url} scan={scan} isMain={!hasSignUp && !isLocked} />}
+      <TopFixes fixes={fixes} onSeeAll={() => goTo('fixes')} />
+      {!readOnly && <ScanCard url={report.url} scan={scan} isMain={!hasProblems} />}
     </PartCards>
   );
 }
@@ -101,15 +95,16 @@ function useUrgency(view: ReportView, fixes: ChecklistItem[], isOpen: boolean): 
 
 function ScoreCard({
   view,
-  screenshotUrl,
+  screenshot,
   goTo,
-}: Pick<SummaryTabProps, 'view' | 'screenshotUrl' | 'goTo'>) {
+}: Pick<SummaryTabProps, 'view' | 'screenshot' | 'goTo'>) {
   const { report, scores, readOnly } = view;
   const agents = checksOf(report).agent_readiness_analysis;
+  const hasBox = screenshot.url || (!readOnly && screenshot.status !== 'off');
   return (
     <Card className="overflow-hidden border-0 shadow-lg shadow-slate-200/50 print-avoid-break">
       <CardContent className="space-y-8 p-6 md:p-10">
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
+        <div className={cn('grid grid-cols-1 gap-10', hasBox && 'lg:grid-cols-2')}>
           <ScoreRingCluster
             overall={scores.totalAIReadinessScore}
             overallHeading={
@@ -147,9 +142,7 @@ function ScoreCard({
               }
             }
           />
-          {(screenshotUrl || !readOnly) && (
-            <ReportScreenshotPanel screenshotUrl={screenshotUrl} url={report.url} />
-          )}
+          {hasBox && <ReportScreenshotPanel screenshot={screenshot} url={report.url} />}
         </div>
         <AiPageDescription aiPromptResults={report.aiPromptResults} />
       </CardContent>

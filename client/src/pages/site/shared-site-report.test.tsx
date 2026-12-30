@@ -330,6 +330,17 @@ describe('the shared report of a site', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
+  it.each(['awaiting_curation', 'analyzing'] as const)(
+    'keeps the last report while a new scan is not complete: %s',
+    async (status) => {
+      await open(status, { answer: { lastCompleteSiteAnalysis: lastComplete } });
+      expect(parts()).toEqual(REPORT);
+      expect(pageText()).toContain('A new scan is not complete yet.');
+      expect(pageText()).not.toContain('The report shows here when it is complete.');
+      expect(pageText()).not.toMatch(NOT_FOR_A_READER);
+    },
+  );
+
   it('after a failed scan shows the last report, without a word about the plan', async () => {
     await open('failed', {
       answer: { lastCompleteSiteAnalysis: lastComplete, nextRunRefusal: null },

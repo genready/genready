@@ -25,7 +25,10 @@ function isUnder(path: string, prefix: string): boolean {
   const p = path.toLowerCase();
   return p === prefix || p.startsWith(`${prefix}/`);
 }
-const isAppPath = (path: string) => APP_PREFIXES.some((prefix) => isUnder(path, prefix));
+/** The public address of a site report: everyone with the link reads it. */
+const SHARED_SITE_REPORT = /^\/domains\/[^/]+\/?$/i;
+const isAppPath = (path: string) =>
+  !SHARED_SITE_REPORT.test(path) && APP_PREFIXES.some((prefix) => isUnder(path, prefix));
 
 /** Where the account must go from this path, or null to stay. */
 function redirectFor(account: AccountView | null, path: string): string | null {

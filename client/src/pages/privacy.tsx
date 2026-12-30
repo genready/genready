@@ -840,7 +840,7 @@ export default function Privacy() {
 
             <h2>9. Cookies and local storage</h2>
             <p>
-              GenReady sets up to three cookies. All three are <strong>strictly necessary</strong>{' '}
+              GenReady sets the cookies below. All of them are <strong>strictly necessary</strong>{' '}
               for the site to work securely, so they don't require your consent:
             </p>
             <ul>
@@ -858,6 +858,13 @@ export default function Privacy() {
               <li>
                 <code>auth-token</code> - keeps you logged in. It's set when you log in and removed
                 when you log out, or after 7 days.
+              </li>
+              <li>
+                Cookies for a sign-in at Google, or when you connect Google Search Console or
+                Cloudflare: a security token that shows that the answer belongs to your request, and
+                the page to go back to. For a sign-in at Google we also keep your choice about
+                marketing emails, and the random identifier of your browser, so the reports you ran
+                before the sign-in join your account. They expire after 10 minutes at the latest.
               </li>
             </ul>
             <p>

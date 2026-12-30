@@ -1,3 +1,4 @@
+import { EARLY_SUBMIT_SCRIPT } from '@shared/earlySubmit';
 import type { PageMeta } from '@shared/pageMeta';
 import { isSelfHosted } from '../selfHost/mode';
 import { NO_INDEX } from '../selfHost/noIndex';
@@ -14,9 +15,10 @@ function escapeAttr(value: string): string {
 }
 
 /** Counts the visits of genready.ai. A self-hosted copy and a development server send nothing to us.
- * The same tag is in client/index.html. The page views come from client/src/components/page-views.tsx. */
+ * "async", never "defer": a browser runs "defer" scripts and our module in order, so a statistics
+ * server that does not answer would stop the app. The same tag is in client/index.html. The page views come from client/src/components/page-views.tsx. */
 const ANALYTICS_TAG =
-  '<script defer src="https://analytics.hdrobots.com/script.js" data-website-id="0fa48154-1aac-40c4-857d-10adc2e7daaf" data-auto-track="false" data-exclude-search="true" data-exclude-hash="true"></script>';
+  '<script async src="https://analytics.hdrobots.com/script.js" data-website-id="0fa48154-1aac-40c4-857d-10adc2e7daaf" data-auto-track="false" data-exclude-search="true" data-exclude-hash="true"></script>';
 
 export function buildDocument(opts: {
   appHtml: string;
@@ -50,6 +52,7 @@ export function buildDocument(opts: {
     <meta name="twitter:title" content="${escapeAttr(meta.title)}">
     <meta name="twitter:description" content="${escapeAttr(meta.description)}">
     ${jsonLd}
+    <script nonce="${NONCE_PLACEHOLDER}">${EARLY_SUBMIT_SCRIPT}</script>
     ${countsVisits() ? ANALYTICS_TAG : ''}
     ${selfHostTag()}${assetTags}
   </head>

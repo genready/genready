@@ -15,7 +15,8 @@ import { fetchReportStatus, getAnalysisReport } from './api';
  */
 
 const REPORT_PATH = /^\/(?:dashboard\/)?report\/([^/?#]+)\/?$/i;
-const TERMINAL = new Set(['complete', 'failed']);
+/** `cancelled`: stopped with POST /api/v1/reports/:id/cancel. */
+const TERMINAL = new Set(['complete', 'failed', 'cancelled']);
 
 /** The scan has ended, so the full report can be loaded. */
 export function isReportFinished(status: { status?: string } | null | undefined): boolean {

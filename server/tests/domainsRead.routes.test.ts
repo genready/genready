@@ -4,17 +4,26 @@ import request from 'supertest';
 
 // GET /api/domains/:id for the owner and for a link viewer of a public
 // report (siteReportAccess). Auth and the service layer are mocked.
-const { mockReadable } = vi.hoisted(() => ({ mockReadable: vi.fn() }));
+const { mockReadable, mockReadableRun, mockShare } = vi.hoisted(() => ({
+  mockReadable: vi.fn(),
+  mockReadableRun: vi.fn(),
+  mockShare: vi.fn(),
+}));
 
 vi.mock('../auth', async () => {
   const { withOwnerAccount, withMemberAccount } = await import('./helpers/fakeAccount');
   return {
-    authenticateToken: (_req: any, res: any) => res.status(401).end(),
+    authenticateToken: (req: any, res: any, next: any) => {
+      const id = req.headers['x-test-user'];
+      if (!id) return res.status(401).end();
+      withOwnerAccount(req, { id, plan: 'pro', email: `${id}@example.com` });
+      next();
+    },
     optionalAuthenticateToken: (req: any, _res: any, next: any) => {
       const id = req.headers['x-test-user'];
       const memberOf = req.headers['x-test-member-of'];
-      if (id && memberOf) withMemberAccount(req, { id }, { id: memberOf });
-      else if (id) withOwnerAccount(req, { id, plan: 'pro' });
+      if (id && memberOf) withMemberAccount(req, { id }, { id: memberOf, email: 'o@example.com' });
+      else if (id) withOwnerAccount(req, { id, plan: 'pro', email: `${id}@example.com` });
       next();
     },
   };
@@ -38,7 +47,8 @@ const { chain, answers } = vi.hoisted(() => {
 vi.mock('../db', () => ({ db: chain }));
 vi.mock('../services/domainService', () => ({
   getReadableDomain: mockReadable,
-  getReadableSiteAnalysis: vi.fn(),
+  getReadableSiteAnalysis: mockReadableRun,
+  setDomainShared: mockShare,
   getOwnedSiteAnalysis: vi.fn(),
   getDomain: vi.fn(),
 }));
@@ -52,10 +62,20 @@ const DOMAIN = {
   clientName: 'Acme Client',
   verificationStatus: 'unverified',
   verificationToken: 'secret-token',
+  verificationMethod: 'wordpress',
+  connectedVia: 'wordpress',
+  pluginVersion: '1.2.0',
+  lastSeenAt: '2026-12-20T00:00:00.000Z',
+  sharedAt: null as Date | null,
+  displayName: 'Example',
+  verifiedAt: null,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  pausedAt: null,
 };
 
 function app() {
   const a = express();
+  a.use(express.json());
   a.use(domainsRouter);
   return a;
 }
@@ -104,10 +124,32 @@ describe('GET /api/domains/:id', () => {
     });
   });
 
+  it.each(['discovering', 'awaiting_curation', 'queued', 'analyzing', 'paused'])(
+    'gives the last complete run while the newest one is %s, to the owner and to a link viewer',
+    async (status) => {
+      for (const access of ['owner', 'viewer']) {
+        answers.push(
+          [{ id: 'run-2', status, userId: 'owner-1' }],
+          [{ id: 'run-1', status: 'complete', userId: 'owner-1', discoveredUrls: ['u'] }],
+        );
+        mockReadable.mockResolvedValue({ domain: DOMAIN, access });
+        const { body } = await request(app())
+          .get(`/api/domains/${DOMAIN.id}`)
+          .set('x-test-user', DOMAIN.userId);
+        expect(body.latestSiteAnalysis.id).toBe('run-2');
+        expect(body.lastCompleteSiteAnalysis).toMatchObject({ id: 'run-1' });
+        expect(body.lastCompleteSiteAnalysis.discoveredUrls ?? null).toBeNull();
+        expect(body.nextRunRefusal).toBeNull();
+      }
+    },
+  );
+
   it('adds neither when the newest run is complete', async () => {
     answers.push([{ id: 'run-1', status: 'complete', userId: 'owner-1' }]);
     mockReadable.mockResolvedValue({ domain: DOMAIN, access: 'owner' });
-    const { body } = await request(app()).get(`/api/domains/${DOMAIN.id}`);
+    const { body } = await request(app())
+      .get(`/api/domains/${DOMAIN.id}`)
+      .set('x-test-user', DOMAIN.userId);
     expect(body).toMatchObject({ lastCompleteSiteAnalysis: null, nextRunRefusal: null });
   });
 
@@ -117,15 +159,52 @@ describe('GET /api/domains/:id', () => {
     expect(res.status).toBe(200);
     expect(res.body.isOwner).toBe(false);
     expect(res.body.domain.hostname).toBe('example.com');
-    expect(res.body.domain).not.toHaveProperty('verificationToken');
-    expect(res.body.domain).not.toHaveProperty('userId');
-    expect(res.body.domain).not.toHaveProperty('clientName');
+    // The full list: a new column of the table must not reach the readers unseen.
+    expect(Object.keys(res.body.domain).sort()).toEqual([
+      'createdAt',
+      'displayName',
+      'hostname',
+      'id',
+      'pausedAt',
+      'verificationStatus',
+      'verifiedAt',
+    ]);
+    expect(res.body).not.toHaveProperty('sharing');
     expect(mockReadable).toHaveBeenCalledWith(DOMAIN.id, undefined);
+  });
+
+  it('keeps the stored error of a failed scan from a link viewer', async () => {
+    const failed = { id: 'run-2', status: 'failed', userId: 'owner-1', errorMessage: 'pg: secret' };
+    for (const access of ['viewer', 'owner']) {
+      answers.splice(0, answers.length, [failed], [], []);
+      mockReadable.mockResolvedValue({ domain: DOMAIN, access });
+      const res = await request(app())
+        .get(`/api/domains/${DOMAIN.id}`)
+        .set('x-test-user', DOMAIN.userId);
+      expect(res.body.latestSiteAnalysis.errorMessage).toBe(
+        access === 'owner' ? 'pg: secret' : null,
+      );
+    }
+  });
+
+  it('tells only the owner if the site is shared', async () => {
+    mockReadable.mockResolvedValue({ domain: DOMAIN, access: 'owner' });
+    const read = async () =>
+      (await request(app()).get(`/api/domains/${DOMAIN.id}`).set('x-test-user', DOMAIN.userId)).body
+        .sharing;
+    expect(await read()).toEqual({ on: false, canStop: false });
+    mockReadable.mockResolvedValue({
+      domain: { ...DOMAIN, sharedAt: new Date() },
+      access: 'owner',
+    });
+    expect(await read()).toEqual({ on: true, canStop: true });
   });
 
   it('gives the owner the full domain', async () => {
     mockReadable.mockResolvedValue({ domain: DOMAIN, access: 'owner' });
-    const res = await request(app()).get(`/api/domains/${DOMAIN.id}`);
+    const res = await request(app())
+      .get(`/api/domains/${DOMAIN.id}`)
+      .set('x-test-user', DOMAIN.userId);
     expect(res.body.isOwner).toBe(true);
     expect(res.body.domain.verificationToken).toBe('secret-token');
   });
@@ -170,5 +249,63 @@ describe('GET /api/domains/:id', () => {
   it('still needs a login to change the site', async () => {
     const res = await request(app()).delete(`/api/domains/${DOMAIN.id}`);
     expect(res.status).toBe(401);
+  });
+});
+
+describe('PUT /api/domains/:id/sharing', () => {
+  const put = (body: object, user?: string) => {
+    const req = request(app()).put(`/api/domains/${DOMAIN.id}/sharing`);
+    return (user ? req.set('x-test-user', user) : req).send(body);
+  };
+  beforeEach(() => mockShare.mockReset());
+
+  it('starts and stops the sharing of an own site', async () => {
+    mockShare.mockResolvedValueOnce({ ...DOMAIN, sharedAt: new Date() });
+    const on = await put({ on: true }, DOMAIN.userId);
+    expect(on.status).toBe(200);
+    expect(on.body).toEqual({ sharing: { on: true, canStop: true } });
+    expect(mockShare).toHaveBeenCalledWith(DOMAIN.id, DOMAIN.userId, true);
+
+    mockShare.mockResolvedValueOnce({ ...DOMAIN, sharedAt: null });
+    const off = await put({ on: false }, DOMAIN.userId);
+    expect(off.body).toEqual({ sharing: { on: false, canStop: false } });
+    expect(mockShare).toHaveBeenLastCalledWith(DOMAIN.id, DOMAIN.userId, false);
+  });
+
+  it('answers 404 for a site of another account', async () => {
+    mockShare.mockResolvedValue(null);
+    expect((await put({ on: true }, 'other-owner')).status).toBe(404);
+    expect(mockShare).toHaveBeenCalledWith(DOMAIN.id, 'other-owner', true);
+  });
+
+  it('needs a login and a valid body', async () => {
+    expect((await put({ on: true })).status).toBe(401);
+    expect((await put({ on: 'yes' }, DOMAIN.userId)).status).toBe(400);
+    expect((await put({}, DOMAIN.userId)).status).toBe(400);
+    expect(mockShare).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/site-analyses/:id for a link viewer', () => {
+  it('has no owner, settings or stored error', async () => {
+    mockReadableRun.mockResolvedValue({
+      run: {
+        id: 'run-1',
+        status: 'failed',
+        userId: 'owner-1',
+        apiKeyId: 'key-1',
+        autoCuration: { maxPages: 5 },
+        errorMessage: 'pg: secret',
+        discoveredUrls: ['https://example.com/hidden'],
+      },
+      access: 'viewer',
+    });
+    const res = await request(app()).get(`/api/site-analyses/${DOMAIN.id}`);
+    expect(res.status).toBe(200);
+    for (const field of ['userId', 'apiKeyId', 'autoCuration']) {
+      expect(res.body.siteAnalysis).not.toHaveProperty(field);
+    }
+    expect(res.body.siteAnalysis.errorMessage).toBeNull();
+    expect(res.body.siteAnalysis.discoveredUrls).toBeNull();
   });
 });

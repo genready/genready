@@ -37,14 +37,19 @@ function render(open: boolean, reason?: 'anon_daily_cap' | 'header_signup'): str
 describe('SignupPromptDialog', () => {
   beforeEach(() => trackEvent.mockClear());
 
-  it('says what an account adds: the fix checklist and 30 scans a day', () => {
-    const html = render(true);
-    expect(html).toContain('3</span> scans a day');
-    expect(html).toContain('fix checklist on every scan');
-    expect(html).toContain('30</span> scans a day');
-    expect(html).toContain('scores only');
-    expect(html).toContain('Looking for weekly site scans?');
-    expect(html).toContain('See plans');
+  it('says what an account adds: 30 scans a day, not the checklist', () => {
+    for (const reason of ['anon_daily_cap', 'header_signup'] as const) {
+      const html = render(true, reason);
+      expect(html).toContain('30</span> scans a day');
+      expect(html).not.toMatch(/checklist|scores only/);
+      expect(html).toContain('Looking for scans of a whole site?');
+      expect(html).toContain('See plans');
+    }
+  });
+
+  it('says that the free scans are used only when they are', () => {
+    expect(render(true)).toContain('You have used your 3 free scans for today');
+    expect(render(true, 'header_signup')).not.toContain('You have used');
   });
 
   it('sends signup_gate_shown with the reason when it opens', () => {

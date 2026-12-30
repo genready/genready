@@ -9,33 +9,22 @@ Scan a site, fix what can be fixed, and prove each fix against the live site.
 
 ## Before you start
 
-This plugin connects the GenReady MCP server for you, and the user signs in to their GenReady account through OAuth. If the GenReady tools are missing, or every call says the user must authorize, tell the user to connect GenReady:
+If the GenReady tools are missing, or a call says that access is not allowed, tell the user that GenReady is not connected in Claude. Then stop.
 
-1. In Claude Code, run `/mcp`, choose `genready`, and select Authenticate. In the Claude app, open the plugin's Connectors tab and connect GenReady.
-2. Sign in to GenReady in the browser window, and approve the access.
-3. Ask again.
-
-Then stop. Do not edit files before a scan has run: without findings, a change is a guess, and nothing can verify it.
-
-Without the plugin, the same server connects with an API key from https://genready.ai/api-keys:
-
-```bash
-claude mcp add --transport http genready https://genready.ai/mcp \
-  --header "Authorization: Bearer gr_live_your_key_here"
-```
+Do not edit files before a scan has run: without findings, a change is a guess, and nothing can verify it.
 
 ## What costs money
 
-| Call                                                           | Cost                                                                                                             |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `analyze_website`                                              | One API credit per scan                                                                                          |
-| `start_site_analysis`                                          | One credit per page. Ask the user first. Through OAuth it scans at most 25 pages unless a higher limit is passed |
-| `get_findings`, `get_artifact`, `get_fix_plan`, `list_domains` | Free                                                                                                             |
-| `verify_findings`                                              | No credit. Included with Pro and Agency, and it is the correct way to re-check a fix                             |
+| Call                                           | Cost                                                                                                         |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `analyze_website`                              | One credit per page scan                                                                                     |
+| `get_findings`, `get_fix_plan`, `list_domains` | No credits                                                                                                   |
+| `get_artifact`, `verify_findings`              | No credits. Pro and Agency                                                                                   |
+| `start_site_analysis`                          | No credits. Pro and Agency, one scan a week for each site. The plan sets the most pages. Ask the user first. |
 
 Scan once, then iterate with `verify_findings`. Re-running `analyze_website` to see whether a fix worked wastes a credit and takes far longer.
 
-On the Free plan, `verify_findings` returns an upgrade error. Tell the user, and do not call the fix verified. Re-scan with `analyze_website` only if the user agrees to spend a credit.
+On the Free plan, `verify_findings` and `get_artifact` return an upgrade error. Tell the user. Write the file from the finding, and do not call the fix verified. Scan again with `analyze_website` only if the user agrees to spend a credit.
 
 ## The loop
 

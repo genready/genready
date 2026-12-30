@@ -72,7 +72,7 @@ function hrefsOf(html: string): string[] {
 }
 
 describe('FixFilesSection', () => {
-  it('shows an anonymous viewer the summary, a blurred file and a sign-up link', () => {
+  it('shows an anonymous viewer the summary, a blurred file and a link to the plans', () => {
     const html = render(
       <FixFilesSection
         data={response()}
@@ -84,8 +84,10 @@ describe('FixFilesSection', () => {
     expect(html).toContain('Your fix files');
     expect(html).toContain('Unblocks GPTBot');
     expect(html).toContain('data-testid="fix-file-blur-robots_txt"');
-    expect(html).toContain('Sign up to unlock');
-    expect(hrefsOf(html).some((h) => h.startsWith('/auth/register'))).toBe(true);
+    // A free account does not open the files, so do not promise it.
+    expect(html).toContain('See plans');
+    expect(hrefsOf(html)).toContain('/pricing');
+    expect(html).not.toMatch(/sign up/i);
     expect(html).not.toContain('data-testid="fix-file-content-robots_txt"');
   });
 
@@ -106,7 +108,7 @@ describe('FixFilesSection', () => {
     expect(html).toContain('Download');
     expect(html).toContain('Copy');
     expect(html).not.toContain('Upgrade to download');
-    expect(html).not.toContain('Sign up to unlock');
+    expect(html).not.toContain('See plans');
   });
 
   it('shows a file with nothing to change as a pill, with no blur and no buttons', () => {

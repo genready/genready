@@ -1,4 +1,5 @@
 import {
+  ANON_SCANS_PER_DAY_PER_IP,
   PLANS,
   PUBLIC_PLAN_NAMES,
   RESCANS_PER_SITE_PER_DAY,
@@ -12,6 +13,8 @@ import {
   type SoldPaidPlan,
 } from '@shared/plans';
 import { CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
+import { BRIEFS_PER_MONTH, GAP_LIST_SIZE } from '@shared/aiGaps';
+import { AI_ENGINES, MAX_TRACK_PROMPTS } from '@shared/aiTracking';
 import { formatMoney, type DisplayCurrency } from '@/lib/currency';
 
 /* ─── Plan families and sizes (all numbers come from PLANS) ─── */
@@ -37,10 +40,6 @@ const paidSites = SOLD_PAID_PLAN_NAMES.map((key) => PLANS[key].monitoredDomains)
 export const SMALLEST_PAID_SITES = Math.min(...paidSites);
 export const LARGEST_PAID_SITES = Math.max(...paidSites);
 
-/** Text under every paid button. The day of the first charge follows the trial length. */
-export const TRIAL_BUTTON = `Start ${TRIAL_DAYS}-day free trial`;
-export const TRIAL_TERMS = `Card needed. The first charge is on day ${TRIAL_DAYS + 1}. Cancel before and you pay nothing.`;
-
 /** The line under the button for an account that already used its trial. */
 export const PLAIN_TERMS = 'Billed today. Cancel anytime on the billing page.';
 
@@ -59,10 +58,11 @@ export function monthlyEquivalent(annualPrice: number): number {
 export function proBullets(sites: number): string[] {
   return [
     'Everything in Free',
-    `${siteWord(sites)}, each with a weekly site scan`,
+    `${siteWord(sites)}, each with one site scan per week`,
     'Ready-to-commit robots.txt, llms.txt and JSON-LD',
-    'Each weekly site scan shows which fixes worked and which still hold',
+    'Each new site scan shows which fixes worked and which still hold',
     'Search Console history and fix before/after',
+    'AI visibility: see if AI answers name you, and where to add your site',
     'AI bot visits from Cloudflare: who came, who was refused',
     'PDF reports with score history',
     'Works with your AI agent (MCP and API)',
@@ -75,7 +75,7 @@ export function proBullets(sites: number): string[] {
 export function agencyBullets(sites: number, seats: number): string[] {
   return [
     'Everything in Pro',
-    `${sites} client sites, each with a weekly site scan`,
+    `${sites} client sites, each with one site scan per week`,
     `${seats} seats: you and ${seats - 1} colleagues`,
     'Read-only client logins under your name and colors',
     'White-label PDF report with your brand',
@@ -91,7 +91,7 @@ export const FREE_BULLETS: string[] = [
   'Agent Readiness checks',
   `${PLANS.free.monitoredDomains} site you can add and verify`,
   'Fix checklist on every scan',
-  'Works with your AI agent (scores only)',
+  'Works with your AI agent (scores and fix list)',
 ];
 
 export function bulletsFor(plan: SoldPaidPlan): string[] {
@@ -103,11 +103,20 @@ export function bulletsFor(plan: SoldPaidPlan): string[] {
 
 /* ─── Limits table ─── */
 
-export type CellValue = string | boolean;
+/** The value of one size of a plan: "$29" for "1 site". */
+export interface SizeValue {
+  value: string;
+  sites: string;
+}
+
+export type CellValue = string | boolean | SizeValue[];
+
+type PublicPlanName = (typeof PUBLIC_PLAN_NAMES)[number];
+type PublicPlan = (typeof PLANS)[PublicPlanName];
 
 interface FeatureRow {
   label: string;
-  /** One value per public plan, in PUBLIC_PLAN_NAMES order. */
+  /** One value per column, in TABLE_COLUMNS order. */
   values: CellValue[];
 }
 
@@ -116,14 +125,52 @@ export interface FeatureGroup {
   rows: FeatureRow[];
 }
 
-type PublicPlan = (typeof PLANS)[(typeof PUBLIC_PLAN_NAMES)[number]];
-
-/** A row read from the plan table, one cell per public plan. */
-const perPlan = (cell: (plan: PublicPlan) => CellValue) =>
-  PUBLIC_PLAN_NAMES.map((key) => cell(PLANS[key]));
-
-const paidOnly = (value: CellValue) => perPlan((p) => (p.monthlyPrice ? value : false));
 const fmt = (n: number) => n.toLocaleString('en-US');
+
+/** "1, 3 or 5" */
+function orList(values: readonly string[]): string {
+  if (values.length < 2) return values.join('');
+  return `${values.slice(0, -1).join(', ')} or ${values[values.length - 1]}`;
+}
+
+/** The sizes of Pro and of Agency share a column: seven columns were too many to read. */
+export const TABLE_COLUMNS: readonly {
+  name: string;
+  plans: readonly PublicPlanName[];
+  sizes?: string;
+}[] = [
+  { name: PLANS.free.label, plans: ['free'] },
+  ...PAID_FAMILIES.map((family) => {
+    const plans = sizesOf(family);
+    return {
+      name: PLANS[plans[0]].label,
+      plans,
+      sizes: `${orList(plans.map((key) => String(PLANS[key].monitoredDomains)))} sites`,
+    };
+  }),
+];
+
+/** One cell per column: the value of all its sizes, or "3, 5 or 10" from the smallest size up. */
+const perPlan = (cell: (plan: PublicPlan, key: PublicPlanName) => string | boolean) =>
+  TABLE_COLUMNS.map(({ plans }): CellValue => {
+    const values = [...new Set(plans.map((key) => cell(PLANS[key], key)))];
+    return values.length === 1 ? values[0] : orList(values.map(String));
+  });
+
+/** The same for large numbers, where each size has a line of its own. */
+const perSize = (cell: (plan: PublicPlan) => string) =>
+  TABLE_COLUMNS.map(({ plans }): CellValue => {
+    const values = plans.map((key) => cell(PLANS[key]));
+    if (new Set(values).size === 1) return values[0];
+    return plans.map((key, i) => ({
+      value: values[i],
+      sites: siteWord(PLANS[key].monitoredDomains),
+    }));
+  });
+
+const paidOnly = (value: string | boolean) => perPlan((p) => (p.monthlyPrice ? value : false));
+const trackingOnly = (value: string) =>
+  perPlan((_, key) => (hasFeature(key, 'tracking.citations') ? value : false));
 
 // Only rows that differ between plans belong here. Every plan runs the same
 // crawlability, content-intelligence, and agent-readiness checks (see the
@@ -135,16 +182,12 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       category: 'Price',
       rows: [
         {
-          label: 'Monthly plan',
-          values: perPlan((p) =>
-            p.monthlyPrice ? `${formatMoney(p.monthlyPrice, currency)} a month` : 'Free',
-          ),
+          label: 'Price a month',
+          values: perSize((p) => (p.monthlyPrice ? formatMoney(p.monthlyPrice, currency) : 'Free')),
         },
         {
-          label: 'Annual plan (2 months free)',
-          values: perPlan((p) =>
-            p.annualPrice ? `${formatMoney(p.annualPrice, currency)} a year` : '-',
-          ),
+          label: 'Price a year (2 months free)',
+          values: perSize((p) => (p.annualPrice ? formatMoney(p.annualPrice, currency) : '-')),
         },
         { label: `Free trial (${TRIAL_DAYS} days, card needed)`, values: paidOnly(true) },
       ],
@@ -159,6 +202,11 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
           ),
         },
         { label: "What AI crawlers can't see (JS rendering gap)", values: perPlan(() => true) },
+        {
+          // The FAQ names all eight.
+          label: 'Agent protocol checks (MCP, A2A, webMCP and 5 more)',
+          values: perPlan(() => true),
+        },
         { label: 'Fix checklist', values: perPlan(() => 'Every scan') },
         {
           label: 'Score history',
@@ -179,7 +227,7 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
           ),
         },
         {
-          // From the dashboard or from an agent: both use the same weekly scan.
+          // From the dashboard or from an agent: both use the same scan of the week.
           label: 'Site scans (dashboard or agent)',
           values: perPlan((p) => (p.siteAnalysesPerMonth ? '1 per site a week' : 'Not included')),
         },
@@ -203,24 +251,11 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       ],
     },
     {
-      category: 'Agent protocol checks',
-      rows: [
-        'MCP',
-        'A2A',
-        'webMCP',
-        'NLWeb',
-        'Markdown negotiation',
-        'Agent skills',
-        'UCP',
-        'x402',
-      ].map((label) => ({ label, values: perPlan(() => true) })),
-    },
-    {
       category: 'Google Search Console',
       rows: [
         {
           label: 'Google numbers on the site page',
-          values: PUBLIC_PLAN_NAMES.map((key) =>
+          values: perPlan((_, key) =>
             hasFeature(key, 'searchConsole.history')
               ? 'Search Console history and fix before/after'
               : 'Google AI totals (28 days)',
@@ -229,11 +264,28 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       ],
     },
     {
+      category: 'AI visibility',
+      rows: [
+        {
+          label: `Questions we ask in ${AI_ENGINES.length} AI engines, 3 days a week`,
+          values: trackingOnly(`Up to ${MAX_TRACK_PROMPTS} for each site`),
+        },
+        {
+          label: 'Places where you can add your site, a new list each week',
+          values: trackingOnly(`Up to ${GAP_LIST_SIZE}`),
+        },
+        {
+          label: 'Plans for a place: post ideas, a pitch email or a page outline',
+          values: trackingOnly(`${BRIEFS_PER_MONTH} for each site in a month`),
+        },
+      ],
+    },
+    {
       category: 'AI bot visits',
       rows: [
         {
           label: 'AI bots that came or were refused (the site must use the Cloudflare proxy)',
-          values: PUBLIC_PLAN_NAMES.map((key) => hasFeature(key, 'analytics.aiBots')),
+          values: perPlan((_, key) => hasFeature(key, 'analytics.aiBots')),
         },
       ],
     },
@@ -243,7 +295,7 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
         { label: 'PDF export with score history', values: paidOnly(true) },
         {
           label: 'White-label PDF branding',
-          values: PUBLIC_PLAN_NAMES.map((key) => hasFeature(key, 'report.whiteLabel')),
+          values: perPlan((_, key) => hasFeature(key, 'report.whiteLabel')),
         },
         {
           // The server gate is the Agency family (requireAgencyPlan), not a feature flag.
@@ -261,9 +313,12 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       rows: [
         {
           label: 'Single-page scans by your agent, a month',
-          values: perPlan((p) => fmt(p.apiCallsPerMonth ?? 0)),
+          values: perSize((p) => fmt(p.apiCallsPerMonth ?? 0)),
         },
-        { label: 'Full recommendations for your agent', values: paidOnly(true) },
+        {
+          label: 'Fix checks on your live site and fix files for your agent',
+          values: paidOnly(true),
+        },
       ],
     },
     {
@@ -281,23 +336,12 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
 /* ─── FAQ ─── */
 
 /** "3, 5 or 10": the seats of the sold Agency sizes, smallest first. */
-function agencySeatsText(): string {
-  const seats = [
-    ...new Set(
-      SOLD_PAID_PLAN_NAMES.filter((key) => PLANS[key].family === 'agency').map(
-        (key) => PLANS[key].seats,
-      ),
-    ),
-  ].sort((a, b) => a - b);
-  return seats.length > 1
-    ? `${seats.slice(0, -1).join(', ')} or ${seats[seats.length - 1]}`
-    : String(seats[0]);
-}
+const agencySeats = orList([...new Set(sizesOf('agency').map((key) => String(PLANS[key].seats)))]);
 
 export const faqs = [
   {
-    q: "What's the difference between a free scan and a full report?",
-    a: "Every scan gives you your complete AI-readiness score and every sub-metric behind it, for free. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. A free account gets one on every scan.",
+    q: 'Do I need an account to scan a page?',
+    a: `No. Without an account you get ${ANON_SCANS_PER_DAY_PER_IP} scans a day. Each report has the score, every sub-metric behind it, and the fix checklist: what's wrong, why it matters, and how to fix it. A free account gives you ${PLANS.free.scansPerDayPerUser} scans a day.`,
   },
   {
     q: 'What are fix files?',
@@ -309,7 +353,7 @@ export const faqs = [
   },
   {
     q: 'Is the JavaScript rendering check on the free plan?',
-    a: 'Yes, on every scan including anonymous ones. We load your page as the raw HTML a crawler receives and again in a headless browser that runs your JavaScript, then report the gap as a percentage and name the framework. Anonymous scans show you the number. A free account adds the fix checklist.',
+    a: 'Yes, on every scan including anonymous ones. We load your page as the raw HTML a crawler receives and again in a headless browser that runs your JavaScript, then report the gap as a percentage and name the framework. You need no account to see the number and the fixes.',
   },
   {
     q: 'What is the Site Health Report?',
@@ -317,7 +361,7 @@ export const faqs = [
   },
   {
     q: 'How does my AI agent use GenReady, and what are the limits?',
-    a: `Connect your agent over MCP or the API. It can do what you do in the dashboard. A weekly site scan costs the same from the agent as from the dashboard: nothing extra. Single-page scans by the agent have a monthly allowance, shown in the plan limits table. Reading reports and findings, and verifying fixes, is free. Free returns scores only; paid plans return the full report. Scanning in the app has no cap on paid plans, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. Monthly allowances do not roll over.`,
+    a: `Connect your agent over MCP or the API. It can do what you do in the dashboard. A site scan costs the same from the agent as from the dashboard: nothing extra. Single-page scans by the agent have a monthly allowance, shown in the plan limits table. Reading reports and findings uses no allowance. Free returns the scores and the fix list. Paid plans add fix checks, fix files and the text we extract. Scanning in the app has no cap on paid plans, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. Monthly allowances do not roll over.`,
   },
   {
     q: 'Can I change plans or cancel anytime?',
@@ -337,11 +381,11 @@ export const faqs = [
   },
   {
     q: 'Who can use an Agency account?',
-    a: `The owner and the colleagues the owner invites, up to the seats of the plan: ${agencySeatsText()} including the owner. Colleagues work on all sites of the account. Only the owner manages billing and seats. Each client gets read-only logins, up to ${CLIENT_USERS_PER_CLIENT} for each client, and these never use a seat.`,
+    a: `The owner and the colleagues the owner invites, up to the seats of the plan: ${agencySeats} including the owner. Colleagues work on all sites of the account. Only the owner manages billing and seats. Each client gets read-only logins, up to ${CLIENT_USERS_PER_CLIENT} for each client, and these never use a seat.`,
   },
   {
-    q: 'Why should I pay for AI readiness analysis?',
-    a: 'Scanning is free, so start there. Pay when you want your AI agent to do the work. Add GenReady to your agent and it runs the analysis and the fixes. The weekly site scan then shows whether each fix still holds.',
+    q: 'Why should I pay for GenReady?',
+    a: 'Scanning is free, and so is the list of fixes. Pay to follow your site: how often AI answers name you, which AI bots visit, a scan of the whole site once a week, and checks that each fix works on the live site.',
   },
 ];
 
@@ -356,7 +400,7 @@ export const OFFER_TIERS = PUBLIC_PLAN_NAMES.map((key) => {
     name: planDisplayName(key),
     price: String(p.monthlyPrice),
     description: p.monthlyPrice
-      ? `${siteWord(p.monitoredDomains)}, each with a weekly site scan. ${p.description}`
+      ? `${siteWord(p.monitoredDomains)}, each with one site scan per week. ${p.description}`
       : `Single page scans with full scores, ${siteWord(p.monitoredDomains)}, fix checklist on every scan`,
   };
 });

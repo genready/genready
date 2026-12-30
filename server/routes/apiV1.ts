@@ -27,6 +27,7 @@ import { transformReportForApi, transformReportSummary } from '../utils/apiRespo
 import { storage } from '../storage';
 import { cancelReport } from '../services/reportCancel';
 import { startAnalysisWorker } from '../workers/analysisWorker';
+import { awaitReconcile } from '../workers/pendingReconciles';
 import { validateURL } from '../utils/urlSecurity';
 import { reserveApiCredit, getFullUsage, getMonthPeriod } from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
@@ -52,11 +53,13 @@ import {
   KNOWN_WEBHOOK_EVENTS,
 } from '../services/webhookService';
 
+import { analyzeBodySchema } from './analyzeBody';
 import apiV1DomainsRouter from './apiV1Domains';
 import apiV1VisibilityRouter from './apiV1Visibility';
 import apiV1AiBotsRouter from './apiV1AiBots';
 import apiV1ClientsRouter from '../ee/routes/apiV1Clients';
 import { withFindingState } from '../services/findings/store';
+import { apiReportEntitlements } from '../services/entitlementService';
 import apiV1FindingsRouter from './apiV1Findings';
 import apiV1ArtifactsRouter from './apiV1Artifacts';
 import apiV1ArtifactMergeRouter from './apiV1ArtifactMerge';
@@ -208,15 +211,31 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 // ── POST /analyze ─────────────────────────────────────────────────────────
 
-const analyzeSchema = z.object({
-  url: z.string().min(1, 'URL is required'),
-  scope: z.enum(['full', 'content', 'crawlability']).default('full'),
-  options: z
-    .object({
-      waitForCompletion: z.boolean().default(false),
-    })
-    .default({}),
-});
+type CompleteReport = NonNullable<Awaited<ReturnType<typeof storage.getAnalysisReport>>>;
+type ReportScope = 'full' | 'content' | 'crawlability';
+
+/** How long an answer waits until a scan is compared with the earlier ones. */
+const COMPARISON_LIMIT_MS = 10_000;
+
+/** A complete report as the API answers it: from POST /analyze and from GET /reports/:id. */
+async function completeReport(
+  report: CompleteReport,
+  account: NonNullable<ApiKeyAuthenticatedRequest['account']>,
+  scope: ReportScope = (report.finalScores as any)?.apiScope || 'full',
+) {
+  const gated = gateApiReport(
+    report,
+    transformReportForApi(report, scope),
+    apiReportEntitlements(account.plan),
+  );
+  // A scan is complete a moment before its findings are compared with the
+  // earlier ones, and the stored state is the old one until then. Without a
+  // comparison the findings have no state: the caller must see that it is not known.
+  const isCompared = await awaitReconcile(report.id, COMPARISON_LIMIT_MS);
+  const withState = isCompared ? await withFindingState(account.ownerId, gated) : gated;
+  // Free on every plan, so it is added after the plan gate.
+  return scope === 'full' ? { ...withState, aiView: buildAiView(report, issuerUrl()) } : withState;
+}
 
 router.post(
   '/analyze',
@@ -224,7 +243,7 @@ router.post(
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     try {
       // Parse & validate body
-      const parsed = analyzeSchema.safeParse(req.body);
+      const parsed = analyzeBodySchema.safeParse(req.body);
       if (!parsed.success) {
         const firstIssue = parsed.error.issues[0];
         const path = firstIssue?.path?.[0];
@@ -239,7 +258,7 @@ router.post(
         );
       }
 
-      const { url, scope, options } = parsed.data;
+      const { url, scope, waitForCompletion } = parsed.data;
 
       // Validate URL
       const urlValidation = await validateURL(url);
@@ -328,7 +347,15 @@ router.post(
       res.locals.scanStarted = true;
 
       // Synchronous mode: wait for completion (capped concurrency — see syncWaitSlots)
-      if (options.waitForCompletion && syncWaitSlots.tryAcquire()) {
+      if (waitForCompletion && syncWaitSlots.tryAcquire()) {
+        // Also when the client is gone or the request timed out while a read hangs.
+        // Only `res` says that the client is gone: `req` is closed after its body.
+        let isWaiting = true;
+        const endWait = () => {
+          if (isWaiting) syncWaitSlots.release();
+          isWaiting = false;
+        };
+        res.once('close', endWait);
         try {
           // The global request timeout is extended for this route to cover the
           // wait (server/config/requestTimeouts.ts); keep the two in step there.
@@ -336,16 +363,10 @@ router.post(
           let pollIntervalMs = 500; // start fast, back off exponentially
           const startTime = Date.now();
 
-          // Track client disconnection to stop polling early
-          let clientDisconnected = false;
-          req.on('close', () => {
-            clientDisconnected = true;
-          });
-
-          while (Date.now() - startTime < maxWaitMs && !clientDisconnected && !res.headersSent) {
+          while (Date.now() - startTime < maxWaitMs && isWaiting && !res.headersSent) {
             await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
             pollIntervalMs = Math.min(pollIntervalMs * 2, 2_000); // 500 → 1000 → 2000 → 2000...
-            if (clientDisconnected) break;
+            if (!isWaiting) break;
 
             const currentReport = await storage.getAnalysisReport(report.id, {
               userId: req.account!.ownerId,
@@ -358,9 +379,9 @@ router.post(
             }
 
             if (currentReport.status === 'complete') {
-              const transformed = transformReportForApi(currentReport, scope);
-              const gated = gateApiReport(currentReport, transformed, effectivePlan);
-              return apiResponse(res, 200, gated);
+              const answer = await completeReport(currentReport, req.account!, scope);
+              if (res.headersSent) return; // the timeout answered during the wait
+              return apiResponse(res, 200, answer);
             }
 
             if (currentReport.status === 'failed' || currentReport.status === 'error') {
@@ -388,18 +409,17 @@ router.post(
             reportUrl: `/api/v1/reports/${report.id}`,
           });
         } finally {
-          syncWaitSlots.release();
+          endWait();
         }
       }
 
       // Async mode (default), or degraded sync when the concurrent-wait cap is full
-      const degradedSync = options.waitForCompletion === true;
       return apiResponse(res, 202, {
         reportId: report.id,
         scope,
         status: 'queued',
         estimatedSeconds: scope === 'full' ? 30 : scope === 'crawlability' ? 12 : 20,
-        ...(degradedSync && {
+        ...(waitForCompletion && {
           message:
             'Synchronous capacity is full — analysis started in async mode. Poll the status endpoint.',
         }),
@@ -566,17 +586,7 @@ router.get(
         });
       }
 
-      const scope = (report.finalScores as any)?.apiScope || 'full';
-      const transformed = transformReportForApi(report, scope);
-      const effectivePlan = req.account!.plan;
-      const gated = gateApiReport(report, transformed, effectivePlan);
-      const withState = await withFindingState(req.account!.ownerId, gated);
-      // Free on every plan, so it is added after the plan gate.
-      return apiResponse(
-        res,
-        200,
-        scope === 'full' ? { ...withState, aiView: buildAiView(report, issuerUrl()) } : withState,
-      );
+      return apiResponse(res, 200, await completeReport(report, req.account!));
     } catch (error: any) {
       return reportError(res, error, 'get report', 'Failed to fetch report');
     }

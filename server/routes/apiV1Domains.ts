@@ -63,6 +63,7 @@ import { liveCheck, safeSitePath, NOT_LIVE } from '../services/liveCheck';
 import { db } from '../db';
 import { ownText } from '@shared/planSentences';
 import { NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
+import { isCheckError, type SiteChecks } from '@shared/siteChecks';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { pricingHint } from '../utils/pricingHint';
 
@@ -462,7 +463,7 @@ router.post(
           'SITE_ANALYSIS_LIMIT',
           gate.reason === 'plan_does_not_include_site_analysis'
             ? `Site analysis is included with paid plans.${pricingHint('Upgrade at')}`
-            : `This domain was analyzed too recently. Next run available ${gate.nextAvailable ?? 'later'}.`,
+            : `This site already had its scan of the week. The next one can start ${gate.nextAvailable ? `at ${gate.nextAvailable.toISOString()}` : 'later'}.`,
         );
       }
 
@@ -548,6 +549,9 @@ router.get(
       const block = noResultReason(newest);
       const planIsOlder = block && newest.createdAt > (run.completedAt ?? run.createdAt);
       const plan = await loadFixPlanForRun(run);
+      const fullRun =
+        run.kind === 'rescan' ? await findLatestCompleteRun(domain.id, { full: true }) : run;
+      const access = (run.siteChecks as SiteChecks | null)?.aiAccess;
       return apiResponse(
         res,
         200,
@@ -555,6 +559,9 @@ router.get(
           domainId: domain.id,
           siteAnalysisId: run.id,
           blockedRun: planIsOlder ? { siteAnalysisId: newest.id, error: block } : null,
+          analyzedAt: fullRun?.completedAt?.toISOString() ?? null,
+          ...(!access || isCheckError(access) ? { accessUnverified: true } : {}),
+          completedPages: run.completedPages,
           failedPages: run.failedPages,
           generatedAt: plan.generatedAt,
           actions: plan.actions,

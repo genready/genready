@@ -104,7 +104,8 @@ describe('ssr middleware', () => {
       const res = fakeRes();
       await mw(get('/privacy'), res, vi.fn());
       expect(res.body).not.toContain('nonce="NONCE1">alert(1)');
-      expect(res.body.split('nonce="NONCE1"').length - 1).toBe(1);
+      // Only our own two: the query state and the script that keeps an early Enter.
+      expect(res.body.split('nonce="NONCE1"').length - 1).toBe(2);
     }
   });
 

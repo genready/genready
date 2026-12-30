@@ -34,6 +34,8 @@ describe('reportStatusPollInterval', () => {
     const at = (status?: string) => reportStatusPollInterval(status ? { status } : undefined);
     expect(at('complete')).toBe(false);
     expect(at('failed')).toBe(false);
+    // Stopped with POST /api/v1/reports/:id/cancel. It never starts again.
+    expect(at('cancelled')).toBe(false);
     expect(at('processing')).toBe(3000);
     expect(at()).toBe(3000);
   });

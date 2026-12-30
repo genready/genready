@@ -260,6 +260,21 @@ export default function HowTheScoreWorks() {
           </p>
         </section>
 
+        <section aria-labelledby="analyzed" className={SECTION}>
+          <h2 id="analyzed" className={H2}>
+            How are the results analyzed?
+          </h2>
+          <p className={TEXT}>
+            Our code runs the checks and adds up the points. Each check has its own result, so you
+            see where the points are lost.
+          </p>
+          <p className={TEXT}>
+            An AI model has a small part. It writes a short description of the page, says if the
+            tone fits, and picks the type of a page that is not clear. A second model compares the
+            text with the title, and the result is one check of the content score.
+          </p>
+        </section>
+
         <section aria-labelledby="use" className={SECTION}>
           <h2 id="use" className={H2}>
             How to use the score

@@ -11,7 +11,12 @@ import {
   useStartSiteAnalysis,
 } from '@/hooks/use-domains';
 import { useToast } from '@/hooks/use-toast';
-import type { Domain, SiteAnalysisPageRow, SiteAnalysisSummary } from '@/lib/api-domains';
+import type {
+  Domain,
+  SiteAnalysisPageRow,
+  SiteAnalysisSummary,
+  SiteSharing,
+} from '@/lib/api-domains';
 import { ApiError } from '@/lib/queryClient';
 import { describeSiteRunError } from '@/lib/site-run-errors';
 
@@ -20,8 +25,10 @@ export interface ReadySite {
   domain: Domain;
   /** False for a person who only reads a shared report. */
   isOwner: boolean;
+  /** The public link of the report. Off for a reader, who does not manage it. */
+  sharing: SiteSharing;
   latest: SiteAnalysisSummary | null;
-  /** The newest run, or after a failed one the last complete run. */
+  /** The newest run, or the last complete one until the newest is complete. */
   report: SiteAnalysisSummary | null;
   /** The pages of the report. Only with the option `pages`. */
   pages?: SiteAnalysisPageRow[];
@@ -45,6 +52,8 @@ export type SiteView =
   | { state: 'error'; retry: () => void }
   | ReadySite;
 
+const NOT_SHARED: SiteSharing = { on: false, canStop: false };
+
 const isDone = (status: string | undefined) => status === 'complete' || status === 'failed';
 
 /**
@@ -65,14 +74,15 @@ function useSiteRun(id: string, pages: boolean) {
   const latest = latestQuery.data?.siteAnalysis ?? cachedLatest;
   const failed = latest?.status === 'failed';
 
-  // The server adds the last report and the limit only to a failed run, so ask
-  // again when the run fails while the page is open.
+  // The server adds the limit only to a failed run, so ask again when the run
+  // fails while the page is open.
   const failureLoaded = cachedLatest?.status === 'failed';
   useEffect(() => {
     if (failed && !failureLoaded) queryClient.invalidateQueries({ queryKey: ['domain', id] });
   }, [failed, failureLoaded, queryClient, id]);
 
-  const lastComplete = failed ? (data?.lastCompleteSiteAnalysis ?? null) : null;
+  const complete = latest?.status === 'complete';
+  const lastComplete = complete ? null : (data?.lastCompleteSiteAnalysis ?? null);
   const lastCompleteQuery = useSiteAnalysis(pages ? lastComplete?.id : undefined);
   const reportQuery = lastComplete ? lastCompleteQuery : latestQuery;
   return {
@@ -81,7 +91,7 @@ function useSiteRun(id: string, pages: boolean) {
     error: isError ? error : null,
     retry: () => void refetch(),
     latest,
-    report: latest?.status === 'complete' ? latest : lastComplete,
+    report: complete ? latest : lastComplete,
     pages: reportQuery.data?.pages,
     pagesFailed: reportQuery.isError && !reportQuery.data,
     reloadPages: () => void reportQuery.refetch(),
@@ -122,6 +132,7 @@ export function useSite(id: string, { pages = false }: { pages?: boolean } = {})
     state: 'ready',
     domain: data.domain,
     isOwner,
+    sharing: data.sharing ?? NOT_SHARED,
     latest,
     report: run.report,
     pages: run.pages,

@@ -1,6 +1,6 @@
 import { storage } from '../storage';
 import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
-import { refundApiCredit } from '../services/apiKeyService';
+import { refundApiCredit, type ScanFailureCause } from '../services/apiKeyService';
 import { pageLanguageFromHtml } from '@shared/pageLanguage';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { trackReconcile, awaitReconcile } from './pendingReconciles';
@@ -161,10 +161,11 @@ function reportFailed(
   url: string,
   finalScores: Record<string, any> | null,
   errorMessage: string,
+  cause: ScanFailureCause = 'internal',
 ): void {
   const logId = finalScores?.apiUsageLogId;
   if (typeof logId === 'number') {
-    refundApiCredit(logId).catch((err) =>
+    refundApiCredit(logId, cause).catch((err) =>
       workerLogger.error({ err, jobId }, 'API credit refund failed'),
     );
   }
@@ -659,7 +660,13 @@ async function endWithoutResult(
   workerLogger.info(`Analysis job ${report.id} failed: ${errorMessage}`);
   // Blocked, missing and empty pages are the usual way a scan fails, so
   // this path must tell report.failed subscribers too, not only crashes.
-  reportFailed(report.id, report.url, (report.finalScores as any) ?? null, fullErrorMessage);
+  reportFailed(
+    report.id,
+    report.url,
+    (report.finalScores as any) ?? null,
+    fullErrorMessage,
+    'site',
+  );
 }
 
 /** The steps of a scan share one tree of the page (server/utils/pageTree.ts). */
@@ -673,6 +680,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
   // Hoisted above the try block so the failure-webhook notify in `catch` can
   // still read report.url / report.finalScores.
   let report: Awaited<ReturnType<typeof storage.getAnalysisReport>>;
+  let isFetching = false;
 
   try {
     report = await storage.getAnalysisReport(jobId);
@@ -694,6 +702,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     // The timer in fetchWithTiming stops at the headers; the body gets its own
     // byte cap and deadline (security audit run-2).
     const bodyDeadline = startFetch + 30_000;
+    isFetching = true;
     const ownNameFetch = await fetchWithTiming(
       report.url,
       {
@@ -701,6 +710,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
       },
       15000,
     );
+    isFetching = false;
     let { response, timing } = ownNameFetch;
 
     const scanned = report;
@@ -775,7 +785,9 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     // fresh TLS handshake per hop and every redirect it was following — one
     // http-to-https hop was enough to turn a 36ms page into a 204ms reading.
     const ttfbMs = timing.serverResponseMs;
+    isFetching = true;
     const { body: staticHtml } = await readBoundedBody(response, PAGE_TEXT_MAX_BYTES, bodyDeadline);
+    isFetching = false;
     const fetchDuration = Date.now() - startFetch;
     stages['Fetch HTML'] = fetchDuration;
     stages['Server Response'] = ttfbMs;
@@ -877,7 +889,10 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
               _crawlabilityRefreshed: true,
               snapshot: buildScoreSnapshot(reportForScoring),
             };
+            // A cancel that came during the checks wins.
+            await checkCancelled(jobId);
             await storage.updateAnalysisReport(jobId, {
+              status: 'complete',
               currentStage: null,
               deterministicData: patchedDeterministicData,
               fromCache: true,
@@ -888,57 +903,21 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
               `[cache] Updated report ${jobId} with fresh crawlability (score: ${clientCrawlabilityScore}) and recomputed overall: ${clientOverallScore}`,
             );
           }
+          return;
         } catch (err) {
+          if (err instanceof CancelledError) throw err;
+          // The copy still has the old answer of robots.txt and the other
+          // checks, so it cannot stand in for this scan.
           workerLogger.warn(
             { err },
-            'Could not refresh crawlability on cached report, falling back to cloned scores',
+            'Could not refresh crawlability on cached report, scanning the page in full',
           );
-          try {
-            const clonedReport = await storage.getAnalysisReport(jobId);
-            if (clonedReport) {
-              const reportForScoring = {
-                url: clonedReport.url,
-                deterministicData: clonedReport.deterministicData,
-                aiPromptResults: clonedReport.aiPromptResults,
-                contentAuthor: clonedReport.contentAuthor,
-                contentPublishedDate: clonedReport.contentPublishedDate,
-                contentLastUpdatedDate: clonedReport.contentLastUpdatedDate,
-                llmData: clonedReport.llmData,
-              };
-              const clientContentScore =
-                Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
-              const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
-              const clientCrawlabilityScore =
-                Math.round(
-                  ((clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore ||
-                    0) * 10,
-                ) / 10;
-              const fallbackScores = {
-                // As above: keep what the route layer put here.
-                ...((report.finalScores as any) ?? {}),
-                overall: clientOverallScore,
-                content_score: clientContentScore,
-                crawlability_score: clientCrawlabilityScore,
-                _fromCache: true,
-                snapshot: buildScoreSnapshot(reportForScoring),
-              };
-              await storage.updateAnalysisReport(jobId, {
-                currentStage: null,
-                fromCache: true,
-                finalScores: fallbackScores,
-              });
-              announceCompletion(jobId, report.url, fallbackScores, opts);
-            }
-          } catch (innerErr) {
-            workerLogger.warn({ err: innerErr }, 'Could not patch scores on cloned report');
-            await storage.updateAnalysisReport(jobId, { currentStage: null });
-          }
         }
-        return;
+      } else {
+        workerLogger.warn(
+          `[cache] Clone failed for ${cachedReportId} → ${jobId}, proceeding with fresh analysis`,
+        );
       }
-      workerLogger.warn(
-        `[cache] Clone failed for ${cachedReportId} → ${jobId}, proceeding with fresh analysis`,
-      );
     }
 
     // The steps below read the whole page, and most of them do not wait for
@@ -1708,6 +1687,12 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
 
     await storage.updateAnalysisReport(jobId, { status: 'failed', errorMessage });
 
-    reportFailed(jobId, report?.url ?? '', (report?.finalScores as any) ?? null, errorMessage);
+    reportFailed(
+      jobId,
+      report?.url ?? '',
+      (report?.finalScores as any) ?? null,
+      errorMessage,
+      isFetching ? 'site' : 'internal',
+    );
   }
 }

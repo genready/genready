@@ -1,6 +1,6 @@
 import { storage } from '../storage';
 import { staticPageMeta, articlePageMeta, type PageMeta } from '@shared/pageMeta';
-import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
+import { ARTICLE_LIST_LIMIT, NEWEST_ARTICLES, NEWEST_ARTICLES_KEY } from '@shared/articleList';
 import { isHiddenPage } from '@shared/selfHostPages';
 import { TTL } from './htmlCache';
 
@@ -41,6 +41,50 @@ function staticRoute(pattern: string, clientModule: string): SsrRoute {
     },
   };
 }
+
+/** The home page does not wait longer than this for its three articles. */
+const NEWEST_WAIT_MS = 1500;
+
+/** The three newest articles without their texts, or nothing when the database fails or is slow. */
+async function newestArticles(): Promise<PrefetchEntry[]> {
+  let timer: NodeJS.Timeout | undefined;
+  const tooSlow = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The articles took too long')), NEWEST_WAIT_MS);
+  });
+  try {
+    const { articles } = await Promise.race([
+      storage.getArticles({ category: 'blog', status: PUBLISHED, limit: NEWEST_ARTICLES }),
+      tooSlow,
+    ]);
+    const cards = articles.map(
+      ({ id, slug, title, excerpt, featuredImage, publishedAt, createdAt }) => ({
+        id,
+        slug,
+        title,
+        excerpt,
+        featuredImage,
+        publishedAt,
+        createdAt,
+      }),
+    );
+    return [{ queryKey: NEWEST_ARTICLES_KEY, data: { articles: cards } }];
+  } catch (error) {
+    console.error('[ssr] The home page has no articles:', error);
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const HOME_ROUTE: SsrRoute = {
+  pattern: '/',
+  clientModule: 'src/pages/home.tsx',
+  ttlMs: TTL.content,
+  load: async () => {
+    const meta = staticPageMeta('/');
+    return meta ? { entries: await newestArticles(), meta } : null;
+  },
+};
 
 function listRoute(category: 'blog' | 'help'): SsrRoute {
   return {
@@ -105,8 +149,10 @@ function articleRoute(category: 'blog' | 'help'): SsrRoute {
 }
 
 export const SSR_ROUTES: SsrRoute[] = [
-  staticRoute('/', 'src/pages/home.tsx'),
+  HOME_ROUTE,
   staticRoute('/pricing', 'src/pages/pricing.tsx'),
+  staticRoute('/site-scans', 'src/pages/site-scans.tsx'),
+  staticRoute('/ai-visibility', 'src/pages/ai-visibility.tsx'),
   staticRoute('/js-rendering', 'src/pages/js-rendering.tsx'),
   staticRoute('/ai-bot-visits', 'src/pages/ai-bot-visits.tsx'),
   staticRoute('/for-agencies', 'src/pages/for-agencies.tsx'),

@@ -1,0 +1,43 @@
+name: Database tests (Neon, nightly)
+
+# Every database test of server/tests on the Neon driver, which production
+# uses. Neon is remote, so the run takes about 15 minutes. The deploy waits
+# only for the small set in the neon-test job of deploy.yml. GitHub sends an
+# email when a scheduled run fails.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-nightly
+  cancel-in-progress: false
+
+jobs:
+  neon:
+    name: Database tests (Neon, all files)
+    if: github.repository == 'genready/genready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Fails without the secret: a nightly run that tests nothing must be red.
+      - name: Database tests (Neon)
+        env:
+          E2E_DATABASE_URL: ${{ secrets.E2E_DATABASE_URL }}
+        run: npx tsx scripts/neon-db-tests.ts --clean server/tests/*.db.test.ts

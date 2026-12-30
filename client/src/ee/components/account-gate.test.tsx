@@ -71,7 +71,8 @@ describe('AccountGate', () => {
       '/dashboard',
       '/dashboard/scans',
       '/dashboard/domains/7/issues',
-      '/domains/7',
+      '/domains',
+      '/domains/7/analyze',
       '/profile/billing',
       '/settings/team',
       '/clients',
@@ -89,6 +90,17 @@ describe('AccountGate', () => {
     const client = view({ role: 'client', clientId: 'c1', clientName: 'Beta' });
     expect(await show('/client/sites/1', client)).toEqual(['/client/sites/1']);
     expect(pageText()).toContain('THE PAGE');
+  });
+
+  it('lets a client user and a paused member read a shared site report', async () => {
+    for (const account of [
+      view({ role: 'client', clientId: 'c1', clientName: 'Beta' }),
+      view({ role: 'member', off: true }),
+    ]) {
+      expect(await show('/domains/7', account), account.role).toEqual(['/domains/7']);
+      expect(pageText(), account.role).toContain('THE PAGE');
+      cleanup();
+    }
   });
 
   it('sends an owner or a member from /client to /dashboard', async () => {

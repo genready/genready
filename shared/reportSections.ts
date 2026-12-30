@@ -20,8 +20,8 @@ export type ReportSectionId =
  * THE PAYWALL LINE. Edit this map (or plan `features` arrays) to move it.
  * 'open' sections are visible to everyone including anonymous users.
  * The full one-off report (recommendations, contentDetail) is open. The fix
- * checklist is open to signed-in users on the web report (the REST API and MCP
- * stay gated by plan). The fix files (Pro only) and pdf export are paid.
+ * checklist is open to everyone on the web report, and to every key and agent
+ * (server/services/entitlementService.ts). The fix files (Pro only) and pdf export are paid.
  */
 export const SECTION_FEATURES: Record<ReportSectionId, FeatureKey | 'open'> = {
   overallScore: 'open',

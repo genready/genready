@@ -9,7 +9,7 @@
 import { db } from '../db';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import { isPageGone } from '../workers/analysis/errorDetection';
 import { computeDomainIssues } from './domainIssuesAggregator';
 import { buildFixPlan, getCachedFixPlan, setCachedFixPlan, type FixPlan } from './fixPlanService';
@@ -23,13 +23,23 @@ type SiteAnalysisRow = typeof siteAnalyses.$inferSelect;
  *
  * "The domain's fix plan" has to mean a plan built from a full set of pages.
  * A run still discovering or analyzing would produce one that shrinks and
- * reorders under the caller between polls.
+ * reorders under the caller between polls. With `full`, a re-scan does not
+ * count: it reads only chosen pages and copies the others.
  */
-export async function findLatestCompleteRun(domainId: string): Promise<SiteAnalysisRow | null> {
+export async function findLatestCompleteRun(
+  domainId: string,
+  { full = false } = {},
+): Promise<SiteAnalysisRow | null> {
   const rows = await db
     .select()
     .from(siteAnalyses)
-    .where(and(eq(siteAnalyses.domainId, domainId), eq(siteAnalyses.status, 'complete')))
+    .where(
+      and(
+        eq(siteAnalyses.domainId, domainId),
+        eq(siteAnalyses.status, 'complete'),
+        full ? ne(siteAnalyses.kind, 'rescan') : undefined,
+      ),
+    )
     // The run that finished last is the current picture of the site. A
     // re-scan can finish before an older run that was paused or waiting for
     // curation, and that older run, once done, is the newer report.

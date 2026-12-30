@@ -2,28 +2,35 @@
 
 GenReady scans a web page and finds things that can stop AI search engines like ChatGPT and Perplexity from reading or quoting it. The report tells you what to fix.
 
-## Quick start
+## Quick start (self-hosted)
 
-You need [Docker](https://docs.docker.com/get-docker/), installed and running, with Docker Compose 2.24 or newer (`docker compose version` shows it). You do not need an API key. Open a terminal and run:
+These steps install your own copy of GenReady on your computer. The [install guide](docs/self-host/install.md) explains each step for macOS, Windows and Linux. To look first without installing anything, scan a page on [genready.ai](https://genready.ai).
+
+You need [Docker](docs/self-host/install.md#install-docker), installed and running, with Docker Compose 2.24 or newer (`docker compose version` shows it). You do not need an API key. Open a terminal and run one command.
+
+macOS and Linux:
 
 <!-- test: quick-start -->
 
 ```bash
-mkdir genready
-cd genready
-curl -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml
-docker compose up -d --wait --wait-timeout 300
+mkdir -p genready && cd genready && curl -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml && docker compose up -d --wait --wait-timeout 300
 ```
 
-On Windows, use PowerShell and type `curl.exe` instead of `curl`. On Linux, put `sudo` before `docker` if you see "permission denied".
+Windows (PowerShell):
 
-The first start downloads about 630 MB, so it can take some minutes. When the command is finished, open http://localhost:3030, create your account (it exists only in your copy), and scan a public page.
+```powershell
+mkdir genready; cd genready; curl.exe -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml; docker compose up -d --wait --wait-timeout 300
+```
+
+If `docker` is not found, [install Docker](docs/self-host/install.md#install-docker), open a new terminal and run the command again. If you see "failed to connect to the docker API", open Docker Desktop, wait until it says that the engine runs, and try again. On Linux, put `sudo` before `docker` if you see "permission denied".
+
+The first start downloads about 630 MB. In our test with a fast connection, the command took less than one minute. With a slow one, it takes longer. When the command is finished, open http://localhost:3030, create your account (it exists only in your copy), and scan a public page.
 
 Next: [add a free Gemini key](docs/self-host/install.md#add-a-free-gemini-key), [stop or remove GenReady](docs/self-host/install.md#stop-or-remove-genready), or [fix a problem](docs/self-host/install.md#if-something-does-not-work).
 
-<img src="docs/images/report.png" width="600" alt="A GenReady report of the page genready.ai. The AI Readiness Score is 98 of 100, with 96 for content, 99 for crawlability and 1 of 8 agent checks. Below is the list of content checks, each with its result.">
+<img src="docs/images/report.png" width="700" alt="The Fixes page of a GenReady report for genready.ai/pricing. It lists five fixes with medium priority and one with low priority, for example a missing image in the Product markup and a heading level that is skipped.">
 
-This is a report of our own home page, made on GenReady Cloud. In your copy, some parts need a key, for example the picture of the page.
+This is the list of fixes for our own pricing page, made on GenReady Cloud.
 
 The report answers these questions:
 
@@ -52,15 +59,15 @@ Version 0.1 is our first public release. Things can still change between version
 
 |          | Your own copy                                                                                                                         | GenReady Cloud                                                                                    |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Start    | Install Docker, then run the commands above                                                                                           | Nothing to install                                                                                |
+| Start    | Install Docker, then run the command above                                                                                            | Nothing to install                                                                                |
 | Features | All features of the Pro plan. Some need a key                                                                                         | By plan. Agency adds team seats, client logins, client reports and PDF reports with your own logo |
 | Limits   | No limit for sites, scans or API calls. [Some fixed limits](docs/self-host/install.md) stay, for example 5,000 pages in one site scan | By plan, see [the limits](https://genready.ai/pricing#fair-use)                                   |
 | Data     | Stays with you. [What your copy sends out](docs/self-host/README.md#what-your-copy-sends-out)                                         | On our servers. See the [privacy policy](https://genready.ai/privacy)                             |
 | Keys     | Your own, and all are optional                                                                                                        | Not needed                                                                                        |
-| Updates  | You [run three commands](docs/self-host/upgrade.md)                                                                                   | We do them                                                                                        |
+| Updates  | You [run one command](docs/self-host/upgrade.md)                                                                                      | We do them                                                                                        |
 | Help     | [GitHub Discussions](https://github.com/genready/genready/discussions) and issues                                                     | Email, on the paid plans                                                                          |
 
-To see a report before you install anything, scan a page on [genready.ai](https://genready.ai). You need no account for that. The list of fixes needs a free account.
+To see a report before you install anything, scan a page on [genready.ai](https://genready.ai). You need no account for that, also not for the list of fixes.
 
 ## Keys
 

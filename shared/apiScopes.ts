@@ -62,7 +62,7 @@ export const API_SCOPES: ApiScope[] = [
     id: 'site:analyze',
     label: 'Start site scans',
     description:
-      "Let an agent scan a whole site on its own. It uses the site's weekly scan, not credits. Off unless you ask for it.",
+      'Let an agent scan a whole site on its own. It uses the one site scan per week, not credits. Off unless you ask for it.',
     copyDescription:
       'Let an agent scan a whole site on its own, as often as it wants. Off unless you ask for it.',
     default: false,

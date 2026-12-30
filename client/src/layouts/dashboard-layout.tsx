@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { Link, Route, Switch } from 'wouter';
 import { DashboardContext } from '@/contexts/dashboard-context';
 import { AppSidebar } from '@/components/app-sidebar/app-sidebar';
+import { ResizableSidebar } from '@/components/app-sidebar/resizable-sidebar';
 import { Breadcrumb } from '@/components/breadcrumb';
 import { AuthGuard } from '@/components/auth-guard';
 import { SelfHostFooter } from '@/components/self-host-footer';
@@ -166,11 +167,9 @@ function AppShell() {
           {isMobile ? (
             <PhoneBar menu={menu} onAddSite={addSite} />
           ) : (
-            <AppSidebar
-              menu={menu}
-              onAddSite={addSite}
-              className="w-[220px] shrink-0 border-r border-slate-200"
-            />
+            <ResizableSidebar>
+              <AppSidebar menu={menu} onAddSite={addSite} />
+            </ResizableSidebar>
           )}
         </div>
         {/* `relative` makes <main> the containing block for absolutely

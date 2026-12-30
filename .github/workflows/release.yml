@@ -62,7 +62,7 @@ jobs:
             exit 1
           fi
 
-  # The same steps as the job Test of deploy.yml. It has another name, because
+  # The same steps as the jobs Lint and Test of deploy.yml. It has another name, because
   # Test is a required check on main.
   test:
     name: Release tests

@@ -13,14 +13,7 @@ import { Check, X } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
-import {
-  PLANS,
-  PUBLIC_PLAN_NAMES,
-  isPaidPlan,
-  planDisplayName,
-  type BillingInterval,
-  type SoldPaidPlan,
-} from '@shared/plans';
+import { PLANS, isPaidPlan, type BillingInterval, type SoldPaidPlan } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 import { detectDisplayCurrency, type DisplayCurrency } from '@/lib/currency';
 import { checkoutIntentFromSearch, pricingLoginPath } from '@/lib/pricing-links';
@@ -32,6 +25,7 @@ import {
   LARGEST_PAID_SITES,
   OFFER_TIERS,
   SMALLEST_PAID_SITES,
+  TABLE_COLUMNS,
   comparisonData,
   faqs,
   type CellValue,
@@ -46,7 +40,7 @@ function PricingJsonLd() {
     '@type': 'Product',
     name: 'GenReady AI Readiness Analyzer',
     description:
-      "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for weekly site scans, fix files and higher API limits across ChatGPT, Perplexity, and Google AI Overviews.",
+      "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for site scans, fix files and higher API limits across ChatGPT, Perplexity, and Google AI Overviews.",
     url: 'https://genready.ai/pricing',
     brand: { '@type': 'Brand', name: 'GenReady' },
     // Polar sells each plan at the same number in both currencies, so both are
@@ -87,6 +81,18 @@ function CellDisplay({ value }: { value: CellValue }) {
       <Check className="w-5 h-5 text-emerald-500 mx-auto" />
     ) : (
       <X className="w-5 h-5 text-slate-300 mx-auto" />
+    );
+  }
+  if (Array.isArray(value)) {
+    return (
+      <ul className="max-sm:space-y-1.5">
+        {value.map(({ value: amount, sites }) => (
+          // A narrow column breaks only between the amount and the sites.
+          <li key={sites}>
+            {amount} <span className="whitespace-nowrap">for {sites}</span>
+          </li>
+        ))}
+      </ul>
     );
   }
   return <span>{value}</span>;
@@ -186,7 +192,7 @@ export default function Pricing() {
     trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
       title: 'Pricing - GenReady | AI Readiness Analysis for Your Website',
-      description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for weekly site scans, fix files and higher API limits.`,
+      description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for site scans, fix files and higher API limits.`,
       path: '/pricing',
     });
   }, []);
@@ -208,8 +214,9 @@ export default function Pricing() {
           <p className="text-lg text-slate-500 max-w-2xl mx-auto">
             Scanning and scores are free, forever: up to {PLANS.free.scansPerDayPerUser} scans a day
             on Free, with no limit on paid plans. Paid plans cover {SMALLEST_PAID_SITES} to{' '}
-            {LARGEST_PAID_SITES} sites, and each site gets a weekly site scan and ready-to-commit
-            fix files. Add GenReady to your AI agent. It runs the analysis and the fixes.
+            {LARGEST_PAID_SITES} sites, and each site gets one site scan per week and
+            ready-to-commit fix files. Add GenReady to your AI agent. It runs the analysis and the
+            fixes.
           </p>
         </div>
       </div>
@@ -286,18 +293,23 @@ export default function Pricing() {
               role="region"
               aria-label="Plan comparison"
             >
-              <table className="w-full text-sm">
+              <table className="w-full text-[13px] sm:text-sm">
                 <thead className="sticky top-0 z-10 bg-slate-50">
                   <tr className="border-b border-slate-200">
-                    <th className="text-left font-semibold text-slate-700 py-3 px-4 sm:px-5">
+                    <th className="text-left font-semibold text-slate-700 py-3 px-2 sm:px-5">
                       <span className="sr-only">Feature</span>
                     </th>
-                    {PUBLIC_PLAN_NAMES.map((key) => (
+                    {TABLE_COLUMNS.map(({ name, sizes }) => (
                       <th
-                        key={key}
-                        className="text-center font-semibold text-slate-700 py-3 px-3 sm:px-4"
+                        key={name}
+                        className="text-center align-top text-base font-semibold text-slate-900 py-3 px-1 sm:px-4"
                       >
-                        {planDisplayName(key)}
+                        {name}{' '}
+                        {sizes && (
+                          <span className="block text-[13px] font-normal text-slate-600 sm:text-sm">
+                            {sizes}
+                          </span>
+                        )}
                       </th>
                     ))}
                   </tr>
@@ -307,8 +319,8 @@ export default function Pricing() {
                     <Fragment key={group.category}>
                       <tr>
                         <td
-                          colSpan={PUBLIC_PLAN_NAMES.length + 1}
-                          className="bg-slate-50/80 px-4 sm:px-5 py-2.5 font-semibold text-slate-800 text-xs uppercase tracking-wider border-t border-slate-200"
+                          colSpan={TABLE_COLUMNS.length + 1}
+                          className="bg-slate-50/80 px-2 sm:px-5 py-2.5 font-semibold text-slate-800 text-xs uppercase tracking-wider border-t border-slate-200"
                         >
                           {group.category}
                         </td>
@@ -318,9 +330,9 @@ export default function Pricing() {
                           key={row.label}
                           className="border-t border-slate-100 hover:bg-slate-50/50 transition-colors"
                         >
-                          <td className="py-2 px-4 sm:px-5 text-slate-700">{row.label}</td>
+                          <td className="py-2 px-2 sm:px-5 text-slate-700">{row.label}</td>
                           {row.values.map((val, i) => (
-                            <td key={i} className="py-2 px-3 sm:px-4 text-center text-slate-700">
+                            <td key={i} className="py-2 px-1 sm:px-4 text-center text-slate-700">
                               <CellDisplay value={val} />
                             </td>
                           ))}

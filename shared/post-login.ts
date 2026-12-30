@@ -63,6 +63,13 @@ export function postLoginPath({ returnTo, plan, role }: PostLoginInput): string 
 }
 
 /**
+ * The browser session of the scans that a person made before the sign-in with
+ * Google. The client sets it (client/src/lib/google-sign-in.ts), the callback
+ * reads it once and moves those scans to the account.
+ */
+export const GOOGLE_SESSION_COOKIE = 'g-session';
+
+/**
  * The Google sign-in link. Google OAuth leaves the site and comes back to
  * /auth/google/callback, so the return path travels in a `returnTo` query
  * that the server keeps in a short-lived cookie. Without it, a visitor who

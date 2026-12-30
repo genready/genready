@@ -1,4 +1,3 @@
-import { ownText } from '@shared/planSentences';
 import { RESCANS_PER_SITE_PER_DAY } from '@shared/plans';
 import { ApiError } from './queryClient';
 
@@ -32,7 +31,7 @@ export function describeRunRefusal(
     return `Your plan includes one site scan per site each week.${when}`;
   }
   if (code === 'rescan_daily_cap_reached') {
-    return `You can re-scan a site ${RESCANS_PER_SITE_PER_DAY} times a day. Try again tomorrow, or run ${ownText('the weekly', 'a new')} site scan.`;
+    return `You can re-scan a site ${RESCANS_PER_SITE_PER_DAY} times a day. Try again tomorrow, or run a new site scan.`;
   }
   if (code === 'run_in_progress') {
     return 'A scan of this site is running. Re-scan when it finishes.';

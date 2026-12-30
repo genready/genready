@@ -8,6 +8,8 @@ import { CLOUD_ADDRESS, selfHost } from './selfHost';
 export const CLOUD_ONLY_PAGES: readonly string[] = [
   '/pricing',
   '/for-agencies',
+  '/site-scans',
+  '/ai-visibility',
   '/js-rendering',
   '/ai-bot-visits',
   '/wordpress',

@@ -827,8 +827,8 @@ function AdminContent() {
       {/* Header */}
       <div className="bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center space-x-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-h-16 py-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Button variant="ghost" size="sm" asChild>
                 <Link href="/">
                   <ArrowLeft className="w-4 h-4 mr-2" />
@@ -844,7 +844,7 @@ function AdminContent() {
               </div>
             </div>
 
-            <div className="flex items-center space-x-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <div className="flex items-center space-x-2">
                 <User className="w-4 h-4 text-slate-400" />
                 <span className="text-sm text-slate-600">{user?.name}</span>
@@ -869,7 +869,9 @@ function AdminContent() {
       {/* Main Content */}
       <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
         <Tabs defaultValue={isAdmin ? 'ai-settings' : 'content-management'} className="space-y-6">
-          <TabsList className={`grid w-full ${isAdmin ? 'grid-cols-6' : 'grid-cols-1'}`}>
+          <TabsList
+            className={`flex h-auto w-full flex-wrap justify-start lg:grid lg:h-10 ${isAdmin ? 'lg:grid-cols-6' : 'lg:grid-cols-1'}`}
+          >
             {isAdmin && (
               <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
                 <Bot className="w-4 h-4" />
