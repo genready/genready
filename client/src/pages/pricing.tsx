@@ -205,23 +205,23 @@ export default function Pricing() {
       <PricingJsonLd />
       <FaqJsonLd />
 
-      {/* ── Page header / Hero ── */}
-      <div className="bg-gradient-to-b from-white via-slate-50/50 to-slate-50 border-b border-slate-200">
-        <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 text-center">
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 mb-4 tracking-tight">
-            Fix your pages before AI search leaves you behind
-          </h1>
-          <p className="text-lg text-slate-500 max-w-2xl mx-auto">
-            Scanning and scores are free, forever: up to {PLANS.free.scansPerDayPerUser} scans a day
-            on Free, with no limit on paid plans. Paid plans cover {SMALLEST_PAID_SITES} to{' '}
-            {LARGEST_PAID_SITES} sites, and each site gets one site scan per week and
-            ready-to-commit fix files. Add GenReady to your AI agent. It runs the analysis and the
-            fixes.
-          </p>
-        </div>
-      </div>
-
       <main className="flex-1 w-full">
+        {/* ── Page header / Hero ── */}
+        <div className="bg-gradient-to-b from-white via-slate-50/50 to-slate-50 border-b border-slate-200">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 text-center">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 mb-4 tracking-tight">
+              Fix your pages before AI search leaves you behind
+            </h1>
+            <p className="text-lg text-slate-500 max-w-2xl mx-auto">
+              Scanning and scores are free, forever: up to {PLANS.free.scansPerDayPerUser} scans a
+              day on Free, with no limit on paid plans. Paid plans cover {SMALLEST_PAID_SITES} to{' '}
+              {LARGEST_PAID_SITES} sites, and each site gets one site scan per week and
+              ready-to-commit fix files. Add GenReady to your AI agent. It runs the analysis and the
+              fixes.
+            </p>
+          </div>
+        </div>
+
         {/* ── One billing switch for the page ── */}
         <div className="text-center pt-10 pb-10">
           <ChoiceSwitch
