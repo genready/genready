@@ -104,6 +104,19 @@ describe('the tabs of a page report', () => {
     expect(window.history.length).toBe(entries);
   });
 
+  // The address changed and the page did not: only the tab that was open first had this.
+  it.each([
+    ['Summary', ''],
+    ['Content', '?tab=content'],
+  ])('open %s again, when the report opened with it', async (first, at) => {
+    await openReport({ at });
+    for (const next of ['Fixes', first, 'Crawlability', first]) {
+      await click(tabByName(next));
+      expect(openTab()).toBe(next);
+      expect(shownParts()).toEqual([next]);
+    }
+  });
+
   it('open Summary for a tab that does not exist', async () => {
     await openReport({ at: '?tab=nope' });
     expect(openTab()).toBe('Summary');
