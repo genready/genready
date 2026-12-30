@@ -16,7 +16,7 @@ GenReady looks at crawler access, `robots.txt`, `llms.txt`, structured data, con
 
 ## Start
 
-Find GenReady in the plugin directory of Claude and connect it to your GenReady account. A free account is enough to start. The [guide](https://genready.ai/docs/mcp) has the steps for each app.
+Find GenReady in the plugin directory of Claude and connect it to your GenReady account. A free account can scan pages and read the fix list. The check of a fix on the live site, the fix files and the site scan need a Pro or Agency plan. The [guide](https://genready.ai/docs/mcp) has the steps for each app.
 
 ## Use
 
@@ -28,9 +28,9 @@ Open your site's repository and say what you want:
 
 > How ready is example.com for AI search? Do not change any files.
 
-> Scan every page of my site and show the fixes that repeat across pages.
+> Scan my whole site and show the fixes that repeat across pages.
 
-Claude scans the live site once, fixes what has one right answer (robots.txt, llms.txt, structured data, meta directives, headings, alt text), asks you to deploy, then verifies each fix on the live site. Writing changes and anything outside the repository are proposed, not applied.
+Claude scans the live site once, fixes what has one right answer (robots.txt, llms.txt, structured data, meta directives, headings, alt text), asks you to deploy, then verifies each fix on the live site (Pro and Agency). Writing changes and anything outside the repository are proposed, not applied.
 
 ## Credits and plans
 
