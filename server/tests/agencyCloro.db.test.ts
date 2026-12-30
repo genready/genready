@@ -243,11 +243,13 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
       { eeRouter },
       { default: aiVisibilityRouter },
       { default: aiGapsRouter },
+      { default: aiSnapshotOfferRouter },
       { default: apiV1Router },
     ] = await Promise.all([
       import('../ee/router'),
       import('../routes/aiVisibility'),
       import('../routes/aiGaps'),
+      import('../routes/aiSnapshotOffer'),
       import('../routes/apiV1'),
     ]);
     app = await agencyTestApp((a) => {
@@ -255,6 +257,7 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
       a.use(eeRouter);
       a.use(aiVisibilityRouter);
       a.use(aiGapsRouter);
+      a.use(aiSnapshotOfferRouter);
     });
   }, TIMEOUT_MS);
 

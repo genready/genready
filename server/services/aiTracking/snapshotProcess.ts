@@ -18,6 +18,7 @@ import { createRunsForDay, errorLabel, hasTracking } from './queue';
 import { schedulePatternFor, todayUtc } from './schedule';
 import { collectSetupInputs } from './setupInputs';
 import { reusableSince } from './snapshot';
+import { notifyFinished } from './snapshotEmail';
 import { canStartSnapshot, lockSpend, recordSnapshotStart } from './spend';
 import { inTransaction } from './transaction';
 
@@ -307,11 +308,13 @@ async function startWaiting(llm: TrackingLlm, now: Date): Promise<void> {
 
 /**
  * Ends the finished snapshots, gives waiting rows the recent result of their
- * hostname, then starts the oldest waiting ones while the spend allows it.
+ * hostname, mails the results, then starts the oldest waiting ones while the spend allows it.
  */
 export async function processSnapshots(now: Date): Promise<void> {
   await endFinished(now);
   await reuseResults(now);
+  // Before the starts: a draft can take minutes, and a person waits for this mail.
+  await notifyFinished(now);
   const llm = createTrackingLlm();
   if (llm) await startWaiting(llm, now);
 }

@@ -11,8 +11,8 @@ import type {
 } from '../../../shared/aiVisibilityTypes';
 import { effectiveSiteLimit } from '../../../shared/plans';
 import type { Domain } from '../../../shared/schemas/domains';
-import { isSelfHosted } from '../../../shared/selfHost';
 import { pool } from '../../db';
+import { isSelfHosted } from '../../selfHost/mode';
 import {
   ensureDomainForUser,
   listDomainsForUser,

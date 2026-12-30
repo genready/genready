@@ -13,10 +13,7 @@ const h = vi.hoisted(() => ({
   trackingState: 'enabled',
 }));
 vi.mock('../../db', () => ({ pool: { query: h.query }, db: {} }));
-vi.mock('../../../shared/selfHost', async (original) => ({
-  ...(await original<typeof import('../../../shared/selfHost')>()),
-  isSelfHosted: () => h.selfHosted,
-}));
+vi.mock('../../selfHost/mode', () => ({ isSelfHosted: () => h.selfHosted }));
 vi.mock('./config', () => ({ aiTrackingState: () => h.trackingState }));
 vi.mock('./queue', () => ({
   hasTracking: ({ plan }: { plan: string | null }) => !!plan && plan !== 'free',

@@ -17,6 +17,11 @@ vi.mock('../services/aiTracking/llm', async (original) => ({
   ...(await original<typeof import('../services/aiTracking/llm')>()),
   createTrackingLlm: () => llm,
 }));
+const mails = vi.hoisted(() => vi.fn());
+vi.mock('../auth', async (original) => ({
+  ...(await original<typeof import('../auth')>()),
+  sendTransactionalEmail: mails,
+}));
 const google = vi.hoisted(() => vi.fn());
 vi.mock('../services/searchConsole/liveData', async (original) => ({
   ...(await original<typeof import('../services/searchConsole/liveData')>()),
@@ -61,6 +66,7 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
   beforeEach(() => {
     processing.resetSnapshotState();
     google.mockReset();
+    mails.mockReset().mockResolvedValue(undefined);
     llm.complete.mockReset().mockResolvedValue(ANSWER);
     vi.stubEnv('CLORO_MONTHLY_CAP_USD', '1000000');
     vi.stubEnv('CLORO_USD_PER_1K_CREDITS', '0.4');
@@ -185,6 +191,29 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
     }
     // The snapshot stays when its report is deleted.
     expect(await rowOf(site)).toMatchObject({ report_id: null, status: 'running' });
+  });
+
+  it('mails the result one time, and not when the click showed it', async () => {
+    const site = await free('mail');
+    await report(site);
+    await request(site);
+    await processing.processSnapshots(NOW);
+    expect(mails).not.toHaveBeenCalled();
+    await endRuns(site, 20, 2);
+    await processing.processSnapshots(NOW);
+    await processing.processSnapshots(NOW);
+    const ours = mails.mock.calls.filter(([mail]) => mail.text.includes(site.hostname));
+    expect(ours).toHaveLength(1);
+    expect(ours[0][0].subject).toContain('2 of 20');
+    expect(await rowOf(site)).toMatchObject({ status: 'done', notified_at: NOW });
+
+    // The second account gets the stored result at its click, so no mail is due.
+    const second = await sameHost('mail-second', site);
+    await report(second);
+    expect(await request(second)).toBe('done');
+    mails.mockClear();
+    await processing.processSnapshots(NOW);
+    expect(mails.mock.calls.filter(([mail]) => mail.text.includes(site.hostname))).toEqual([]);
   });
 
   it('does not start from the report of another account', async () => {

@@ -139,7 +139,7 @@ async function isUsableReport(
   return rows.some(({ url }) => isOnHost(url, hostname));
 }
 
-/** Adds the row: done when a recent result of the host exists, else queued. Null: there is a row already. */
+/** Adds the row: done when a recent result of the host exists (no mail is due then), else queued. Null: there is a row already. */
 async function insertSnapshot(
   userId: string,
   domainId: string,
@@ -150,10 +150,10 @@ async function insertSnapshot(
   const { rows } = await pool.query<{ status: SnapshotStatus }>(
     `INSERT INTO ai_snapshots
        (user_id, domain_id, hostname, status, reused_from_user_id, requested_at, completed_at,
-        report_id)
+        report_id, notified_at)
      SELECT $1, $2, $3, CASE WHEN src.user_id IS NULL THEN 'queued' ELSE 'done' END, src.user_id,
             $4::timestamptz, CASE WHEN src.user_id IS NULL THEN NULL ELSE $4::timestamptz END,
-            $6::uuid
+            $6::uuid, CASE WHEN src.user_id IS NULL THEN NULL ELSE $4::timestamptz END
      FROM (SELECT 1) one LEFT JOIN (
        SELECT user_id FROM ai_snapshots
        WHERE hostname = $3 AND status = 'done' AND reused_from_user_id IS NULL
@@ -169,7 +169,8 @@ async function insertSnapshot(
 /** Puts a reused snapshot back in the queue when the snapshot of its source account is gone. */
 async function requeueWithoutSource(userId: string): Promise<void> {
   await pool.query(
-    `UPDATE ai_snapshots s SET status = 'queued', reused_from_user_id = NULL, completed_at = NULL
+    `UPDATE ai_snapshots s SET status = 'queued', reused_from_user_id = NULL, completed_at = NULL,
+       notified_at = NULL
      WHERE s.user_id = $1 AND s.status = 'done' AND s.reused_from_user_id IS NOT NULL
        AND NOT EXISTS (
          SELECT 1 FROM ai_snapshots src
