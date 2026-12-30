@@ -212,7 +212,7 @@ export default function Support() {
               <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0">
                 <Mail className="w-4 h-4 text-blue-700" />
               </div>
-              <h3 className="font-semibold text-slate-900 text-sm">Email support</h3>
+              <h2 className="font-semibold text-slate-900 text-sm">Email support</h2>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">
               We read every message personally. Reach us directly at{' '}
@@ -231,7 +231,7 @@ export default function Support() {
               <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center flex-shrink-0">
                 <Clock className="w-4 h-4 text-emerald-700" />
               </div>
-              <h3 className="font-semibold text-slate-900 text-sm">Response time</h3>
+              <h2 className="font-semibold text-slate-900 text-sm">Response time</h2>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">
               We aim to respond within <strong className="text-slate-800">24 hours</strong> on
@@ -244,7 +244,7 @@ export default function Support() {
               <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0">
                 <MessageSquare className="w-4 h-4 text-blue-700" />
               </div>
-              <h3 className="font-semibold text-slate-900 text-sm">Docs and help</h3>
+              <h2 className="font-semibold text-slate-900 text-sm">Docs and help</h2>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed mb-3">
               Check our help articles - your question might already be answered.
