@@ -47,8 +47,10 @@ describe('buildSnapshotEmail', () => {
     expect(subject).toContain('example.com');
     for (const body of [subject, html, text]) expect(body).toContain('2 of 20');
     for (const body of [html, text]) {
-      expect(body).toContain('https://genready.ai/report/r1');
+      expect(body).toContain('https://genready.ai/dashboard/report/r1');
       expect(body).toContain('https://genready.ai/pricing');
+      // The snapshot can also start by itself on the site page.
+      expect(body).not.toContain('you asked for');
       expect(body).not.toContain('\u2014');
     }
   });

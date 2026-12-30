@@ -160,14 +160,22 @@ function Offer({ hostname, headingId, children }: OfferProps) {
 function SignUp({ isMain }: { isMain: boolean }) {
   const back = encodeURIComponent(window.location.pathname + window.location.search);
   return (
-    // A link would be blue without a text color of its own.
-    <Button
-      asChild
-      variant={isMain ? 'default' : 'outline'}
-      className={isMain ? undefined : 'text-foreground'}
-    >
-      <a href={`/auth/register?returnTo=${back}`}>{OFFER_COPY.signUp}</a>
-    </Button>
+    <>
+      {/* A link would be blue without a text color of its own. */}
+      <Button
+        asChild
+        variant={isMain ? 'default' : 'outline'}
+        className={isMain ? undefined : 'text-foreground'}
+      >
+        <a href={`/auth/register?returnTo=${back}`}>{OFFER_COPY.signUp}</a>
+      </Button>
+      <p className={`mt-3 text-sm ${quietText}`}>
+        {OFFER_COPY.haveAccount}{' '}
+        <a href={`/auth/login?returnTo=${back}`} className={linkClass}>
+          {OFFER_COPY.signIn}
+        </a>
+      </p>
+    </>
   );
 }
 

@@ -74,6 +74,7 @@ describe('SnapshotOfferCard', () => {
     expect(pageText()).toContain('example.com');
     const back = encodeURIComponent(`/report/${REPORT}?tab=summary`);
     expect(link(`/auth/register?returnTo=${back}`)?.textContent).toBe('Create a free account');
+    expect(link(`/auth/login?returnTo=${back}`)?.textContent).toBe('Sign in');
     expect(pageText()).not.toContain('This adds');
   });
 

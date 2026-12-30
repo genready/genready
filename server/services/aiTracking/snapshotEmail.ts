@@ -28,8 +28,11 @@ export function buildSnapshotEmail(input: SnapshotEmailInput): {
 } {
   const { hostname, reportId, domainId, mentioned, answers } = input;
   const base = publicAppUrl();
+  // The app address, not the public one: a person who is signed out goes through
+  // sign-in, because only the account of the snapshot sees its result. A report
+  // without an owner opens from there at its public address.
   const resultUrl = reportId
-    ? `${base}/report/${encodeURIComponent(reportId)}`
+    ? `${base}/dashboard/report/${encodeURIComponent(reportId)}`
     : `${base}/dashboard/domains/${encodeURIComponent(domainId)}/visibility`;
   const plansUrl = `${base}/pricing`;
 
@@ -42,7 +45,7 @@ export function buildSnapshotEmail(input: SnapshotEmailInput): {
     : `None of the ${answers} AI answers names your brand`;
   const intro = `We asked ${AI_ENGINES.length} AI engines ${SNAPSHOT_PROMPTS} questions about the topics of ${hostname}. The result shows the count for each engine and the questions we asked.`;
   const next = `This was one check. AI answers change from day to day, so a paid plan asks up to ${MAX_TRACK_PROMPTS} questions 3 times a week and shows which sites AI cites when it leaves you out.`;
-  const reason = `You get this email because you asked for the free AI snapshot of ${hostname}.`;
+  const reason = `You get this email because your GenReady account has a free AI snapshot of ${hostname}.`;
 
   const html = `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">

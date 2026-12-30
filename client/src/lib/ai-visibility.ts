@@ -228,6 +228,8 @@ export const OFFER_COPY = {
   text: (hostname: string) =>
     `We ask ${AI_ENGINES.length} AI engines ${SNAPSHOT_PROMPTS} questions about the topics of ${hostname} and count the answers that name you. Each account gets this check once, for free.`,
   signUp: 'Create a free account',
+  haveAccount: 'Do you have an account?',
+  signIn: 'Sign in',
   start: 'Ask the AI engines',
   addsSite: (hostname: string) =>
     `This adds ${hostname} to your account. A free account has one site.`,
