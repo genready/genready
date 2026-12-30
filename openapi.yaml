@@ -14,10 +14,10 @@ info:
 
 
     **Plan allowances:** Free 100, Pro 2,000, Agency 10,000, Agency 25,000,
-    Agency 50,000 calls a month. Free gets score-only responses, with a
+    Agency 50,000 calls a month. Free gets the scores and the fix
 
-    `locked` manifest listing withheld sections. Paid plans get full responses.
-    A site analysis
+    checklist, with a `locked` manifest listing withheld sections. Paid plans
+    get full responses. A site analysis
 
     uses no credits.
 
@@ -881,7 +881,7 @@ components:
           items:
             $ref: '#/components/schemas/Recommendation'
           description: The ten most severe items of `fixChecklist`, as short title and
-            description pairs. Empty on Free keys (see `locked`).
+            description pairs.
         fixChecklist:
           type:
             - array
@@ -890,22 +890,18 @@ components:
             type: object
             additionalProperties: {}
           description: Prioritized fix items (severity, category, metric, problem, fix)
-            derived from the report. `null` when the `fixChecklist` section is
-            locked for the caller's plan — see `locked`.
+            derived from the report. Included on every plan.
         locked:
           type: array
           items:
             type: string
           description: 'Report section IDs withheld from this response because the API
-            key''s plan doesn''t include them. Free-tier keys get scores and check
-            statuses only, with this manifest listing what a paid key would
-            additionally return (typically `["recommendations",
-            "fixChecklist", "contentDetail"]`). Paid-plan keys receive full
-            responses (`locked: []`). The section → feature mapping lives in
-            `shared/reportSections.ts`.'
+            key''s plan doesn''t include them. Free-tier keys get the scores and
+            the fix checklist, and this manifest names what a paid key returns
+            in addition (`["contentDetail"]`: the text that we extract from
+            the page). Paid-plan keys receive full responses (`locked: []`). The
+            section → feature mapping lives in `shared/reportSections.ts`.'
           example:
-            - recommendations
-            - fixChecklist
             - contentDetail
         aiView:
           type: object
@@ -2600,9 +2596,9 @@ paths:
 
         Every call counts once against your monthly allowance regardless of
         scope (Free 100, Pro 2,000, Agency 10,000, Agency 25,000, Agency 50,000
-        a month — see `GET /api/v1/usage`). Free-tier keys get score-only
-        responses with a `locked` manifest; paid plans get full responses
-        including recommendations and the fix checklist.
+        a month — see `GET /api/v1/usage`). Free-tier keys get the scores and
+        the fix checklist, with a `locked` manifest for the rest; paid plans get
+        full responses.
 
 
         **Degraded sync:** the server caps how many `waitForCompletion: true`
@@ -6348,8 +6344,8 @@ paths:
                     code: NOT_FOUND
                     message: Domain not found
         '429':
-          description: Plan does not include site analysis, the domain was analyzed too
-            recently, or rate limited
+          description: Plan does not include site analysis, the site had its scan of the
+            week, or rate limited
           content:
             application/json:
               schema:
@@ -6367,7 +6363,8 @@ paths:
                     timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: SITE_ANALYSIS_LIMIT
-                    message: This domain was analyzed too recently. Next run available later.
+                    message: This site already had its scan of the week. The next one can start at
+                      2027-01-05T10:00:00.000Z.
         '500':
           description: Internal server error
           content:

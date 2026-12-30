@@ -1,21 +1,22 @@
-import { getEntitlements, type FeatureKey } from '@shared/plans';
+import type { FeatureKey } from '@shared/plans';
 import type { ReportSectionId } from '@shared/reportSections';
 
 /**
- * Gate a `transformReportForApi` result by the key owner's PLAN entitlements.
- * Pure plan-based — no unlock grants via API (spec §3/§4).
+ * Remove from a `transformReportForApi` result what the caller may not read.
+ * The caller names the features: `apiReportEntitlements` for a key or an agent,
+ * and the plain Free plan for a WordPress scan without an account.
  *
- * This gating is intentionally INDEPENDENT of shared/reportSections.ts: the web
- * report opens `recommendations`/`contentDetail` to everyone, but the paid API
- * keeps them behind `report.recommendations`. Numeric signals (scores, counts,
- * verdicts, ratios) stay open; extracted TEXT and the fix checklist are what
- * paid plans buy.
+ * This is INDEPENDENT of shared/reportSections.ts: the web report opens
+ * `contentDetail` to everyone, but the API keeps it behind
+ * `report.recommendations`. Numeric signals (scores, counts, verdicts, ratios)
+ * stay open. `recommendations` are the first ten items of the checklist, so
+ * they open with it.
  */
 const API_FEATURE_BY_SECTION: Record<
   'recommendations' | 'contentDetail' | 'fixChecklist',
   FeatureKey
 > = {
-  recommendations: 'report.recommendations',
+  recommendations: 'report.fixChecklist',
   contentDetail: 'report.recommendations',
   fixChecklist: 'report.fixChecklist',
 };
@@ -27,8 +28,11 @@ export function gateApiReport<
     findings?: unknown;
     scores?: any;
   },
->(report: Record<string, any>, transformed: T, plan: string): T & { locked: ReportSectionId[] } {
-  const entitlements = getEntitlements(plan);
+>(
+  report: Record<string, any>,
+  transformed: T,
+  entitlements: ReadonlySet<FeatureKey>,
+): T & { locked: ReportSectionId[] } {
   const isLocked = (section: keyof typeof API_FEATURE_BY_SECTION) =>
     !entitlements.has(API_FEATURE_BY_SECTION[section]);
 

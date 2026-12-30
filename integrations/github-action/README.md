@@ -6,7 +6,7 @@ ChatGPT, Perplexity, Claude and the agents people now build all have to fetch an
 
 This runs on your pull requests and tells you.
 
-**You need a paid GenReady plan or a self-hosted copy of GenReady.** With a free account, a scan of a `url` returns the scores but not the findings. The check then has nothing to judge, so the job fails and says why.
+**You need a GenReady account or a self-hosted copy of GenReady.** A free account can check pages with `url`. `domain-id` needs a paid plan, because it reads a site scan.
 
 A self-hosted copy needs version 0.1.3 or later. An older one can show the result of the scan before. The check warns you when it can see that the copy is older, and with `domain-id` the job then fails.
 
@@ -109,7 +109,7 @@ Sometimes there is a result, but a part of it is missing. The job then shows the
 
 When GenReady answers that there are too many requests, the check waits up to 60 seconds and tries again, at most 3 times.
 
-A wrong key, no credits left, a missing permission or a plan without the findings always fails the job, also with `never`.
+A wrong key, no credits left or a missing permission always fails the job, also with `never`.
 
 ## Outputs
 

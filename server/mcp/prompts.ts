@@ -30,10 +30,17 @@ function loopInstructions(target: string, mode: string): string {
       ' once and re-use the report id. For a whole site that is already monitored, call `list_domains` then `get_findings` with the domain id instead' +
       ownText(', which is free.', '.'),
     '2. **Read the findings.** Call `get_findings` with the report id. Each finding carries a stable id, a rule id, and a policy. Work down by severity.',
-    '3. **Fix what you may fix.** For a finding whose policy is `apply`, make the change. When the fix is a file (robots.txt, llms.txt, a JSON-LD block), call `get_artifact` and commit what it returns rather than writing one from memory.',
+    '3. **Fix what you may fix.** For a finding whose policy is `apply`, make the change. When the fix is a file (robots.txt, llms.txt, a JSON-LD block), call `get_artifact` and commit what it returns rather than writing one from memory.' +
+      ownText(
+        ' `get_artifact` needs a paid plan. On the Free plan, write the file from the finding.',
+        '',
+      ),
     '4. **Deploy.** You cannot verify a fix that is still only on your machine. Ask the user to deploy, or deploy if they have already told you to.',
     '5. **Verify.** Call `verify_findings` with the finding ids you fixed. It fetches the live page' +
-      ownText(' and is free, no credit', '') +
+      ownText(
+        ' and uses no credit. It needs a paid plan. On the Free plan, ask the user before you scan the page again, which uses one credit',
+        '',
+      ) +
       '. A finding that comes back `still_failing` was not fixed: read the failed check, correct it, and verify again. Stop after three attempts on the same finding and report what is blocking it.',
     '',
     '## What you may change',

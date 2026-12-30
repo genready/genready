@@ -36,7 +36,9 @@ describe('the AI agents on the home page', () => {
   });
 
   it('says what an agent gets on the Free plan', () => {
-    expect(squash(part.text())).toContain('On Free, your agent gets the scores only.');
+    expect(squash(part.text())).toContain(
+      'The check of a fix on your live site needs a paid plan.',
+    );
   });
 
   it('shows the exact command or address for each agent', () => {

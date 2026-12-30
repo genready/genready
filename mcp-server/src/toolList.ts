@@ -119,7 +119,7 @@ export const STATIC_TOOLS = [
     name: 'get_report',
     title: 'Read a page report',
     description:
-      "Read a stored page report by report ID: the scores and the prioritized fix checklist, with a note on any fixes locked on the account's plan. Use it when you already have a report ID (from analyze_website, check_status or list_reports). It reads saved data and never rescans, so it shows the page as it was when scanned; call analyze_website to see changes. Returns an error if the ID is unknown or belongs to another account. Free: does not use a credit.",
+      "Read a stored page report by report ID: the scores and the prioritized fix checklist, with a note on any parts locked on the account's plan. Use it when you already have a report ID (from analyze_website, check_status or list_reports). It reads saved data and never rescans, so it shows the page as it was when scanned; call analyze_website to see changes. Returns an error if the ID is unknown or belongs to another account. Free: does not use a credit.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -475,7 +475,7 @@ export const STATIC_TOOLS = [
     name: 'get_artifact',
     title: 'Get a file to commit',
     description:
-      "Generate a file that fixes a deterministic finding: 'robots_txt' (lets the AI search bots in and leaves other rules alone), 'llms_txt' (lists the site's real pages) or 'jsonld' (a script block for one page). Anything we did not measure comes back as TODO rather than a guess, so check needsHumanInput before committing. Pass exactly one of report_id or domain_id. Free: does not use a credit.",
+      "Generate a file that fixes a deterministic finding: 'robots_txt' (lets the AI search bots in and leaves other rules alone), 'llms_txt' (lists the site's real pages) or 'jsonld' (a script block for one page). Anything we did not measure comes back as TODO rather than a guess, so check needsHumanInput before committing. Pass exactly one of report_id or domain_id. Uses no credit. Included with paid plans.",
     inputSchema: {
       type: 'object',
       properties: {
