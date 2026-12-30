@@ -235,7 +235,8 @@ export const OFFER_COPY = {
     `This adds ${hostname} to your account. A free account has one site.`,
   startError: 'The check did not start. Try again.',
   running: (hostname: string) => `We are asking ${AI_ENGINES.length} AI engines about ${hostname}`,
-  wait: 'We email you when the result is ready. It also shows here, so you can close this page.',
+  // Measured: steps of 2 minutes, and most answers come in 2 minutes.
+  wait: 'This usually takes 5 to 10 minutes. We email you when the result is ready, so you can close this page.',
   usedTitle: 'Your free AI snapshot is for another site',
   oneSite: 'A free account has one site and one AI snapshot.',
   openSite: (hostname: string) => `Open ${hostname}`,
