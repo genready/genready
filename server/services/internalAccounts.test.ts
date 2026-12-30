@@ -1,0 +1,64 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import type { SQL } from 'drizzle-orm';
+
+const h = vi.hoisted(() => ({ where: vi.fn() }));
+vi.mock('../db', () => ({
+  pool: {},
+  db: { select: () => ({ from: () => ({ where: h.where }) }) },
+}));
+
+import { internalUserIds, resetInternalAccounts } from './internalAccounts';
+
+const query = () => new PgDialect().sqlToQuery(h.where.mock.calls[0][0] as SQL);
+
+beforeEach(() => {
+  resetInternalAccounts();
+  h.where.mockReset().mockResolvedValue([{ id: 'u1' }, { id: 'u2' }]);
+  vi.stubEnv('INTERNAL_ACCOUNTS', '');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('internalUserIds', () => {
+  it('asks for admins and the plan "internal" when the setting is empty', async () => {
+    expect(await internalUserIds()).toEqual(['u1', 'u2']);
+    expect(query().params).toEqual(['admin', 'internal']);
+  });
+
+  it('adds the addresses and the exact domains of the setting, without case', async () => {
+    vi.stubEnv('INTERNAL_ACCOUNTS', ' A@x.test, @Own.test ,, ');
+    await internalUserIds();
+    const { sql, params } = query();
+    expect(params).toEqual(['admin', 'internal', 'a@x.test', 'own.test']);
+    // The domain is compared as a whole, so @notown.test does not match.
+    expect(sql).toMatch(/split_part\(lower\("users"\."email"\), '@', 2\) in \(\$4\)/);
+  });
+
+  it('keeps the answer for 5 minutes', async () => {
+    vi.useFakeTimers();
+    await internalUserIds();
+    vi.advanceTimersByTime(4 * 60_000);
+    await internalUserIds();
+    expect(h.where).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(2 * 60_000);
+    await internalUserIds();
+    expect(h.where).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes one query for calls at the same time', async () => {
+    await Promise.all([internalUserIds(), internalUserIds(), internalUserIds()]);
+    expect(h.where).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives an empty list and logs when the query fails, and does not keep the failure', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.where.mockRejectedValueOnce(new Error('down'));
+    expect(await internalUserIds()).toEqual([]);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(await internalUserIds()).toEqual(['u1', 'u2']);
+  });
+});

@@ -4,6 +4,7 @@ import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
 import { pickUtm, type Utm } from '@shared/utm';
 import { trackEvent, visitorIdFor } from './analyticsService';
+import { requestSignals, type TrafficSignals } from './traffic';
 import { getClientIp } from '../middleware/securityMiddleware';
 
 export type SignupMethod = 'password' | 'google' | 'wordpress';
@@ -14,6 +15,7 @@ export interface SignupInput {
   /** Full client IP of the signup request. Not stored in full; see trackEvent. */
   ipAddress?: string;
   userAgent?: string;
+  signals?: TrafficSignals;
   /** A campaign the caller already knows. Skips the visit lookup. */
   utm?: Utm;
 }
@@ -67,6 +69,7 @@ export async function recordSignup(
       eventData: { method: input.method, ...(utm ? { utm } : {}) },
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,
+      signals: input.signals,
     });
   } catch (error) {
     console.error('Signup event failed:', error instanceof Error ? error.message : error);
@@ -78,10 +81,13 @@ export async function recordSignup(
  * POST /api/events reads them. A different reading would give a different
  * visitor hash, and the signup would never match the visit.
  */
-export function signupRequest(req: Request): Pick<SignupInput, 'ipAddress' | 'userAgent'> {
+export function signupRequest(
+  req: Request,
+): Pick<SignupInput, 'ipAddress' | 'userAgent' | 'signals'> {
   const userAgent = req.headers['user-agent'];
   return {
     ipAddress: getClientIp(req),
     userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
+    signals: requestSignals(req),
   };
 }

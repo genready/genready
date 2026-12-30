@@ -8,6 +8,8 @@ import {
 } from '@shared/helpEvents';
 import { CLIENT_ERROR_EVENT } from '@shared/clientErrors';
 import { dailyVisitorId, truncateIp } from './analyticsPrivacy';
+import { internalUserIds } from './internalAccounts';
+import { classifyTraffic, type TrafficSignals } from './traffic';
 
 export type TrackEventParams = {
   userId?: string;
@@ -16,6 +18,8 @@ export type TrackEventParams = {
   /** Full client IP. Stored truncated; see ./analyticsPrivacy. */
   ipAddress?: string;
   userAgent?: string;
+  /** What the request says about its sender (requestSignals). Only the label is stored. */
+  signals?: TrafficSignals;
 };
 
 /**
@@ -24,18 +28,20 @@ export type TrackEventParams = {
  * consent. Unique visitors come from a daily-rotating hash instead, stored in
  * the session_id column so existing unique-visitor queries keep working.
  */
-export function trackEvent(params: TrackEventParams): Promise<void> {
-  return db
-    .insert(appEvents)
-    .values({
-      userId: params.userId,
-      sessionId: visitorIdFor(params.ipAddress, params.userAgent),
-      eventType: params.eventType,
-      eventData: params.eventData,
-      ipAddress: truncateIp(params.ipAddress),
-      userAgent: params.userAgent,
-    })
-    .then(() => undefined);
+export async function trackEvent(params: TrackEventParams): Promise<void> {
+  const { userId, userAgent } = params;
+  // Taken now: the visitor hash changes at midnight.
+  const sessionId = visitorIdFor(params.ipAddress, userAgent);
+  const internalAccount = userId ? (await internalUserIds()).includes(userId) : false;
+  await db.insert(appEvents).values({
+    userId,
+    sessionId,
+    eventType: params.eventType,
+    eventData: params.eventData,
+    ipAddress: truncateIp(params.ipAddress),
+    userAgent,
+    traffic: classifyTraffic({ ...params.signals, userAgent, internalAccount }),
+  });
 }
 
 /** The (user, event) pairs that are stored for sure. Only saves lookups: it is safe to lose. */

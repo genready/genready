@@ -14,6 +14,7 @@ import {
 } from '../auth';
 import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
 import { getClientErrorInsights, getHelpInsights, trackEvent } from '../services/analyticsService';
+import { requestSignals } from '../services/traffic';
 import {
   HELP_FEEDBACK_EVENT,
   HELP_SEARCH_CLICK_EVENT,
@@ -114,6 +115,7 @@ router.post(
       },
       ipAddress: getClientIp(req),
       userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
+      signals: requestSignals(req),
     }).catch(() => {});
 
     return res.status(202).json({ accepted: true });
