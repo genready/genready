@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { load } from 'cheerio';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
-import { AGENTS } from '@/lib/agents';
+import { AGENTS, CLAUDE_PLUGIN } from '@/lib/agents';
 import { AgentsSection, AgentStrip } from './agents';
 
 const $ = load(
@@ -53,10 +53,13 @@ describe('the AI agents on the home page', () => {
     ]);
   });
 
-  it('links the Claude entry to our listing in the Claude directory', () => {
-    const link = part.find('a[href="https://claude.ai/directory/genready"]');
+  it('offers our plugin in the Claude directory before the commands', () => {
+    const link = part.find(`a[href="${CLAUDE_PLUGIN}"]`);
+    expect(CLAUDE_PLUGIN).toContain('42bccf43-c376-4481-b6b0-b14aefab52b6');
     expect(link).toHaveLength(1);
-    expect(link.closest('div').find('h3').text()).toBe('Claude');
+    const card = link.closest('div');
+    expect(card.find('h3').text()).toBe('Claude');
+    expect(card.html()!.indexOf('<a ')).toBeLessThan(card.html()!.indexOf('<pre'));
   });
 
   it('marks the conversation as an example, and claims no test', () => {

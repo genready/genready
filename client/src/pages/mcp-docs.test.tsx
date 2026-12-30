@@ -57,10 +57,15 @@ describe('the MCP guide', () => {
     expect((await guide('https://ready.example.org')).text()).not.toMatch(/paid plan/);
   });
 
-  it('links to our listing in the Claude directory only in the cloud, which the listing uses', async () => {
-    const listing = 'a[href="https://claude.ai/directory/genready"]';
-    expect((await guide())(`section#claude ${listing}`)).toHaveLength(1);
-    expect((await guide('https://ready.example.org'))(listing)).toHaveLength(0);
+  it('links to our plugin and connector in the Claude directory only in the cloud, which the listing uses', async () => {
+    const connector = 'a[href="https://claude.ai/directory/genready"]';
+    const plugin = 'a[href*="42bccf43-c376-4481-b6b0-b14aefab52b6"]';
+    const cloud = await guide();
+    expect(cloud(`section#claude ${connector}`)).toHaveLength(1);
+    expect(cloud(`section#claude ${plugin}`)).toHaveLength(1);
+    expect(cloud(`section#installation ${plugin}`)).toHaveLength(1);
+    const copy = await guide('https://ready.example.org');
+    expect(copy(`${connector}, ${plugin}`)).toHaveLength(0);
   });
 
   it('uses the names that Cursor and Windsurf have now, next to the old ones', async () => {

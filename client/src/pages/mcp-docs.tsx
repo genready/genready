@@ -22,6 +22,7 @@ import { McpAgentSections } from '@/components/mcp-docs-agents';
 import { McpToolReference } from '@/components/mcp-tool-reference';
 import { JsonLd } from '@/components/json-ld';
 import { BASE_URL } from '@shared/pageMeta';
+import { CLAUDE_PLUGIN } from '@/lib/agents';
 import { selfHost } from '@/lib/self-host';
 import { CloudOnly } from '@/components/cloud-only';
 
@@ -146,7 +147,18 @@ export default function McpDocs() {
                   <TabsContent value="plugin">
                     <div className="space-y-6">
                       <Step number={1} title="Install the plugin">
-                        <p className="text-sm text-slate-600 mb-3">In Claude Code, run:</p>
+                        <p className="text-sm text-slate-600 mb-3">
+                          Add it{' '}
+                          <a
+                            href={CLAUDE_PLUGIN}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                          >
+                            from the Claude directory
+                          </a>
+                          , or run these commands in Claude Code:
+                        </p>
                         <CodeBlock
                           language="bash"
                           code={`/plugin marketplace add odb366/genready-claude-plugin
