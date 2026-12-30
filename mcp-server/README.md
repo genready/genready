@@ -69,7 +69,7 @@ This package forwards to the hosted endpoint, so both options expose the same to
 | `verify_findings`     | Re-check findings against the live site after you deploy a fix (Pro and Agency).              | Free       |
 | `update_finding`      | Record that a finding is fixed, pending, or ignored.                                          | Free       |
 | `get_artifact`        | Generate a `robots.txt`, `llms.txt` or JSON-LD file that fixes a finding (Pro and Agency).    | Free       |
-| `start_site_analysis` | Scan a whole site (needs `site:analyze`). Capped at 25 pages over OAuth.                      | 1 per page |
+| `start_site_analysis` | Scan a whole site, once a week for each site. Pro and Agency (needs `site:analyze`).          | Free       |
 | `get_usage`           | Plan, credits used and remaining.                                                             | Free       |
 | `list_domains`        | Your monitored domains (needs `domain:read`).                                                 | Free       |
 | `get_fix_plan`        | Ranked site-wide fixes from a domain's latest site analysis (needs `domain:read`).            | Free       |

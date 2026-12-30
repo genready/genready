@@ -1,6 +1,6 @@
 import { storage } from '../storage';
 import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
-import { refundApiCredit } from '../services/apiKeyService';
+import { refundApiCredit, type ScanFailureCause } from '../services/apiKeyService';
 import { pageLanguageFromHtml } from '@shared/pageLanguage';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { trackReconcile, awaitReconcile } from './pendingReconciles';
@@ -161,10 +161,11 @@ function reportFailed(
   url: string,
   finalScores: Record<string, any> | null,
   errorMessage: string,
+  cause: ScanFailureCause = 'internal',
 ): void {
   const logId = finalScores?.apiUsageLogId;
   if (typeof logId === 'number') {
-    refundApiCredit(logId).catch((err) =>
+    refundApiCredit(logId, cause).catch((err) =>
       workerLogger.error({ err, jobId }, 'API credit refund failed'),
     );
   }
@@ -659,7 +660,13 @@ async function endWithoutResult(
   workerLogger.info(`Analysis job ${report.id} failed: ${errorMessage}`);
   // Blocked, missing and empty pages are the usual way a scan fails, so
   // this path must tell report.failed subscribers too, not only crashes.
-  reportFailed(report.id, report.url, (report.finalScores as any) ?? null, fullErrorMessage);
+  reportFailed(
+    report.id,
+    report.url,
+    (report.finalScores as any) ?? null,
+    fullErrorMessage,
+    'site',
+  );
 }
 
 /** The steps of a scan share one tree of the page (server/utils/pageTree.ts). */
@@ -673,6 +680,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
   // Hoisted above the try block so the failure-webhook notify in `catch` can
   // still read report.url / report.finalScores.
   let report: Awaited<ReturnType<typeof storage.getAnalysisReport>>;
+  let isFetching = false;
 
   try {
     report = await storage.getAnalysisReport(jobId);
@@ -694,6 +702,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     // The timer in fetchWithTiming stops at the headers; the body gets its own
     // byte cap and deadline (security audit run-2).
     const bodyDeadline = startFetch + 30_000;
+    isFetching = true;
     const ownNameFetch = await fetchWithTiming(
       report.url,
       {
@@ -701,6 +710,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
       },
       15000,
     );
+    isFetching = false;
     let { response, timing } = ownNameFetch;
 
     const scanned = report;
@@ -775,7 +785,9 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     // fresh TLS handshake per hop and every redirect it was following — one
     // http-to-https hop was enough to turn a 36ms page into a 204ms reading.
     const ttfbMs = timing.serverResponseMs;
+    isFetching = true;
     const { body: staticHtml } = await readBoundedBody(response, PAGE_TEXT_MAX_BYTES, bodyDeadline);
+    isFetching = false;
     const fetchDuration = Date.now() - startFetch;
     stages['Fetch HTML'] = fetchDuration;
     stages['Server Response'] = ttfbMs;
@@ -1675,6 +1687,12 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
 
     await storage.updateAnalysisReport(jobId, { status: 'failed', errorMessage });
 
-    reportFailed(jobId, report?.url ?? '', (report?.finalScores as any) ?? null, errorMessage);
+    reportFailed(
+      jobId,
+      report?.url ?? '',
+      (report?.finalScores as any) ?? null,
+      errorMessage,
+      isFetching ? 'site' : 'internal',
+    );
   }
 }

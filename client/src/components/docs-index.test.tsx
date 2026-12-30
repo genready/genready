@@ -148,7 +148,7 @@ describe('the five pages', () => {
   it.each([
     [
       '/docs/api',
-      'quick-start authentication base-url endpoints fix-scopes fix-loop webhook-endpoints rate-limits errors examples playground sdks',
+      'quick-start authentication base-url endpoints all-endpoints fix-scopes fix-loop webhook-endpoints rate-limits errors examples playground sdks',
     ],
     [
       '/docs/mcp',

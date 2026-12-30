@@ -567,5 +567,7 @@ describe('mcp-server/README.md', () => {
     const table = readme.slice(readme.indexOf('## Tools'), readme.indexOf('## Environment'));
     const names = [...table.matchAll(/^\| `(\w+)`/gm)].map((m) => m[1]);
     expect(names.sort()).toEqual([...GENREADY_TOOL_NAMES].sort());
+    // A site scan uses no credits, and the plan sets its pages.
+    expect(table).not.toMatch(/per page|25 pages/);
   });
 });

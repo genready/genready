@@ -4,6 +4,8 @@ import path from 'path';
 import YAML from 'yaml';
 import { generateOpenAPIDocument } from '../openapi/generator';
 import { PLANS } from '@shared/plans';
+import { API_ENDPOINTS } from '@/lib/api-endpoint-list';
+import { endpointListOf } from '../../scripts/generate-openapi';
 
 /**
  * The public API reference is generated from server/openapi/generator.ts and
@@ -119,5 +121,10 @@ describe('OpenAPI document', () => {
   it('matches the committed openapi.yaml', () => {
     const committed = YAML.parse(fs.readFileSync(path.join(ROOT, 'openapi.yaml'), 'utf8'));
     expect(committed).toEqual(JSON.parse(JSON.stringify(doc)));
+  });
+
+  it('the table on /docs/api lists the endpoints of the spec', () => {
+    expect(API_ENDPOINTS).toEqual(endpointListOf(generateOpenAPIDocument()));
+    expect(API_ENDPOINTS).toHaveLength(routesInCode().size);
   });
 });
