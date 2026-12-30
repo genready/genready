@@ -8,7 +8,6 @@ import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
-import { trackEvent } from '@/lib/analytics';
 import { SCREEN_DAYS } from '@shared/aiBots';
 import { AGENCY_TRIAL_SITE_CAP, PLANS, TRIAL_DAYS } from '@shared/plans';
 import { CLIENT_REPORT_DAYS, CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
@@ -173,10 +172,6 @@ export default function ForAgencies() {
   const scan = useScanLauncher('for-agencies-page');
 
   useEffect(() => {
-    trackEvent('page_view', {
-      referrer: document.referrer || null,
-      path: window.location.pathname,
-    });
     setPageSEO({
       title: 'AI Readiness for Agencies | Multi-Site Reports & White-Label PDFs',
       description:

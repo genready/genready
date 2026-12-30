@@ -24,8 +24,8 @@ export type CampaignLookup = (visitorId: string) => Promise<Utm | null>;
 
 /**
  * The campaign tags of the visitor's latest tagged event. Any beacon event
- * counts, not only page_view: only 4 pages send page_view, while every event
- * carries the tags of the page it came from. The visitor hash rotates every
+ * counts, not only page_view: every event carries the tags of the page it came
+ * from. The visitor hash rotates every
  * UTC day (and on a server restart), so this finds only same-day visits.
  */
 export async function latestCampaignForVisitor(visitorId: string): Promise<Utm | null> {

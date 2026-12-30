@@ -10,7 +10,6 @@ import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
-import { trackEvent } from '@/lib/analytics';
 import { wordpressInstallState, type InstallLink } from '@/lib/wordpress-install';
 import { m } from 'framer-motion';
 import { JsonLd } from '@/components/json-ld';
@@ -205,10 +204,6 @@ export default function WordPressPlugin() {
   const scan = useScanLauncher('wordpress-page');
 
   useEffect(() => {
-    trackEvent('page_view', {
-      referrer: document.referrer || null,
-      path: window.location.pathname,
-    });
     setPageSEO({
       title: 'GenReady for WordPress | AI Search & Agent Readiness Plugin',
       description:

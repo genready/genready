@@ -1,6 +1,13 @@
 import { campaignFromSearch } from '@shared/utm';
 
 /**
+ * True when software controls the browser (Playwright, Selenium). The browser
+ * says it about itself, nothing is read from the device of a visitor.
+ */
+export const isAutomated = (): boolean =>
+  typeof navigator !== 'undefined' && navigator.webdriver === true;
+
+/**
  * First-party analytics beacon. It sends no browser-stored identifier: reading
  * one for analytics would require cookie consent under ePrivacy, and GenReady
  * runs without a consent banner. The server counts unique visitors with a
@@ -19,7 +26,12 @@ export function trackEvent(event: string, data?: Record<string, any>) {
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ event, data, ...(Object.keys(utm).length ? { utm } : {}) }),
+    body: JSON.stringify({
+      event,
+      data,
+      ...(Object.keys(utm).length ? { utm } : {}),
+      ...(isAutomated() ? { automated: true } : {}),
+    }),
     credentials: 'include',
     keepalive: true,
   }).catch(() => {});

@@ -9,7 +9,6 @@ import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { RenderingGapProofStrip } from '@/components/rendering-gap-proof-strip';
 import { setPageSEO } from '@/lib/seo';
-import { trackEvent } from '@/lib/analytics';
 import { m } from 'framer-motion';
 import { JsonLd } from '@/components/json-ld';
 import { PLANS } from '@shared/plans';
@@ -157,10 +156,6 @@ export default function JsRendering() {
   const scan = useScanLauncher('js-rendering-page');
 
   useEffect(() => {
-    trackEvent('page_view', {
-      referrer: document.referrer || null,
-      path: window.location.pathname,
-    });
     setPageSEO({
       title: 'Does ChatGPT See Your React Site? | JavaScript Rendering & AI Crawlers',
       description:
