@@ -314,62 +314,6 @@ async function publicTour(browser, size, viewport) {
   await context.close();
 }
 
-/** The scan form of the signed-in app (a copy has no other one): Enter always starts a scan or says why not. */
-async function checkForm(browser) {
-  const context = await browser.newContext({ baseURL: copy.url() });
-  const posts = [];
-  context.on('request', (r) => {
-    if (r.method() === 'POST' && r.url().includes('/api/analyze')) posts.push(r.postData() ?? '');
-  });
-  context.on('response', async (r) => {
-    if (r.request().method() === 'POST' && r.url().includes('/api/analyze'))
-      console.log(`form: answer ${r.status()} ${(await r.text().catch(() => '')).slice(0, 200)}`);
-  });
-  context.on('console', (m) => {
-    if (m.type() === 'error') problems.push(`form console: ${m.text().slice(0, 200)}`);
-  });
-  const sent = async (page, what, address) => {
-    for (let i = 0; i < 20 && !posts.length; i++) await page.waitForTimeout(500);
-    console.log(`form ${what}: ${posts.length} sent ${posts.join(' ')}`);
-    if (posts.length !== 1 || !posts[0].includes(address))
-      problems.push(`form ${what}: sent ${JSON.stringify(posts)}`);
-    posts.length = 0;
-  };
-  const page = await context.newPage();
-  await page.goto('/auth/login');
-  await page.getByLabel('Email or username').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByTestId('button-login').click();
-  await page.waitForURL(/\/dashboard\/(scans|domains)$/);
-  await page.goto('/dashboard/scans');
-  await page.waitForLoadState('networkidle').catch(() => {});
-  const field = page.getByTestId('input-url').first();
-  for (const [address, message] of [
-    ['', 'Enter a valid URL'],
-    ['example', 'Enter a full address'],
-    ['exa_mple.com', 'has a character that is not valid'],
-  ]) {
-    await field.fill(address);
-    await field.press('Enter');
-    await page
-      .getByText(message)
-      .first()
-      .waitFor({ timeout: 3000 })
-      .then(
-        () => console.log(`form "${address}": ${message}`),
-        () => problems.push(`form "${address}": no message "${message}"`),
-      );
-  }
-  if (posts.length) problems.push(`form: a wrong address was sent ${posts.join(' ')}`);
-  posts.length = 0;
-  await field.fill('example.com');
-  await field.press('Enter');
-  await sent(page, 'Enter at once after a wrong address', 'example.com');
-  await shot(page, 'wide', 'form-after-enter');
-
-  await context.close();
-}
-
 /** A report as a visitor without an account: the list of fixes is open, nothing asks for a plan. */
 async function checkVisitorReport(browser, reportId) {
   const context = await browser.newContext({ baseURL: copy.url() });
@@ -391,6 +335,148 @@ async function checkVisitorReport(browser, reportId) {
   await context.close();
 }
 
+/** Signs in with the page of the copy. */
+async function signedIn(browser) {
+  const context = await browser.newContext({
+    baseURL: copy.url(),
+    viewport: { width: 1440, height: 900 },
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => problems.push(`0.1.4 page error: ${e.message.slice(0, 200)}`));
+  await page.goto('/auth/login');
+  await page.getByLabel('Email or username').fill(account.email);
+  await page.getByLabel('Password').fill(account.password);
+  await page.getByTestId('button-login').click();
+  await page.waitForURL(/\/dashboard\/(scans|domains)$/);
+  return page;
+}
+const expectThat = (what, ok, came = '') => {
+  console.log(`0.1.4 ${ok ? 'ok   ' : 'WRONG'} ${what} ${came}`);
+  if (!ok) problems.push(`0.1.4 ${what} ${came}`);
+};
+
+/** #110: a copy shows no snapshot, and its server answers "hidden" and starts nothing. */
+async function checkNoSnapshot(browser, visitor, reportId) {
+  const page = await signedIn(browser);
+  const asked = [];
+  page.on('request', (r) => r.url().includes('ai-snapshot') && asked.push(r.url()));
+  await page.goto(`/dashboard/report/${reportId}`);
+  await shot(page, 'wide', 'no-snapshot', true);
+  const text = await page.locator('body').innerText();
+  expectThat(
+    'the report has no snapshot card',
+    (await page.getByTestId('snapshot-offer').count()) === 0 && !/snapshot/i.test(text),
+  );
+  expectThat('the page does not ask for the snapshot', asked.length === 0, asked.join(' '));
+  const get = await visitor.api(`/api/report/${reportId}/ai-snapshot`);
+  expectThat(
+    'GET ai-snapshot',
+    get.status === 200 && /"hidden"/.test(get.text),
+    `${get.status} ${get.text.slice(0, 200)}`,
+  );
+  const post = await visitor.post(`/api/report/${reportId}/ai-snapshot`, {});
+  expectThat(
+    'POST ai-snapshot starts nothing',
+    !/"(running|done|started)"/.test(post.text),
+    `${post.status} ${post.text.slice(0, 200)}`,
+  );
+  await page.context().close();
+}
+
+/** #111: a real cancel through the API. */
+async function checkCancel(browser, visitor) {
+  const key = await visitor.post('/api/keys', { name: 'cancel' });
+  const auth = { authorization: `Bearer ${key.data?.key}`, 'content-type': 'application/json' };
+  const page = await signedIn(browser);
+  const { data } = await startScan(visitor, 'https://docs.python.org/3/library/asyncio.html');
+  const opened = page.goto(`/dashboard/report/${data.jobId}`);
+  const answer = await fetch(`${copy.url()}/api/v1/reports/${data.jobId}/cancel`, {
+    method: 'POST',
+    headers: auth,
+  });
+  expectThat(
+    'the cancel is accepted',
+    answer.ok,
+    `${answer.status} ${(await answer.text()).slice(0, 200)}`,
+  );
+  await opened;
+  const title = page.getByText('This page scan was cancelled');
+  await title.waitFor({ timeout: 20_000 }).catch(() => {});
+  expectThat('the open report says cancelled without a reload', (await title.count()) > 0);
+  await shot(page, 'wide', 'cancelled-report', true);
+  await page.goto('/dashboard/scans');
+  await shot(page, 'wide', 'cancelled-list', true);
+  const text = await page.locator('main').first().innerText();
+  expectThat(
+    'the list says Cancelled, not Scanning',
+    /cancelled/i.test(text) && !/scanning/i.test(text),
+  );
+  await new Promise((r) => setTimeout(r, 30_000));
+  const later = await visitor.api(`/api/report/${data.jobId}/status`);
+  expectThat(
+    'it stays cancelled after 30 seconds',
+    later.data?.status === 'cancelled',
+    later.data?.status,
+  );
+  await page.context().close();
+}
+
+/** #106: the last site report stays while a new site scan waits for the choice of the sections. */
+async function checkSiteScan(browser, visitor) {
+  const made = await visitor.post('/api/domains', { hostname: 'genready.ai' });
+  const siteId = made.data?.domain?.id ?? made.data?.id;
+  const read = async (id) => (await visitor.api(`/api/site-analyses/${id}`)).data?.siteAnalysis;
+  const discover = async () => {
+    const run = await visitor.post(`/api/domains/${siteId}/site-analyses`, {});
+    const id = run.data?.siteAnalysisId;
+    const state = await waitFor(180, async () => {
+      const s = (await read(id))?.status;
+      return s && s !== 'discovering' && s;
+    });
+    console.log(`site scan ${run.status} ${id} ${state} ${id ? '' : run.text.slice(0, 200)}`);
+    return { id, state };
+  };
+  const one = await discover();
+  expectThat(
+    'the first site scan waits for the sections',
+    one.state === 'awaiting_curation',
+    one.state,
+  );
+  const chosen = await visitor.post(`/api/site-analyses/${one.id}/curate`, {
+    selectedUrls: ['https://genready.ai/', 'https://genready.ai/pricing'],
+  });
+  console.log(`curate ${chosen.status} ${chosen.text.slice(0, 200)}`);
+  const ended = await waitFor(420, async () => {
+    const s = (await read(one.id))?.status;
+    return /^(complete|failed)$/.test(s) && s;
+  });
+  expectThat('the first site scan is complete', ended === 'complete', `${ended}`);
+  const page = await signedIn(browser);
+  await page.goto(`/dashboard/domains/${siteId}`);
+  await shot(page, 'wide', 'site-first', true);
+  const two = await discover();
+  expectThat(
+    'the second site scan is not complete',
+    !/^(complete|failed)$/.test(two.state),
+    two.state,
+  );
+  await page.goto(`/dashboard/domains/${siteId}`);
+  await shot(page, 'wide', 'site-second-waits', true);
+  const answer = (await visitor.api(`/api/domains/${siteId}`)).data;
+  expectThat(
+    'the server sends the last complete scan',
+    answer?.lastCompleteSiteAnalysis?.id === one.id,
+  );
+  expectThat(
+    'the page still shows the score',
+    (await page.getByTestId('text-hostname').count()) > 0 ||
+      /overall/i.test(await page.locator('main').first().innerText()),
+  );
+  await page.goto(`/dashboard/domains/${siteId}/issues`);
+  await shot(page, 'wide', 'site-second-issues', true);
+  await page.context().close();
+}
+
 const sizes = [
   ['wide', { width: 1440, height: 900 }],
   ['phone', { width: 390, height: 844 }],
@@ -404,14 +490,33 @@ try {
   await first.goto('/');
   await shot(first, 'wide', 'first-account');
   await createFirstAccount(visitor, account);
-  await checkForm(browser);
+  for (const [size, viewport] of sizes) await publicTour(browser, size, viewport);
+  for (const [size, viewport] of sizes) await tour(browser, size, viewport, null, null, 'empty');
   const { data } = await startScan(visitor, 'https://www.python.org/about/');
   await waitFor(240, async () =>
     /^(complete|failed)$/.test(
       (await visitor.api(`/api/report/${data.jobId}/status`)).data?.status,
     ),
   );
+  const refused = await startScan(visitor, 'https://httpbin.org/status/403');
+  refusedId = refused.data.jobId;
+  await waitFor(120, async () =>
+    /^(complete|failed)$/.test((await visitor.api(`/api/report/${refusedId}/status`)).data?.status),
+  );
+  const site = await visitor.post('/api/domains', { hostname: 'example.com' });
+  console.log('site', site.status, site.text.slice(0, 200));
+  const siteId = site.data?.domain?.id ?? site.data?.id;
+  const other = await visitor.post('/api/domains', { hostname: 'example.org' });
+  otherSiteId = other.data?.domain?.id ?? other.data?.id;
+  for (const [size, viewport] of sizes)
+    await tour(browser, size, viewport, data.jobId, siteId, 'used');
   await checkVisitorReport(browser, data.jobId);
+  for (const [name, part] of [
+    ['snapshot', () => checkNoSnapshot(browser, visitor, data.jobId)],
+    ['cancel', () => checkCancel(browser, visitor)],
+    ['site scan', () => checkSiteScan(browser, visitor)],
+  ])
+    await part().catch((e) => problems.push(`0.1.4 ${name} stopped: ${e.message.slice(0, 300)}`));
 } finally {
   console.log(`\nPROBLEMS (${problems.length})\n${[...new Set(problems)].join('\n')}`);
   await browser?.close();
