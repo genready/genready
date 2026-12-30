@@ -91,6 +91,35 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     expect(row.lastActive).not.toBeNull();
   });
 
+  it('gives the score of a complete scan in the list of recent scans', async () => {
+    const cases: [status: string, finalScores: unknown, score: number | null][] = [
+      ['complete', { overall: 72 }, 72],
+      ['complete', { overall: 71.6 }, 72],
+      // The name in an old report.
+      ['complete', { overall_score: 55 }, 55],
+      ['complete', { overall: 'high' }, null],
+      ['complete', { content: 80 }, null],
+      ['complete', null, null],
+      ['failed', { overall: 40 }, null],
+    ];
+    for (const [i, [status, finalScores]] of cases.entries()) {
+      await m.db.execute(m.sql`
+        UPDATE analysis_reports
+        SET status = ${status}, final_scores = ${finalScores && JSON.stringify(finalScores)}::jsonb
+        WHERE user_id = ${userId} AND url = ${`https://example.com/${i + 1}`}`);
+    }
+
+    const res = await request(m.app).get('/api/admin/analytics/recent-reports?limit=100');
+
+    expect(res.status).toBe(200);
+    const scoreOf = (url: string) =>
+      res.body.find((r: { url: string; userId: string }) => r.userId === userId && r.url === url)
+        ?.overallScore;
+    expect(cases.map((_, i) => scoreOf(`https://example.com/${i + 1}`))).toEqual(
+      cases.map(([, , score]) => score),
+    );
+  });
+
   describe('the funnel of people', () => {
     type Totals = Record<'visitors' | 'scans' | 'reports' | 'signups' | 'paid', number>;
     interface Row {
