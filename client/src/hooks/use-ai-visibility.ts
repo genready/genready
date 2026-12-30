@@ -23,7 +23,7 @@ import type {
 } from '@shared/aiVisibilityTypes';
 
 const STALE_MS = 5 * 60 * 1000;
-const POLL_MS = 60 * 1000;
+export const POLL_MS = 60 * 1000;
 
 export const aiVisibilityKeys = {
   overviews: (domainId: string) => ['ai-visibility', domainId, 'overview'] as const,

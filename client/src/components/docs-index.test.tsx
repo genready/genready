@@ -148,7 +148,7 @@ describe('the five pages', () => {
   it.each([
     [
       '/docs/api',
-      'quick-start authentication base-url endpoints fix-scopes fix-loop webhook-endpoints rate-limits errors examples playground sdks',
+      'quick-start authentication base-url endpoints all-endpoints fix-scopes fix-loop webhook-endpoints rate-limits errors examples playground sdks',
     ],
     [
       '/docs/mcp',
@@ -168,6 +168,9 @@ describe('the five pages', () => {
     const $ = pageAt('/help/sitemaps');
     const links = $('nav[aria-label="On this page"] a').toArray();
     expect(links.map((el) => $(el).attr('href'))).toEqual(['#one', '#two']);
+    // One menu for a small window, not a second list in the article.
+    expect($('details a[href="#one"]')).toHaveLength(1);
+    expect($.text()).not.toContain('table of contents');
   });
 
   it('gives each topic of the index a place on the help page', () => {

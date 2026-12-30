@@ -8,6 +8,7 @@ import { SCANS_PATH } from '@/lib/app-paths';
 import { toDisplayUrl } from '@/lib/url-display';
 import type { ReportActions } from './use-report-actions';
 
+const CANCELLED = 'The scan stopped before the end, so it has no result.';
 const NO_REASON = 'The scan stopped before the end. Please try again.';
 /** For every reason, also when we were the problem. */
 const FOR_OTHER_PEOPLE = 'The scan did not finish. Check the address, then try again.';
@@ -32,15 +33,19 @@ interface ReportFailedProps {
   scan: ReportActions['scan'];
 }
 
+/** The page of a scan that ended without a result: it failed, or someone cancelled it. */
 export function ReportFailed({ status, readOnly, scan }: ReportFailedProps) {
   const { insideDashboard } = useDashboardContext();
-  const { sentence, tips } = reasonFor(status.errorMessage, status.isOwner === true);
+  const cancelled = status.status === 'cancelled';
+  const { sentence, tips } = cancelled
+    ? { sentence: CANCELLED, tips: [] }
+    : reasonFor(status.errorMessage, status.isOwner === true);
   return (
     <PageWidth>
       <div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-6 sm:p-8">
         <CircleAlert className="mx-auto mb-4 h-12 w-12 text-red-600" aria-hidden />
         <h1 className="mb-2 text-center text-xl font-semibold text-red-900">
-          This page scan failed
+          {cancelled ? 'This page scan was cancelled' : 'This page scan failed'}
         </h1>
         <div className="mb-6 space-y-4 text-red-800" data-testid="text-error-message">
           <p className="text-center font-medium">{sentence}</p>

@@ -31,7 +31,7 @@ sold and not shown on the pricing page. `internal` is staff only.
 
 | Plan key   | Name            | Sites | Monthly | Annual (10 months) | Scheduled scan slots | API/MCP calls a month | Site check page cap |
 | ---------- | --------------- | ----- | ------- | ------------------ | -------------------- | --------------------- | ------------------- |
-| `free`     | Free            | 1     | $0      | -                  | 0                    | 100 (score-only)      | 10                  |
+| `free`     | Free            | 1     | $0      | -                  | 0                    | 100 (no page text)    | 10                  |
 | `pro1`     | Pro 1 site      | 1     | $29     | $290               | 5                    | 2,000 (full)          | 1,000               |
 | `pro3`     | Pro 3 sites     | 3     | $49     | $490               | 15                   | 2,000 (full)          | 1,000               |
 | `pro5`     | Pro 5 sites     | 5     | $79     | $790               | 25                   | 2,000 (full)          | 1,000               |
@@ -43,7 +43,8 @@ Every paid plan has the same features apart from the white-label PDF report and
 priority support, which only Agency has. Every paid plan has weekly site analysis
 per site, trends, alerts, fix verification, PDF export, history while subscribed
 and email support (Agency: priority email). Free has the fix checklist on every
-signed-in scan, 30 days of history and community support. Every plan has 1 seat (team accounts are not built).
+signed-in scan, 30 days of history, community support and one AI snapshot for each
+account (5 prompts in 4 AI engines, one time). AI answer tracking needs a paid plan. Every plan has 1 seat (team accounts are not built).
 
 Legacy keys: `pro` is 3 sites at $29 a month, `agency` is 20 sites at $149 a
 month (the old Studio plan). Both are monthly only.
@@ -109,13 +110,16 @@ Locked data never reaches the client on any surface.
 
 ### Fix checklist (conversion hook)
 
-- Anonymous scan: scores only, plus a signup CTA on the locked fix checklist.
-  Anonymous visitors get 3 scans a day per IP.
-- Every signed-in account, Free included, gets the fix checklist on every scan
-  of the web report. There is no monthly grant count and no per-domain unlock.
+- Everyone gets the fix checklist on every scan of the web report, also without
+  an account. Anonymous visitors get 3 scans a day per IP. There is no monthly
+  grant count and no per-domain unlock.
+- An API key or an agent on Free gets the same fix checklist
+  (`apiReportEntitlements` in `server/services/entitlementService.ts`). A WordPress
+  scan without an account does not.
 - The fix files and PDF export stay paid.
-- This is web-only. API/MCP keys are gated purely by plan
-  (`server/utils/apiResponseGating.ts`, see `API-MCP-SPEC.md` §4).
+- The check of a fix (`verify_findings`) and the extracted page text also stay
+  paid over API and MCP (`server/utils/apiResponseGating.ts`, see
+  `API-MCP-SPEC.md` §4).
 - The old table `report_unlocks` is dropped by migration 0034.
 
 ## Guardrails (not pricing tiers)
@@ -145,10 +149,10 @@ part of the report paywall line.
 No separate developer plan — API/MCP access is a dimension of the plans,
 enforced by the same entitlement engine as the web report:
 
-- **Free**: 100 calls/month, score-only responses with a `locked` manifest listing
-  what a paid key would additionally return.
-- **Pro** (every size): 2,000 calls/month, full responses (recommendations + fix
-  checklist included).
+- **Free**: 100 calls/month, the scores and the fix checklist, with a `locked`
+  manifest listing what a paid key would additionally return.
+- **Pro** (every size): 2,000 calls/month, full responses, checks of a fix and fix
+  files.
 - **Agency 10 / 25 / 50 sites**: 10,000 / 25,000 / 50,000 calls/month, full responses.
 - Only `POST /analyze` (single-page scan) uses a credit. A site analysis uses the
   weekly run, not credits. Reading reports, findings and fix checks is free.

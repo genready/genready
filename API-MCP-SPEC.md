@@ -202,7 +202,7 @@ Submit a URL for analysis. Supports full analysis or individual modules.
 - Every call counts once against the plan's monthly allowance regardless of scope — there is no per-scope weighting or half-credit billing. Scope only changes what runs and how fast the report comes back.
 - The `overall` score is only calculated on `"full"` scope. Partial scopes return their category score as the top-level score.
 - Partial scopes skip the LLM-powered AI analysis step (recommendations are deterministic only)
-- Free-plan keys receive score-only responses regardless of scope, with a `locked` array naming the withheld sections (see §4.1 below and `GET /api/v1/reports/:id`).
+- Free-plan keys receive the scores and the fix checklist, with a `locked` array naming the withheld sections (see §4.1 below and `GET /api/v1/reports/:id`).
 
 **Response (async, 202):**
 
@@ -291,8 +291,8 @@ Status values: `queued` → `analyzing` → `completed` | `failed`
 
 Retrieve a completed report. Response shape adapts to the scope used during analysis
 **and to the calling key's plan.** Every response carries a top-level `locked` array
-naming which report sections were withheld (`recommendations`, `fixChecklist`,
-`contentDetail`) — empty for Pro/Agency keys, populated for Free keys. This mirrors
+naming which report sections were withheld — empty for Pro/Agency keys,
+`["contentDetail"]` for Free keys. This mirrors
 the web report's `meta.locked` manifest (`server/utils/apiResponseGating.ts`); see
 §3 of the pricing pivot design doc for the section → feature mapping.
 
@@ -453,7 +453,7 @@ the web report's `meta.locked` manifest (`server/utils/apiResponseGating.ts`); s
 }
 ```
 
-**Response — full scope, Free key (200, score-only + `locked` manifest):**
+**Response — full scope, Free key (200, no extracted page text + `locked` manifest):**
 
 ```json
 {
@@ -479,17 +479,15 @@ the web report's `meta.locked` manifest (`server/utils/apiResponseGating.ts`); s
         "https": { "key": "https", "name": "HTTPS Security", "score": 18, "verdict": "pass" }
       }
     },
-    "recommendations": [],
-    "fixChecklist": null,
-    "locked": ["recommendations", "fixChecklist", "contentDetail"]
+    "recommendations": [{ "...": "as for a paid key" }],
+    "fixChecklist": [{ "...": "as for a paid key" }],
+    "locked": ["contentDetail"]
   }
 }
 ```
 
-All check scores and verdicts are open on every plan — only recommendations, the fix
-checklist, and extracted content text (`contentDetail`) are stripped for Free keys.
-Upgrading the account, or unlocking this domain via the web app's first-full-report
-grant, removes the corresponding entries from `locked` on subsequent calls.
+All check scores and verdicts, the recommendations and the fix checklist are open on
+every plan. Only the extracted content text (`contentDetail`) is stripped for Free keys.
 
 **Response — content scope (200):**
 
@@ -801,8 +799,8 @@ Current billing period usage stats.
 
 `reports` reflects the web-UI scan model: unlimited under the pivot, so `limit` and
 `remaining` are always `null`. `apiCredits` is the real allowance check — a flat
-monthly count of `POST /api/v1/analyze` calls against the plan's limit (Free 25, Pro
-500, Agency 3,000; Internal `null`/unlimited), with no scope weighting. There is no
+monthly count of `POST /api/v1/analyze` calls against the plan's limit (Free 100, Pro
+2,000, Agency 10,000 to 50,000; Internal `null`/unlimited), with no scope weighting. There is no
 `overage` field — overage packs are a post-Phase-1 add-on (§8 of the pricing pivot
 design doc), not yet implemented.
 
@@ -1031,12 +1029,12 @@ headers are returned on every response (`server/routes/apiV1.ts`).
 
 ### Monthly Quotas (from `shared/plans.ts`)
 
-| Plan     | API calls/month | Response shape                     |
-| -------- | --------------- | ---------------------------------- |
-| Free     | 25              | Score-only, with `locked` manifest |
-| Pro      | 500             | Full                               |
-| Agency   | 3,000           | Full                               |
-| Internal | Unlimited       | Full                               |
+| Plan     | API calls/month  | Response shape                            |
+| -------- | ---------------- | ----------------------------------------- |
+| Free     | 100              | No extracted page text, `locked` manifest |
+| Pro      | 2,000            | Full                                      |
+| Agency   | 10,000 to 50,000 | Full                                      |
+| Internal | Unlimited        | Full                                      |
 
 - Every `POST /api/v1/analyze` call counts once against the monthly allowance,
   regardless of `scope` — there is no half-credit weighting.

@@ -303,7 +303,6 @@ describe('before the first report', () => {
     await openSite({ at: '/issues', status: 'analyzing', routes: PARTS_ON });
     expect(pageText()).not.toContain('Scan the site to see this.');
     expect(pageText()).toContain('when the site scan is complete');
-    // The site can have an older report: the server sends none during a scan.
     expect(pageText()).toContain('A site scan is running');
     expect(pageText()).not.toContain('No completed scan yet');
   });

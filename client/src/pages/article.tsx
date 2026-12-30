@@ -451,8 +451,8 @@ export default function ArticlePage() {
   }
 
   // ── Render ─────────────────────────────────────────────────────────────────
-  // The list of parts stands beside the text from 1280 px in the help, and from 1024 px in the blog.
-  const tocBelow = isHelp ? 'xl:hidden' : 'lg:hidden';
+  // The blog has the list of parts beside the text from 1024 px. DocsShell has it for the help.
+  const hasToc = !isHelp && headings.length > 1;
   const page = (
     <>
       <ArticleMeta article={article} />
@@ -538,17 +538,17 @@ export default function ArticlePage() {
           )}
 
           {/* Mobile ToC toggle */}
-          {headings.length > 1 && (
+          {hasToc && (
             <button
               onClick={() => setTocOpen((v) => !v)}
-              className={`${tocBelow} flex items-center gap-2 text-sm font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 max-md:min-h-11 mb-6 w-full`}
+              className="lg:hidden flex items-center gap-2 text-sm font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 max-md:min-h-11 mb-6 w-full"
             >
               <List className="w-4 h-4" />
               {tocOpen ? 'Hide' : 'Show'} table of contents
             </button>
           )}
-          {tocOpen && headings.length > 1 && (
-            <div className={`${tocBelow} mb-6 bg-slate-50 border border-slate-200 rounded-xl p-4`}>
+          {tocOpen && hasToc && (
+            <div className="lg:hidden mb-6 bg-slate-50 border border-slate-200 rounded-xl p-4">
               <TocList headings={headings} activeId={activeId} />
             </div>
           )}

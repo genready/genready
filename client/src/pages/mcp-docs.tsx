@@ -178,7 +178,7 @@ export default function McpDocs() {
                         <p className="text-sm text-slate-600">
                           Open your site&apos;s repository and say <em>"Make my site AI-ready"</em>
                           {ownText(
-                            '. The agent scans the live site once, fixes what has one right answer, asks you to deploy, then verifies each fix for free.',
+                            '. The agent scans the live site once, fixes what has one right answer, asks you to deploy, then checks each fix on the live site (paid plans).',
                             '. The agent scans the live site once, fixes what has one right answer, asks you to deploy, then verifies each fix.',
                           )}
                         </p>

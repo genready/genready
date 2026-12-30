@@ -62,8 +62,8 @@ export function AgentsSection() {
             also change your files and check each fix on your live site.
           </p>
           <p className="mt-6 text-sm text-slate-600">
-            Works with any agent that supports MCP, on every plan. On Free, your agent gets the
-            scores only.
+            Works with any agent that supports MCP, on every plan. The check of a fix on your live
+            site needs a paid plan.
           </p>
           <Button asChild size="lg" className="mt-6 text-base">
             <Link href="/docs/mcp">Connect your agent</Link>

@@ -154,6 +154,23 @@ describe('the tabs of a page report', () => {
     }
     expect(mainButtons(part('Summary'))).toEqual(['See how to fix this']);
   });
+
+  it('gives the main button to the free AI snapshot, but not before an urgent problem', async () => {
+    const offer = (state: string) => ({
+      [`/api/report/${REPORT}/ai-snapshot`]: {
+        body: { success: true, data: { state, hostname: 'example.com', site: null, view: null } },
+      },
+    });
+    await openReport({ user: person('free'), inApp: true, routes: offer('available') });
+    expect(mainButtons(part('Summary'))).toEqual(['Ask the AI engines']);
+    cleanup();
+    await openReport({
+      report: { ownerPaid: false, locked: ['fixFiles'] },
+      routes: offer('sign_up'),
+    });
+    expect(mainButtons(part('Summary'))).toEqual(['See how to fix this']);
+    expect(byTestId('snapshot-offer')?.textContent).toContain('Create a free account');
+  });
 });
 
 describe('Summary', () => {
@@ -406,6 +423,7 @@ describe('a scan that runs or failed', () => {
   it.each([
     ['complete', () => expect(tabNames()).toEqual(ALL_TABS)],
     ['failed', () => expect(h1()).toEqual(['This page scan failed'])],
+    ['cancelled', () => expect(h1()).toEqual(['This page scan was cancelled'])],
   ])('shows the result when the scan becomes %s, and asks no more', async (status, isShown) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -443,6 +461,20 @@ describe('a scan that runs or failed', () => {
     expect(h1()).toHaveLength(1);
     expect(byTestId('text-error-message')?.textContent).toContain('took too long to respond');
     expect(pageText()).toContain(PAGE_URL);
+    await click(byTestId('button-retry'));
+    expect(requests()).toContain('/api/analyze');
+  });
+
+  it.each([
+    ['the owner', { user: pro, inApp: true }],
+    ['a visitor', {}],
+  ])('says to %s that a cancelled scan has no result, and scans again', async (_who, viewer) => {
+    const report = { status: 'cancelled', errorMessage: 'Cancelled by user via API' };
+    const { requests } = await openReport({ ...viewer, report });
+    expect(h1()).toEqual(['This page scan was cancelled']);
+    expect(byTestId('text-error-message')?.textContent).toBe(
+      'The scan stopped before the end, so it has no result.',
+    );
     await click(byTestId('button-retry'));
     expect(requests()).toContain('/api/analyze');
   });

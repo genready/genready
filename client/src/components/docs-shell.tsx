@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Link } from 'wouter';
 import { DocsIndex, DocsMenu, type DocsIndexProps } from '@/components/docs-index';
 import { Footer } from '@/components/footer';
@@ -71,6 +71,44 @@ function OnThisPage({ parts }: { parts: readonly PagePart[] }) {
   );
 }
 
+/** The same links in a closed menu, where the window has no room for the third column. */
+function OnThisPageMenu({ parts }: { parts: readonly PagePart[] }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  // Closed first: the browser then measures the place of the part without the open list.
+  const close = () => {
+    if (menu.current) menu.current.open = false;
+  };
+  return (
+    <details
+      ref={menu}
+      className="group mb-8 rounded-lg border border-slate-300 bg-white xl:hidden"
+    >
+      <summary
+        className={`flex min-h-11 cursor-pointer list-none items-center justify-between rounded-lg px-4 font-medium text-slate-900 [&::-webkit-details-marker]:hidden ${FOCUS_RING}`}
+      >
+        On this page
+        <ChevronDown
+          aria-hidden
+          className="h-4 w-4 text-slate-500 transition-transform group-open:rotate-180"
+        />
+      </summary>
+      <ul className="border-t border-slate-200 py-2">
+        {parts.map(({ id, label, level }) => (
+          <li key={id}>
+            <a
+              href={`#${id}`}
+              onClick={close}
+              className={`flex min-h-11 items-center pr-4 text-sm text-slate-700 hover:bg-slate-50 hover:text-slate-900 ${level === 3 ? 'pl-8' : 'pl-4'} ${FOCUS_RING}`}
+            >
+              {label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /** Shows the open page in the list. An open topic can be longer than the window. */
 function useOpenPageInView(current: string) {
   const list = useRef<HTMLDivElement>(null);
@@ -112,7 +150,11 @@ export function DocsShell({ onThisPage = [], children, ...index }: DocsShellProp
             <DocsIndex {...index} />
           </div>
         </div>
-        <main className="min-w-0">{children}</main>
+        {/* Outside <main>: an AI agent gets the Markdown of <main>, and needs no menu. */}
+        <div className="min-w-0">
+          {hasParts && <OnThisPageMenu parts={onThisPage} />}
+          <main>{children}</main>
+        </div>
         {hasParts && (
           <div className="hidden xl:block">
             <div className={STICKY}>

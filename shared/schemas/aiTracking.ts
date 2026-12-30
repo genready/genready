@@ -18,6 +18,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { users } from './auth';
 import { domains } from './domains';
+import { analysisReports } from './reports';
 
 /**
  * Tables of AI visibility tracking (phase 3a). migrations/0030_ai_tracking.sql
@@ -255,6 +256,10 @@ export const aiSnapshots = pgTable(
       .notNull()
       .default(sql`NOW()`),
     completedAt: timestamp('completed_at', { withTimezone: true }),
+    /** The page report that the account started from. Its page gives the prompts. */
+    reportId: uuid('report_id').references(() => analysisReports.id, { onDelete: 'set null' }),
+    /** When the job claimed the email of the result. Set also when no email is due. */
+    notifiedAt: timestamp('notified_at', { withTimezone: true }),
   },
   (table) => [
     index('idx_ai_snapshots_hostname_completed_at').on(table.hostname, table.completedAt),

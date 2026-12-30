@@ -1,3 +1,4 @@
+import { isReportFinished } from '@/lib/report-prefetch';
 import { reportRowLabel } from '@/lib/sidebar-report-label';
 import type { AnalysisReport } from '@shared/schemas/reports';
 
@@ -15,8 +16,8 @@ export function overallScore({
   return typeof score === 'number' ? Math.round(score) : null;
 }
 
-export function isRunning({ status }: Pick<ReportRow, 'status'>): boolean {
-  return status !== 'complete' && status !== 'failed';
+export function isRunning(report: Pick<ReportRow, 'status'>): boolean {
+  return !isReportFinished(report);
 }
 
 /** The day of a finished scan, or what the scan does now. */
@@ -25,6 +26,7 @@ export function reportState(
   day: Intl.DateTimeFormatOptions = { dateStyle: 'medium' },
 ): string {
   if (report.status === 'failed') return 'Failed';
+  if (report.status === 'cancelled') return 'Cancelled';
   if (isRunning(report)) return 'Scanning';
   if (!report.createdAt) return '';
   return new Date(report.createdAt).toLocaleDateString('en-US', day);

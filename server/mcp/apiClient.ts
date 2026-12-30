@@ -9,6 +9,7 @@
  */
 import { API_SCOPES } from '@shared/apiScopes';
 import { ownText } from '@shared/planSentences';
+import { MCP_SERVER_VERSION } from './version';
 import { loopbackHost } from '../utils/loopbackHost';
 import { ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
@@ -81,7 +82,12 @@ export function createLoopbackApi(apiKey: string, baseUrl: string): ApiRequest {
     try {
       const res = await fetch(`${baseUrl}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          // The usage log stores it: this is how we tell agents from direct API calls.
+          'User-Agent': `genready-mcp/${MCP_SERVER_VERSION}`,
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
@@ -113,6 +119,9 @@ function scopeLabel(scope: string): string | undefined {
   return API_SCOPES.find((s) => s.id === scope)?.label;
 }
 
+const refused = (apiMessage: string) =>
+  `This server refused the request: ${apiMessage} Do not retry.`;
+
 /**
  * Turn any failure into a message an agent can act on: what went wrong,
  * whether retrying is safe, and when to stop. Unknown errors never leak their
@@ -130,9 +139,11 @@ export function toolErrorMessage(err: unknown): string {
     case 401:
       return `GenReady rejected the API key (missing, invalid, expired or revoked). Do not retry with the same key; ask the user to check it at ${API_KEYS_URL}.`;
     case 402:
+      // Also the answer for a tool or a limit of another plan, which has nothing to do with credits.
+      if (err.code !== 'CREDITS_EXHAUSTED') return refused(apiMessage);
       return ownText(
         `API credit limit reached for this billing period. Do not retry. Reading existing reports and fix plans still works; to run new scans,${pricingHint('ask the user to upgrade at', ' or')} wait for the next period.`,
-        `This server refused the request: ${apiMessage} Do not retry.`,
+        refused(apiMessage),
       );
     case 403: {
       const scope = /required scope: ([\w:]+)/.exec(err.message)?.[1];
@@ -147,6 +158,8 @@ export function toolErrorMessage(err: unknown): string {
     case 408:
       return `The request timed out. Reads are safe to retry once. Do not re-run analyze_website blindly: the scan may already be running${ownText(' and each run uses a credit', '')}; find it with list_reports (filter by url).`;
     case 429:
+      // A limit of the plan does not end after a minute.
+      if (err.code && err.code !== 'RATE_LIMITED') return refused(apiMessage);
       return 'Rate limited by GenReady. Wait about a minute before retrying.';
     default:
       if (err.status >= 500) {

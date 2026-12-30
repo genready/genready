@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { gateApiReport } from '../utils/apiResponseGating';
+import { getEntitlements } from '@shared/plans';
 import { SECTION_FEATURES } from '@shared/reportSections';
+import { apiReportEntitlements } from '../services/entitlementService';
+import { gateApiReport } from '../utils/apiResponseGating';
 
 /** Raw report row — only consumed by serializeReportForViewer for meta.locked. */
 const rawReport = {
@@ -47,8 +49,18 @@ function makeTransformed() {
 }
 
 describe('gateApiReport', () => {
-  it('free plan: recommendations emptied, fixChecklist nulled, locked manifest populated', () => {
-    const gated = gateApiReport(rawReport, makeTransformed(), 'free');
+  it('an agent on Free gets the fix list and its top ten, not the page text', () => {
+    const transformed = makeTransformed();
+    const gated = gateApiReport(rawReport, transformed, apiReportEntitlements('free'));
+    expect(gated.fixChecklist).toEqual(transformed.fixChecklist);
+    expect(gated.findings).toEqual(transformed.findings);
+    expect(gated.recommendations).toEqual(transformed.recommendations);
+    expect(gated.locked).toEqual(['contentDetail']);
+    expect(gated.scores.details.ai_text).not.toHaveProperty('topTellPhrases');
+  });
+
+  it('a WordPress scan without an account: no fix list, and a full locked manifest', () => {
+    const gated = gateApiReport(rawReport, makeTransformed(), getEntitlements('free'));
     expect(gated.recommendations).toEqual([]);
     expect(gated.fixChecklist).toBeNull();
     expect(gated.locked).toContain('recommendations');
@@ -58,19 +70,19 @@ describe('gateApiReport', () => {
   });
 
   it('free plan: findings are locked with the checklist they come from', () => {
-    const gated = gateApiReport(rawReport, makeTransformed(), 'free');
+    const gated = gateApiReport(rawReport, makeTransformed(), getEntitlements('free'));
     expect(gated.findings).toBeNull();
     expect(gated.locked).toContain('fixChecklist');
   });
 
   it('pro plan: findings are returned alongside the checklist', () => {
     const transformed = makeTransformed();
-    const gated = gateApiReport(rawReport, transformed, 'pro');
+    const gated = gateApiReport(rawReport, transformed, getEntitlements('pro'));
     expect(gated.findings).toEqual(transformed.findings);
   });
 
   it('free plan: strips verbatim tell phrases/words but keeps numeric ai_text signals', () => {
-    const gated = gateApiReport(rawReport, makeTransformed(), 'free');
+    const gated = gateApiReport(rawReport, makeTransformed(), getEntitlements('free'));
     const aiText = gated.scores.details.ai_text;
     expect(aiText).not.toHaveProperty('topTellPhrases');
     expect(aiText).not.toHaveProperty('topTellWords');
@@ -82,7 +94,7 @@ describe('gateApiReport', () => {
   });
 
   it('free plan: leaves other open details untouched (scores stay visible)', () => {
-    const gated = gateApiReport(rawReport, makeTransformed(), 'free');
+    const gated = gateApiReport(rawReport, makeTransformed(), getEntitlements('free'));
     expect(gated.scores.overall).toBe(72);
     expect(gated.scores.content).toBe(68);
     expect(gated.scores.crawlability).toBe(80);
@@ -100,7 +112,7 @@ describe('gateApiReport', () => {
 
   it('pro plan: everything present, locked empty', () => {
     const transformed = makeTransformed();
-    const gated = gateApiReport(rawReport, transformed, 'pro');
+    const gated = gateApiReport(rawReport, transformed, getEntitlements('pro'));
     expect(gated.locked).toEqual([]);
     expect(gated.recommendations).toEqual(transformed.recommendations);
     expect(gated.fixChecklist).toEqual(transformed.fixChecklist);
@@ -112,7 +124,7 @@ describe('gateApiReport', () => {
   });
 
   it('agency plan: same as pro — full payload, locked empty', () => {
-    const gated = gateApiReport(rawReport, makeTransformed(), 'agency');
+    const gated = gateApiReport(rawReport, makeTransformed(), getEntitlements('agency'));
     expect(gated.locked).toEqual([]);
     expect(gated.recommendations).toHaveLength(1);
     expect(gated.fixChecklist).toHaveLength(1);
@@ -122,7 +134,7 @@ describe('gateApiReport', () => {
   it('tolerates responses without ai_text details (content/crawlability scopes)', () => {
     const transformed = makeTransformed();
     delete (transformed.scores.details as any).ai_text;
-    const gated = gateApiReport(rawReport, transformed, 'free');
+    const gated = gateApiReport(rawReport, transformed, getEntitlements('free'));
     expect(gated.locked).toContain('contentDetail');
     expect(gated.scores.details.entity_ratio.score).toBe(6);
   });
@@ -130,16 +142,15 @@ describe('gateApiReport', () => {
   it('never mutates the transformed input', () => {
     const transformed = makeTransformed();
     const before = JSON.stringify(transformed);
-    gateApiReport(rawReport, transformed, 'free');
+    gateApiReport(rawReport, transformed, getEntitlements('free'));
     expect(JSON.stringify(transformed)).toBe(before);
   });
 
-  it('is independent of the web section map: recommendations open on web, still gated on free API', () => {
-    // Web opens these; the API must NOT follow.
+  it('is independent of the web section map, which opens these sections', () => {
     expect(SECTION_FEATURES.recommendations).toBe('open');
     expect(SECTION_FEATURES.contentDetail).toBe('open');
 
-    const gated = gateApiReport(rawReport, makeTransformed(), 'free');
+    const gated = gateApiReport(rawReport, makeTransformed(), getEntitlements('free'));
     expect(gated.locked).toContain('recommendations');
     expect(gated.locked).toContain('contentDetail');
     expect(gated.recommendations).toEqual([]);

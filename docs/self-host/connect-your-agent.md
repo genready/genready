@@ -8,7 +8,7 @@ claude mcp add --transport http genready http://localhost:3030/mcp --header "Aut
 
 Your agent can then scan pages, read the reports and check its own fixes. It uses MCP, a standard way for agents to use other programs. The address of your copy is `http://localhost:3030/mcp`. If you use another port or your own domain, change the first part.
 
-> **What we tested:** our automatic test calls `/mcp` of a self-hosted copy directly. We did not yet test Claude Code, Cursor or Claude Desktop with a self-hosted copy. The settings below follow the documentation of these programs, read on 26 December 2026. If a setting is wrong, [tell us](https://github.com/genready/genready/issues).
+> **What we tested:** Claude Code with a self-hosted copy on Windows: it connected, scanned a page and showed the list of fixes. Our automatic test also calls `/mcp` of a copy directly. We did not yet test Cursor or Claude Desktop with a copy. Their settings below follow the documentation of these programs, read on 26 December 2026. If a setting is wrong, [tell us](https://github.com/genready/genready/issues).
 
 ## Make an API key
 

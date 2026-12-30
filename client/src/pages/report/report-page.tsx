@@ -99,7 +99,7 @@ function KnownReport({ jobId, status, isAuthenticated }: KnownReportProps) {
         <ProgressTracker report={status} signedIn={isAuthenticated} />
       </div>
     );
-  } else if (status.status === 'failed') {
+  } else if (status.status === 'failed' || status.status === 'cancelled') {
     content = <ReportFailed status={status} readOnly={readOnly} scan={actions.scan} />;
   } else if (report.data) {
     content = (

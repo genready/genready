@@ -1,6 +1,6 @@
 /** The key of the caller goes to this address, so it must be the address of this server. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resolveLoopbackApiUrl } from './apiClient';
+import { createLoopbackApi, resolveLoopbackApiUrl } from './apiClient';
 
 beforeEach(() => {
   vi.stubEnv('PORT', undefined);
@@ -49,4 +49,18 @@ describe('resolveLoopbackApiUrl', () => {
       expect(resolveLoopbackApiUrl()).toBe('http://127.0.0.1:3030/api/v1');
     },
   );
+});
+
+describe('createLoopbackApi', () => {
+  it('names the MCP server, so the usage log can tell it from a direct call', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
+      Response.json({ data: {} }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await createLoopbackApi('k', 'http://127.0.0.1:5000/api/v1')('GET', '/usage');
+    vi.unstubAllGlobals();
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).get('User-Agent')).toMatch(
+      /^genready-mcp\/\d+\.\d+\.\d+$/,
+    );
+  });
 });

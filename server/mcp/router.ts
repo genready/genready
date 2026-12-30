@@ -23,9 +23,8 @@ import { getClientIp } from '../middleware/securityMiddleware';
 import { createLoopbackApi, resolveLoopbackApiUrl } from './apiClient';
 import { registerGenReadyTools } from './tools';
 import { registerGenReadyPrompts } from './prompts';
+import { MCP_SERVER_VERSION } from './version';
 import { getClientIpKey } from '../utils/clientIpKey';
-
-export const MCP_SERVER_VERSION = '1.2.0';
 
 const mcpRouter = Router();
 const LOOPBACK_API_URL = resolveLoopbackApiUrl();

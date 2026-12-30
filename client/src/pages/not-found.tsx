@@ -3,8 +3,11 @@ import { AlertCircle } from 'lucide-react';
 import { Link } from 'wouter';
 import { cloudPage } from '@shared/selfHostPages';
 import { useDashboardContext } from '@/contexts/dashboard-context';
+import { docsLink } from '@/lib/public-nav';
 import { SITES_PATH } from '@/lib/app-paths';
 import { cn } from '@/lib/utils';
+
+const LINK = 'inline-flex min-h-11 items-center font-medium text-blue-700 hover:underline';
 
 export default function NotFound() {
   // The app layout has the <main> of the page already.
@@ -27,18 +30,18 @@ export default function NotFound() {
           <p className="mt-2 text-sm text-gray-600">
             The link may be broken, or the page has moved.
           </p>
-          <div className="mt-5 flex gap-4 text-sm">
+          <div className="mt-3 flex flex-wrap gap-x-5 text-sm">
             {insideDashboard ? (
-              <Link href={SITES_PATH} className="font-medium text-blue-700 hover:underline">
+              <Link href={SITES_PATH} className={LINK}>
                 Go to your sites
               </Link>
             ) : (
-              <a href="/" className="font-medium text-blue-700 hover:underline">
+              <a href="/" className={LINK}>
                 Go to the homepage
               </a>
             )}
-            <a href={cloudPage('/help')} className="font-medium text-blue-700 hover:underline">
-              Help center
+            <a href={cloudPage('/help')} className={LINK}>
+              {docsLink().label}
             </a>
           </div>
         </CardContent>

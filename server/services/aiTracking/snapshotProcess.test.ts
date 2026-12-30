@@ -10,6 +10,7 @@ const h = vi.hoisted(() => {
     createTrackingLlm: vi.fn(),
     draftSetup: vi.fn(),
     collectSetupInputs: vi.fn(),
+    notifyFinished: vi.fn(),
     createRunsForDay: vi.fn(),
   };
 });
@@ -24,6 +25,7 @@ vi.mock('./llm', async (original) => ({
   createTrackingLlm: h.createTrackingLlm,
 }));
 vi.mock('./setupInputs', () => ({ collectSetupInputs: h.collectSetupInputs }));
+vi.mock('./snapshotEmail', () => ({ notifyFinished: h.notifyFinished }));
 vi.mock('./draft', async (original) => ({
   ...(await original<typeof import('./draft')>()),
   draftSetup: h.draftSetup,
@@ -158,6 +160,19 @@ describe('processSnapshots', () => {
       ['d-b', '2026-12-15', 'snapshot'],
     ]);
     expect(calls('INSERT INTO ai_spend_daily')).toHaveLength(2);
+  });
+
+  it('mails the results before it writes new drafts, also without an LLM', async () => {
+    database({ queued: waiting('a') });
+    await processSnapshots(NOW);
+    expect(h.notifyFinished).toHaveBeenCalledWith(NOW);
+    expect(h.notifyFinished.mock.invocationCallOrder[0]).toBeLessThan(
+      h.draftSetup.mock.invocationCallOrder[0],
+    );
+    h.notifyFinished.mockClear();
+    h.createTrackingLlm.mockReturnValue(null);
+    await processSnapshots(NOW);
+    expect(h.notifyFinished).toHaveBeenCalledTimes(1);
   });
 
   it('processSnapshots stops at the daily cap, the monthly budget and high spend', async () => {

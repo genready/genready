@@ -13,7 +13,7 @@ The same repo is submitted to Anthropic's directory as a **Plugin bundle** at
 as a separate **MCP connector**, with the same URL.
 
 Claude Code installs a plugin from a repo of its own, so this folder has a copy
-there. After a change here (the skill text is checked by `server/tests/mcpPrompts.test.ts`):
+there. After a change here (`server/tests/mcpPrompts.test.ts` checks the skill text):
 
 1. Raise `version` in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
 2. Copy every file in this folder except this one to the public repo, then commit and push there.
@@ -25,7 +25,9 @@ Rules from the directory's checklist that this plugin follows:
 
 - `.mcp.json` points at the remote HTTPS URL. No `npx` launcher, no secrets, no
   header that reads a key from the user's environment.
-- Only text files. No binary files, no `bin/` folder.
+- Only text files and the icon. No other binary files, no `bin/` folder.
+- No commands, settings, keys or variables in any text. `server/tests/claudePluginText.test.ts`
+  has the patterns. Add one when the directory names a new text.
 - A README of 40 or more words that says what data the plugin sends.
 - Skill text describes what the plugin does. It does not tell Claude to promote
   GenReady.

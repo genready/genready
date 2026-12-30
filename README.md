@@ -22,15 +22,15 @@ Windows (PowerShell):
 mkdir genready; cd genready; curl.exe -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml; docker compose up -d --wait --wait-timeout 300
 ```
 
-On Linux, put `sudo` before `docker` if you see "permission denied".
+If `docker` is not found, [install Docker](docs/self-host/install.md#install-docker), open a new terminal and run the command again. If you see "failed to connect to the docker API", open Docker Desktop, wait until it says that the engine runs, and try again. On Linux, put `sudo` before `docker` if you see "permission denied".
 
-The first start downloads about 630 MB, so it can take some minutes. When the command is finished, open http://localhost:3030, create your account (it exists only in your copy), and scan a public page.
+The first start downloads about 630 MB. In our test with a fast connection, the command took less than one minute. With a slow one, it takes longer. When the command is finished, open http://localhost:3030, create your account (it exists only in your copy), and scan a public page.
 
 Next: [add a free Gemini key](docs/self-host/install.md#add-a-free-gemini-key), [stop or remove GenReady](docs/self-host/install.md#stop-or-remove-genready), or [fix a problem](docs/self-host/install.md#if-something-does-not-work).
 
-<img src="docs/images/report.png" width="600" alt="A GenReady report of the page genready.ai. The AI Readiness Score is 98 of 100, with 96 for content, 99 for crawlability and 1 of 8 agent checks. Below is the list of content checks, each with its result.">
+<img src="docs/images/report.png" width="700" alt="The Fixes page of a GenReady report for genready.ai/pricing. It lists five fixes with medium priority and one with low priority, for example a missing image in the Product markup and a heading level that is skipped.">
 
-This is a report of our own home page, made on GenReady Cloud. In your copy, some parts need a key, for example the picture of the page.
+This is the list of fixes for our own pricing page, made on GenReady Cloud.
 
 The report answers these questions:
 

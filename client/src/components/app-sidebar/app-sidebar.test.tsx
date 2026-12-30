@@ -249,14 +249,16 @@ describe('the sites and the page scans in the sidebar', () => {
       scan(2, { url: 'https://example.net/', status: 'processing', finalScores: null }),
       scan(3, { status: 'failed', finalScores: null }),
       scan(4, { finalScores: null }),
+      scan(5, { status: 'cancelled', finalScores: null }),
     ];
-    await open('/dashboard/scans', { '/api/my-reports': { body: { reports, total: 4 } } });
+    await open('/dashboard/scans', { '/api/my-reports': { body: { reports, total: 5 } } });
     const list = rows('List of page scans');
     expect(list.map(spoken)).toEqual([
       '61 /page-1 example.net, Dec 28',
       'Scanning example.net',
       'Failed /page-3 example.net',
       'No score /page-4 example.net, Dec 28',
+      'Cancelled /page-5 example.net',
     ]);
     // The day has no place on the line. The tooltip has it, with the full address.
     expect(list.map((a) => a.title)).toEqual([
@@ -264,6 +266,7 @@ describe('the sites and the page scans in the sidebar', () => {
       'https://example.net/\nScanning',
       'https://www.example.net/page-3\nFailed',
       'https://www.example.net/page-4\nDec 28',
+      'https://www.example.net/page-5\nCancelled',
     ]);
     expect(list[0].querySelector('.block')).toBeNull();
   });

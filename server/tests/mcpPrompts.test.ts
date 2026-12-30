@@ -60,6 +60,8 @@ describe('fix_my_site prompt', () => {
     expect(text).toMatch(
       /verify_findings[\s\S]*(free|no credit)|(free|no credit)[\s\S]*verify_findings/,
     );
+    expect(text).toMatch(/get_artifact[^\n]*paid plan/);
+    expect(text).toMatch(/verify_findings[^\n]*paid plan/);
   });
 
   it('holds the agent to the policy on each finding', async () => {
