@@ -429,7 +429,8 @@ async function checkTabs(browser, reportId) {
     `/dashboard/report/${reportId}?tab=content`,
   ]) {
     await page.goto(path);
-    await page.getByRole('tab').first().waitFor();
+    const group = page.getByRole('radiogroup', { name: 'Report' });
+    await group.waitFor();
     for (const name of [
       'Content',
       'Summary',
@@ -439,22 +440,18 @@ async function checkTabs(browser, reportId) {
       'History',
       'Content',
     ]) {
-      await page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
+      await group.getByText(name, { exact: true }).click();
       await page.waitForTimeout(500);
-      const selected = await page.locator('[role=tab][aria-selected=true]').innerText();
-      const panel = await page
-        .locator('[role=tabpanel]:visible')
-        .evaluateAll((all) =>
-          all.map(
-            (el) => document.getElementById(el.getAttribute('aria-labelledby'))?.innerText ?? el.id,
-          ),
-        );
-      const asked = new URL(page.url()).searchParams.get('tab') ?? 'summary';
-      expectThat(
-        `tab ${name} opens`,
-        selected.startsWith(name) && panel.length === 1 && panel[0].startsWith(name),
-        `selected ${selected} | panel ${panel} | address ${asked}`.replace(/\n/g, ' '),
-      );
+      const { selected, parts } = await page.evaluate(() => ({
+        selected: document
+          .querySelector('[role=radiogroup][aria-label=Report] input:checked')
+          ?.closest('label')?.innerText,
+        parts: [...document.querySelectorAll('details')]
+          .filter((d) => d.checkVisibility() && !d.parentElement?.closest('details'))
+          .map((d) => d.textContent.trim().slice(0, 25)),
+      }));
+      const right = selected === name && parts.length === 1 && parts[0].startsWith(name);
+      expectThat(`tab ${name} opens`, right, `selected ${selected} | shown ${parts.join(', ')}`);
     }
   }
   await shot(page, 'wide', 'tabs', true);
