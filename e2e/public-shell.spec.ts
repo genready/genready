@@ -63,6 +63,18 @@ test.describe('no account', () => {
     });
   }
 
+  test.describe('at 320 px', () => {
+    test.use({ viewport: { width: 320, height: 800 } });
+
+    test('the tabs of the code examples do not make the API guide too wide', async ({ page }) => {
+      await open(page, '/docs/api');
+      const tooWide = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(tooWide).toBeLessThanOrEqual(0);
+    });
+  });
+
   test.describe('with a keyboard', () => {
     test.use({ viewport: DESKTOP });
 

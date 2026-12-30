@@ -406,6 +406,7 @@ describe('a scan that runs or failed', () => {
   it.each([
     ['complete', () => expect(tabNames()).toEqual(ALL_TABS)],
     ['failed', () => expect(h1()).toEqual(['This page scan failed'])],
+    ['cancelled', () => expect(h1()).toEqual(['This page scan was cancelled'])],
   ])('shows the result when the scan becomes %s, and asks no more', async (status, isShown) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -443,6 +444,20 @@ describe('a scan that runs or failed', () => {
     expect(h1()).toHaveLength(1);
     expect(byTestId('text-error-message')?.textContent).toContain('took too long to respond');
     expect(pageText()).toContain(PAGE_URL);
+    await click(byTestId('button-retry'));
+    expect(requests()).toContain('/api/analyze');
+  });
+
+  it.each([
+    ['the owner', { user: pro, inApp: true }],
+    ['a visitor', {}],
+  ])('says to %s that a cancelled scan has no result, and scans again', async (_who, viewer) => {
+    const report = { status: 'cancelled', errorMessage: 'Cancelled by user via API' };
+    const { requests } = await openReport({ ...viewer, report });
+    expect(h1()).toEqual(['This page scan was cancelled']);
+    expect(byTestId('text-error-message')?.textContent).toBe(
+      'The scan stopped before the end, so it has no result.',
+    );
     await click(byTestId('button-retry'));
     expect(requests()).toContain('/api/analyze');
   });
