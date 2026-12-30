@@ -61,6 +61,19 @@ describe('buildSnapshotEmail', () => {
     expect(text).not.toContain('/report/');
   });
 
+  it('names no plans and no prices in a self-hosted copy', () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    try {
+      const { html, text } = buildSnapshotEmail(INPUT);
+      for (const body of [html, text]) {
+        expect(body).toContain('2 of 20');
+        expect(body).not.toMatch(/pricing|plan/i);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('has its own words when no answer names the brand', () => {
     const { subject, text } = buildSnapshotEmail({ ...INPUT, mentioned: 0 });
     expect(subject).not.toContain('0 of 20');

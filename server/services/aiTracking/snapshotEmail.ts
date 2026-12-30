@@ -8,6 +8,7 @@ import { AI_ENGINES, MAX_TRACK_PROMPTS, SNAPSHOT_PROMPTS } from '../../../shared
 import { sendTransactionalEmail } from '../../auth';
 import { pool } from '../../db';
 import { publicAppUrl } from '../../utils/publicAppUrl';
+import { pricingHint } from '../../utils/pricingHint';
 import { safe } from '../emailNotifications';
 import { errorLabel, hasTracking } from './queue';
 import { getSnapshotView } from './snapshot';
@@ -45,6 +46,8 @@ export function buildSnapshotEmail(input: SnapshotEmailInput): {
     : `None of the ${answers} AI answers names your brand`;
   const intro = `We asked ${AI_ENGINES.length} AI engines ${SNAPSHOT_PROMPTS} questions about the topics of ${hostname}. The result shows the count for each engine and the questions we asked.`;
   const next = `This was one check. AI answers change from day to day, so a paid plan asks up to ${MAX_TRACK_PROMPTS} questions 3 times a week and shows which sites AI cites when it leaves you out.`;
+  // Empty in a self-hosted copy, which has no plans.
+  const plans = pricingHint(`${next}\nSee the plans:`, '').trim();
   const reason = `You get this email because your GenReady account has a free AI snapshot of ${hostname}.`;
 
   const html = `
@@ -54,7 +57,7 @@ export function buildSnapshotEmail(input: SnapshotEmailInput): {
       <p style="margin: 0 0 24px 0;">
         <a href="${safe(resultUrl)}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">See the result</a>
       </p>
-      <p style="margin: 0 0 16px 0; color: #4b5563;">${safe(next)} <a href="${safe(plansUrl)}">See the plans</a>.</p>
+      ${plans && `<p style="margin: 0 0 16px 0; color: #4b5563;">${safe(next)} <a href="${safe(plansUrl)}">See the plans</a>.</p>`}
       <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">${safe(reason)}</p>
     </div>
   `;
@@ -65,9 +68,7 @@ export function buildSnapshotEmail(input: SnapshotEmailInput): {
     '',
     `See the result: ${resultUrl}`,
     '',
-    next,
-    `See the plans: ${plansUrl}`,
-    '',
+    ...(plans ? [plans, ''] : []),
     reason,
   ].join('\n');
   return { subject, html, text };
