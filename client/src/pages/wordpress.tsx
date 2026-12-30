@@ -10,6 +10,7 @@ import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
+import { WP_ORG_URL } from '@/lib/official-pages';
 import { wordpressInstallState, type InstallLink } from '@/lib/wordpress-install';
 import { m } from 'framer-motion';
 import { JsonLd } from '@/components/json-ld';
@@ -21,7 +22,6 @@ import { JsonLd } from '@/components/json-ld';
  * hero and the install section then link to WP_ORG_URL and show the steps.
  */
 const WP_ORG_LIVE = true;
-const WP_ORG_URL = 'https://wordpress.org/plugins/genready/';
 const SOURCE_URL = 'https://github.com/odb366/genready-wordpress-plugin';
 
 const INSTALL = wordpressInstallState({
