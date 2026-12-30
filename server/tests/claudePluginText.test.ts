@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,6 +12,9 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(__dirname, '../../integrations/claude-code-plugin');
 /** Notes for us. This file does not go to the public repository. */
 const NOT_PUBLISHED = 'PUBLISHING.md';
+
+/** The icon of 2.0.4, the version that is live in the directory. */
+const LIVE_ICON = '93a2c732f781475ac74dc9a06e8e1a83565fd2f4c0e40a1890b4280ab4858ceb';
 
 const REFUSED: [string, RegExp][] = [
   ['shell block', /```(bash|sh|shell|console)/],
@@ -103,10 +107,18 @@ describe('the texts of the Claude plugin', () => {
     expect(description).toMatch(/audit-ai-readiness/);
   });
 
-  it('name an icon that is in the plugin', () => {
-    const { icon } = JSON.parse(read('.claude-plugin/plugin.json'));
-    expect(icon).toMatch(/^\.\//);
-    expect(statSync(join(ROOT, icon)).isFile()).toBe(true);
+  /**
+   * The directory cannot check pictures. It refuses an update that adds, moves or changes one, and
+   * a text that names one (2.0.5 was refused on 2026-12-30). It finds the icon at this place.
+   */
+  it('keep the one picture as it is in the live version, and no text names it', () => {
+    const pictures = (readdirSync(ROOT, { recursive: true }) as string[]).filter((file) =>
+      /\.(png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf)$/i.test(file),
+    );
+    expect(pictures).toEqual([join('.claude-plugin', 'icon.png')]);
+    const icon = readFileSync(join(ROOT, '.claude-plugin/icon.png'));
+    expect(createHash('sha256').update(icon).digest('hex')).toBe(LIVE_ICON);
+    expect(FILES.filter((file) => /\.(png|jpe?g|svg)\b|"icon"/i.test(read(file)))).toEqual([]);
   });
 
   it('have one version', () => {

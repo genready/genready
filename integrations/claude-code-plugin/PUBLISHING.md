@@ -26,6 +26,8 @@ Rules from the directory's checklist that this plugin follows:
 - `.mcp.json` points at the remote HTTPS URL. No `npx` launcher, no secrets, no
   header that reads a key from the user's environment.
 - Only text files and the icon. No other binary files, no `bin/` folder.
+- Never move, change or add a picture, and name none in a text or in `plugin.json`. The
+  directory refuses the update (2.0.5). It finds the icon at `.claude-plugin/icon.png` itself.
 - No commands, settings, keys or variables in any text. `server/tests/claudePluginText.test.ts`
   has the patterns. Add one when the directory names a new text.
 - A README of 40 or more words that says what data the plugin sends.
