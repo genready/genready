@@ -534,13 +534,18 @@ router.get(
         ar.id,
         ar.url,
         ar.status,
-        (ar.final_scores->'overall'->>'score')::int as "overallScore",
+        case when ar.status = 'complete' and jsonb_typeof(score.value) = 'number'
+          then round(score.value::numeric)::int end as "overallScore",
         u.email as "userEmail",
         ar.user_id as "userId",
         ar.session_id as "sessionId",
         ar.created_at as "createdAt"
       from analysis_reports ar
       left join users u on u.id = ar.user_id
+      -- An old report has the second name.
+      cross join lateral (
+        select coalesce(ar.final_scores->'overall', ar.final_scores->'overall_score') as value
+      ) score
       order by ar.created_at desc
       limit ${limit}
     `);
