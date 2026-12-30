@@ -64,6 +64,23 @@ const titlesOf = (page: typeof $) =>
 const part = (id: string) => $(`section[aria-labelledby="${id}"]`);
 
 describe('the home page', () => {
+  it('names our official pages: the company, and the product in each directory', () => {
+    const graph = $('script[type="application/ld+json"]')
+      .toArray()
+      .flatMap((el) => JSON.parse($(el).text())['@graph'] ?? []);
+    const pagesOf = (type: string) => graph.find((item) => item['@type'] === type)?.sameAs;
+    expect(pagesOf('Organization')).toEqual([
+      'https://x.com/HDRobots',
+      'https://github.com/genready',
+    ]);
+    expect(pagesOf('SoftwareApplication')).toEqual([
+      'https://github.com/genready/genready',
+      'https://claude.ai/directory/genready',
+      expect.stringContaining('42bccf43-c376-4481-b6b0-b14aefab52b6'),
+      'https://wordpress.org/plugins/genready/',
+    ]);
+  });
+
   it('sells the result in the first line', () => {
     expect(squash($('h1').text())).toBe('Get your website into AI answers');
     const main = squash($('main').text());
