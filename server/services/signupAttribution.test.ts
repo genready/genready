@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Request } from 'express';
 
 // A signup carries the campaign of the visit that led to it. The link between
 // the visit and the signup is the daily visitor hash, never a browser-stored
