@@ -18,7 +18,7 @@ const REFUSED: [string, RegExp][] = [
   ['Claude Code command', /claude mcp|\/plugin (marketplace|install)|run `\/mcp`/i],
   ['command option', /(^|[\s`])--[a-z]/m],
   ['variable', /\$\{|\$[A-Z]/],
-  ['settings or agent file', /\.mcp\.json|\.env\b|settings\.json|CLAUDE\.md|AGENTS\.md/],
+  ['settings or agent file', /\.mcp\.json|\.env\b|settings\.json|\.claude\b|CLAUDE\.md|AGENTS\.md/],
   ['key', /gr_live_|Bearer/],
   ['hook name', /SessionStart|PreToolUse|PostToolUse/],
   ['character code', /&#\d+;/],
@@ -79,6 +79,34 @@ describe('the texts of the Claude plugin', () => {
     expect(all).not.toMatch(/one credit per page\.|costs one credit per page/i);
     expect(all).not.toMatch(/credit for every page|at most 25 pages/i);
     expect(read('skills/scan-whole-site/SKILL.md')).toMatch(/needs a Pro or Agency plan/);
+  });
+
+  // A reviewer with a Free account must not meet a promise that the plan does not keep.
+  it('say next to the promise which plan checks a fix on the live site', () => {
+    const start = read('README.md').split('## Start')[1].split('## Use')[0];
+    expect(start).toMatch(/Pro or Agency plan/);
+    expect(read('README.md')).toMatch(/verifies each fix on the live site \(Pro and Agency\)/);
+    const { description } = JSON.parse(read('.claude-plugin/plugin.json'));
+    expect(description).toMatch(/Pro or Agency plan/);
+  });
+
+  it('do not promise a scan of every page', () => {
+    expect(FILES.map(read).join('\n')).not.toMatch(/every page/i);
+  });
+
+  // The directory asks for a narrow trigger. A mere mention of a topic must not start a paid scan.
+  it('start the fix loop only for a request to fix', () => {
+    const skill = read('skills/genready-fix-loop/SKILL.md');
+    const description = /^description: (.+)$/m.exec(skill)?.[1] ?? '';
+    expect(description).not.toMatch(/mentions/i);
+    expect(description).toMatch(/wants the fixes made/);
+    expect(description).toMatch(/audit-ai-readiness/);
+  });
+
+  it('name an icon that is in the plugin', () => {
+    const { icon } = JSON.parse(read('.claude-plugin/plugin.json'));
+    expect(icon).toMatch(/^\.\//);
+    expect(statSync(join(ROOT, icon)).isFile()).toBe(true);
   });
 
   it('have one version', () => {

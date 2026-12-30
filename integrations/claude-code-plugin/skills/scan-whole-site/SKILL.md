@@ -1,6 +1,6 @@
 ---
 name: scan-whole-site
-description: Scan a whole website with GenReady and read the ranked, site-wide fix plan. Use when the user wants every page or section checked, asks for a site audit, or asks which problems repeat across templates. Each site gets one scan a week, so confirm first.
+description: Scan a whole website with GenReady and read the ranked, site-wide fix plan. Use when the user wants the whole site or some sections checked, asks for a site audit, or asks which problems repeat across templates. Each site gets one scan a week, so confirm first.
 ---
 
 A site scan needs a Pro or Agency plan. On the Free plan, tell the user and offer page scans with the `audit-ai-readiness` skill.
