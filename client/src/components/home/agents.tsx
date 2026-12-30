@@ -76,14 +76,14 @@ export function AgentsSection() {
           <div key={name} className="flex min-w-0 flex-col">
             <h3 className="text-lg font-bold text-slate-900">{name}</h3>
             <p className="mb-4 mt-1 leading-relaxed text-slate-600">{how}</p>
-            <CodeText>{code}</CodeText>
             {listing && (
-              <p className="mt-3">
+              <p className="mb-4">
                 <a href={listing} target="_blank" rel="noopener noreferrer" className={TEXT_LINK}>
                   GenReady in the {name} directory
                 </a>
               </p>
             )}
+            <CodeText>{code}</CodeText>
           </div>
         ))}
       </div>

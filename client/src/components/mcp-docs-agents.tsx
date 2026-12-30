@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { MessageSquare, Terminal } from 'lucide-react';
 import { CodeBlock, Section, Step } from '@/components/mcp-docs-blocks';
 import { TEXT_LINK } from '@/components/public/styles';
-import { CLAUDE_LISTING } from '@/lib/agents';
+import { CLAUDE_CONNECTOR, CLAUDE_PLUGIN } from '@/lib/agents';
 import { selfHost } from '@/lib/self-host';
 import { BASE_URL } from '@shared/pageMeta';
 
@@ -120,10 +120,13 @@ export function McpAgentSections() {
         icon={MessageSquare}
         note={
           <>
-            {CLAUDE_LISTING && (
+            {CLAUDE_PLUGIN && (
               <>
-                Open <Out href={CLAUDE_LISTING}>GenReady in the Claude directory</Out>, or add the
-                server yourself with the steps below.{' '}
+                The simplest way is our plugin. Open{' '}
+                <Out href={CLAUDE_PLUGIN}>GenReady in the Claude directory</Out> and select{' '}
+                <strong>Add</strong>. You get the connection and three skills, in the Claude app and
+                in Claude Code. For the connection alone, use{' '}
+                <Out href={CLAUDE_CONNECTOR}>the GenReady connector</Out> or the steps below.{' '}
               </>
             )}
             {mustReach('Claude')}On a Team or Enterprise plan, an Owner has to add the connector
