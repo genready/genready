@@ -452,7 +452,7 @@ export default function ApiDocs() {
               </div>
 
               <Tabs defaultValue="full" className="mt-3">
-                <TabsList>
+                <TabsList className="h-auto flex-wrap justify-start">
                   <TabsTrigger value="full">Full scope</TabsTrigger>
                   <TabsTrigger value="content">Content scope</TabsTrigger>
                   <TabsTrigger value="crawlability">Crawlability scope</TabsTrigger>
@@ -1336,7 +1336,7 @@ export default function ApiDocs() {
                   is more than 5 minutes old.
                 </p>
                 <Tabs defaultValue="node">
-                  <TabsList>
+                  <TabsList className="h-auto flex-wrap justify-start">
                     <TabsTrigger value="node">Node.js</TabsTrigger>
                     <TabsTrigger value="python">Python</TabsTrigger>
                   </TabsList>
@@ -1666,7 +1666,7 @@ def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <Tabs defaultValue="curl">
               <div className="border-b border-slate-200 px-5 pt-4">
-                <TabsList>
+                <TabsList className="h-auto flex-wrap justify-start">
                   <TabsTrigger value="curl">cURL</TabsTrigger>
                   <TabsTrigger value="python">Python</TabsTrigger>
                   <TabsTrigger value="javascript">JavaScript</TabsTrigger>

@@ -100,13 +100,21 @@ export function sidebarScans({ scans, openReport }: AppMenu): ReportRow[] {
   return withOpenItem(scans?.reports ?? [], openReport);
 }
 
-/** The score of a page scan, or a sign that it runs or failed. */
+/** The score of a page scan, or a sign that it runs, failed or was cancelled. */
 function ScanBadge({ report }: { report: ReportRow }) {
   if (report.status === 'failed') {
     return (
       <span className={cn(badgeClass, 'bg-red-50 text-red-700')}>
         <span className="sr-only">Failed</span>
         <span aria-hidden="true">!</span>
+      </span>
+    );
+  }
+  if (report.status === 'cancelled') {
+    return (
+      <span className={cn(badgeClass, 'bg-slate-100 text-slate-600')}>
+        <span className="sr-only">Cancelled</span>
+        <span aria-hidden="true">-</span>
       </span>
     );
   }

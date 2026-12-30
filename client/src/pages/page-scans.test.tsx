@@ -140,6 +140,13 @@ describe('the list of scans', () => {
     expect(pageText()).toContain('Today');
   });
 
+  it('says that a scan was cancelled, and not that it still runs', async () => {
+    const list = [report('c', 'https://example.com/c', { status: 'cancelled', finalScores: null })];
+    await open({ '/api/my-reports': reports(list) });
+    expect(rows()[0].textContent).toContain('Cancelled');
+    expect(rows()[0].textContent).not.toContain('Scanning');
+  });
+
   it('loads the next scans with a button', async () => {
     const all = Array.from({ length: 21 }, (_, i) => report(`r${i}`, `https://example.com/p${i}`));
     await open({
