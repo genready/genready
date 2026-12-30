@@ -111,7 +111,7 @@ export const COPY = {
     'GenReady will ask 4 AI engines about your site. The result shows here when it is ready.',
   noSnapshot: 'This site has no AI snapshot',
   noSnapshotText:
-    'GenReady makes one snapshot for each account, for the first site that has a finished page scan. If you have no snapshot yet, scan a page of this site and come back.',
+    'Each account gets one snapshot. If you have not used yours, scan a page of this site and start the snapshot on the report.',
   upgradeTitle: 'Track your brand in AI answers',
   upgradeText: `Paid plans ask up to ${MAX_TRACK_PROMPTS} prompts 3 times a week and show how often AI names and cites your site.`,
   seePlans: 'See plans',

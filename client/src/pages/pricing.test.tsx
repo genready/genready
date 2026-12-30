@@ -327,7 +327,11 @@ describe('Pricing page: AI visibility', () => {
   });
 
   it('states the limits of the code, for the plans that have the feature', () => {
-    const rows = comparisonData('USD').find((g) => g.category === 'AI visibility')!.rows;
+    const [snapshot, ...rows] = comparisonData('USD').find(
+      (g) => g.category === 'AI visibility',
+    )!.rows;
+    expect(snapshot.label).toBe('Free AI snapshot: 5 questions in 4 AI engines, one time');
+    expect(snapshot.values).toEqual(['1', 'Tracking replaces it', 'Tracking replaces it']);
     for (const { values } of rows)
       expect(values.map((value) => value !== false)).toEqual([false, true, true]);
     expect(limits).toContain(`Up to ${MAX_TRACK_PROMPTS} for each site`);

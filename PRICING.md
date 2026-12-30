@@ -43,7 +43,8 @@ Every paid plan has the same features apart from the white-label PDF report and
 priority support, which only Agency has. Every paid plan has weekly site analysis
 per site, trends, alerts, fix verification, PDF export, history while subscribed
 and email support (Agency: priority email). Free has the fix checklist on every
-signed-in scan, 30 days of history and community support. Every plan has 1 seat (team accounts are not built).
+signed-in scan, 30 days of history, community support and one AI snapshot for each
+account (5 prompts in 4 AI engines, one time). AI answer tracking needs a paid plan. Every plan has 1 seat (team accounts are not built).
 
 Legacy keys: `pro` is 3 sites at $29 a month, `agency` is 20 sites at $149 a
 month (the old Studio plan). Both are monthly only.
