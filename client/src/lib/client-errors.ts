@@ -1,6 +1,6 @@
 import { CLIENT_ERROR_KINDS } from '@shared/clientErrors';
 import { redactSecretPath } from '@shared/redactSecretPath';
-import { isAutomated } from '@/lib/analytics';
+import { automatedMark } from '@/lib/automated';
 
 type ClientErrorKind = (typeof CLIENT_ERROR_KINDS)[number];
 
@@ -50,7 +50,7 @@ export function reportClientError(
       message,
       stack,
       path: redactSecretPath(window.location.pathname),
-      ...(isAutomated() ? { automated: true } : {}),
+      ...automatedMark(),
     }),
     credentials: 'include',
     keepalive: true,

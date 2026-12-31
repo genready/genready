@@ -26,6 +26,7 @@ import jwt from 'jsonwebtoken';
 import { storage } from '../storage';
 import { csrfProtection } from '../middleware/csrf';
 import { allowFormActionTo } from '../middleware/csp';
+import { trackEvent } from '../services/analyticsService';
 import { ensureDomainForUser } from '../services/domainService';
 import { resolveAccount, type Account } from '../ee/account';
 import { escapeHtml } from '../utils/sanitization';
@@ -700,6 +701,14 @@ function tokenError(res: Response, status: number, error: string, description: s
     .json({ error, error_description: description });
 }
 
+const KNOWN_CLIENTS = ['claude', 'chatgpt', 'cursor'];
+
+/** The name comes from the document of the client, so the event keeps only a name we know. */
+function knownClient(clientName: string | null | undefined): string {
+  const name = clientName?.toLowerCase() ?? '';
+  return KNOWN_CLIENTS.find((known) => name.includes(known)) ?? 'other';
+}
+
 /**
  * A grant bound to one site keeps that binding on every token, and its refresh
  * token lives a year, renewed each time it is used. Other grants get neither.
@@ -771,6 +780,14 @@ router.post('/oauth/token', async (req: Request, res: Response) => {
       audience: row.resource ?? mcpResourceUri(),
       ...boundGrantFields(row.domainId),
     });
+    // The WordPress plugin is no agent: its grant belongs to a site.
+    if (!row.domainId) {
+      trackEvent({
+        eventType: 'agent_connected',
+        userId: row.userId,
+        eventData: { client: knownClient(row.clientName) },
+      }).catch(() => {});
+    }
 
     return res
       .status(200)

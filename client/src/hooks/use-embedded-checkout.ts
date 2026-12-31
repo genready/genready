@@ -2,6 +2,7 @@ import { PolarEmbedCheckout } from '@polar-sh/checkout/embed';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useLocation } from 'wouter';
 import type { BillingInterval } from '@shared/plans';
+import { automatedMark } from '@/lib/automated';
 import { apiRequest, ApiError } from '@/lib/queryClient';
 import { pricingLoginPath } from '@/lib/pricing-links';
 
@@ -25,6 +26,7 @@ export function useEmbeddedCheckout() {
         const res = await apiRequest('/api/polar/checkout', 'POST', {
           planName,
           interval,
+          ...automatedMark(),
         });
         const { checkoutUrl } = await res.json();
 

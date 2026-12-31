@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { trackEvent } from '@/lib/analytics';
 import { siteIdIn } from '@/lib/app-paths';
 
 /**
@@ -44,6 +45,7 @@ export function ShareLinkButton({ title = 'Share report', label }: ShareLinkButt
         className={label ? undefined : 'text-slate-600 [&_svg]:size-[22px]'}
         onClick={() => {
           navigator.clipboard.writeText(publicReportUrl(window.location.href));
+          trackEvent('share_link_copied', { kind: 'page' });
           setCopied(true);
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => setCopied(false), 2000);

@@ -1,26 +1,31 @@
 import type { Request } from 'express';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
 import { pickUtm, type Utm } from '@shared/utm';
 import { trackEvent, visitorIdFor } from './analyticsService';
-import { requestSignals, type TrafficSignals } from './traffic';
-import { getClientIp } from '../middleware/securityMiddleware';
+import { visitorOf, type Visitor } from './visitor';
 
 export type SignupMethod = 'password' | 'google' | 'wordpress';
 
-export interface SignupInput {
+export interface SignupInput extends Partial<Visitor> {
   userId: string;
   method: SignupMethod;
-  /** Full client IP of the signup request. Not stored in full; see trackEvent. */
-  ipAddress?: string;
-  userAgent?: string;
-  signals?: TrafficSignals;
   /** A campaign the caller already knows. Skips the visit lookup. */
   utm?: Utm;
+  /** The host of the request. A visit that came from there has no source. */
+  host?: string;
 }
 
 export type CampaignLookup = (visitorId: string) => Promise<Utm | null>;
+
+/** Where the visit began: the site before it, and our page. */
+export interface FirstPage {
+  source?: string;
+  landing?: string;
+}
+
+export type FirstPageLookup = (visitorId: string) => Promise<FirstPage>;
 
 /**
  * The campaign tags of the visitor's latest tagged event. Any beacon event
@@ -39,6 +44,44 @@ export async function latestCampaignForVisitor(visitorId: string): Promise<Utm |
   return Object.keys(utm).length ? utm : null;
 }
 
+/** From the oldest page view of the visitor. It finds only same-day visits, as above. */
+export async function firstPageOfVisitor(visitorId: string): Promise<FirstPage> {
+  const [row] = await db
+    .select({
+      path: sql<unknown>`${appEvents.eventData}->>'path'`,
+      referrer: sql<unknown>`${appEvents.eventData}->>'referrer'`,
+    })
+    .from(appEvents)
+    .where(and(eq(appEvents.sessionId, visitorId), eq(appEvents.eventType, 'page_view')))
+    .orderBy(asc(appEvents.createdAt))
+    .limit(1);
+  const source = hostnameOf(row?.referrer);
+  return {
+    ...(source ? { source } : {}),
+    ...(typeof row?.path === 'string' ? { landing: row.path } : {}),
+  };
+}
+
+function hostnameOf(address: unknown): string | undefined {
+  if (typeof address !== 'string' || !URL.canParse(address)) return undefined;
+  return new URL(address).hostname || undefined;
+}
+
+const withoutWww = (hostname: string | undefined) => hostname?.replace(/^www\./, '');
+
+/** A lookup that fails gives nothing: the sign-up is recorded without it. */
+async function orNothing<T>(lookup: Promise<T>): Promise<T | null> {
+  try {
+    return await lookup;
+  } catch (error) {
+    console.error(
+      'Signup attribution lookup failed:',
+      error instanceof Error ? error.message : error,
+    );
+    return null;
+  }
+}
+
 /**
  * Record a `signup` event with the campaign that brought the visitor, for the
  * per-channel signup count (scripts/growth/channel-dashboard.ts). It never
@@ -48,25 +91,25 @@ export async function recordSignup(
   input: SignupInput,
   lookup: CampaignLookup = latestCampaignForVisitor,
   track: typeof trackEvent = trackEvent,
+  firstPage: FirstPageLookup = firstPageOfVisitor,
 ): Promise<void> {
-  let utm: Utm | null = input.utm ?? null;
-  if (!utm) {
-    const visitorId = visitorIdFor(input.ipAddress, input.userAgent);
-    if (visitorId) {
-      utm = await lookup(visitorId).catch((error: unknown) => {
-        console.error(
-          'Signup attribution lookup failed:',
-          error instanceof Error ? error.message : error,
-        );
-        return null;
-      });
-    }
-  }
+  const visitorId = visitorIdFor(input.ipAddress, input.userAgent);
+  const [utm, page] = await Promise.all([
+    input.utm ?? (visitorId ? orNothing(lookup(visitorId)) : null),
+    visitorId ? orNothing(firstPage(visitorId)) : null,
+  ]);
+  const ownHost = hostnameOf(`http://${input.host}`);
+  const isOwn = withoutWww(page?.source) === withoutWww(ownHost);
   try {
     await track({
       userId: input.userId,
       eventType: 'signup',
-      eventData: { method: input.method, ...(utm ? { utm } : {}) },
+      eventData: {
+        method: input.method,
+        ...(utm ? { utm } : {}),
+        ...(page?.source && !isOwn ? { source: page.source } : {}),
+        ...(page?.landing ? { landing: page.landing } : {}),
+      },
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,
       signals: input.signals,
@@ -76,18 +119,6 @@ export async function recordSignup(
   }
 }
 
-/**
- * The visitor address and user agent of a signup request, read exactly as
- * POST /api/events reads them. A different reading would give a different
- * visitor hash, and the signup would never match the visit.
- */
-export function signupRequest(
-  req: Request,
-): Pick<SignupInput, 'ipAddress' | 'userAgent' | 'signals'> {
-  const userAgent = req.headers['user-agent'];
-  return {
-    ipAddress: getClientIp(req),
-    userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
-    signals: requestSignals(req),
-  };
+export function signupRequest(req: Request): Visitor & Pick<SignupInput, 'host'> {
+  return { ...visitorOf(req), host: req.headers.host };
 }

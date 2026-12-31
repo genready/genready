@@ -35,9 +35,10 @@ const offer = (state: SnapshotOfferState, over: Partial<SnapshotOffer> = {}): Sn
 const done = (mentioned: number, answers = 20) =>
   offer('done', { site: SITE, view: snapshot({ mentioned, answers }) });
 
+let isOpen = true;
 function Card() {
   const { data } = useSnapshotOffer(REPORT);
-  return <SnapshotOfferCard reportId={REPORT} offer={data} isMain />;
+  return <SnapshotOfferCard reportId={REPORT} offer={data} isMain isOpen={isOpen} />;
 }
 let routes: Routes;
 async function show(reply: Reply | SnapshotOffer) {
@@ -55,6 +56,7 @@ const link = (href: string) => document.querySelector<HTMLAnchorElement>(`a[href
 
 beforeEach(() => void window.history.pushState({}, '', `/report/${REPORT}?tab=summary`));
 afterEach(() => {
+  isOpen = true;
   cleanup();
   trackEvent.mockReset();
 });
@@ -93,6 +95,16 @@ describe('SnapshotOfferCard', () => {
     trackEvent.mockReset();
     await show(offer('queued', { site: SITE }));
     expect(trackEvent).not.toHaveBeenCalled();
+  });
+
+  it('counts nothing while its tab is closed, because the page keeps it there', async () => {
+    isOpen = false;
+    for (const reply of [offer('available'), done(3)]) {
+      await show(reply);
+      expect(document.querySelector('[data-testid="snapshot-offer"]')).not.toBeNull();
+      expect(trackEvent).not.toHaveBeenCalled();
+      cleanup();
+    }
   });
 
   it('the click sends one POST and shows the queue', async () => {

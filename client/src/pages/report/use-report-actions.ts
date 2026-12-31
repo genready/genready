@@ -3,8 +3,8 @@ import { useScanLauncher } from '@/hooks/use-scan-launcher';
 
 /** What a reader can do with a page report: scan a page and download the PDF. */
 export function useReportActions(jobId: string) {
-  const scan = useScanLauncher('report');
-  const pdf = usePdfDownload(`/api/report/${jobId}/pdf`, { reportId: jobId });
+  const scan = useScanLauncher();
+  const pdf = usePdfDownload(`/api/report/${jobId}/pdf`, 'page');
   return {
     scan,
     pdf: {

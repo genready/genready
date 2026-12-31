@@ -50,9 +50,7 @@ describe('SnapshotCard', () => {
 
   it('sends the upgrade event once', async () => {
     await show(snapshot());
-    expect(trackEvent.mock.calls).toEqual([
-      ['ai_visibility_upgrade_prompt_seen', { domainId: DOMAIN }],
-    ]);
+    expect(trackEvent.mock.calls).toEqual([['upgrade_prompt_shown', { feature: 'ai_visibility' }]]);
   });
 
   it.each(['queued', 'running'] as const)(

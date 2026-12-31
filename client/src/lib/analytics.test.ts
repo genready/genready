@@ -84,3 +84,14 @@ describe('an automated browser', () => {
     },
   );
 });
+
+// These lines are checked by `npm run check:tests`, not when the test runs.
+describe('the names of the events', () => {
+  it('are only those of the catalog', () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 202 })));
+    // @ts-expect-error The page view of /pricing says the same.
+    trackEvent('pricing_viewed');
+    // @ts-expect-error The server counts a started scan.
+    trackEvent('scan_started');
+  });
+});

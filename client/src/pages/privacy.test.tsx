@@ -25,6 +25,15 @@ describe('Privacy policy', () => {
     expect(html).toContain('Errors on our server');
   });
 
+  // The events of shared/analyticsEvents.ts, and what recordSignup adds.
+  it('names what the product analytics record', () => {
+    const text = html.replace(/\s+/g, ' ');
+    expect(text).toContain('the parts of a report you open');
+    expect(text).toContain('upgrade prompts you see');
+    expect(text).toContain('the first page of that visit and the name of the site you came from');
+    expect(text).toContain('We sometimes look at the events of one account');
+  });
+
   // Every outside service the server sends personal data to. When code starts
   // calling a new one, add it here and to section 5 in the same change.
   it.each([
@@ -98,7 +107,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 28, 2026');
+    expect(html).toContain('Last updated: December 31, 2026');
   });
 });
 

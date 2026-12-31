@@ -30,8 +30,7 @@ function seePlansAction(onClick: () => void): ToastActionElement {
   return button as unknown as ToastActionElement;
 }
 
-/** `details` goes with the event that counts a download. */
-export function usePdfDownload(path: string, details: Record<string, string>) {
+export function usePdfDownload(path: string, kind: 'page' | 'site') {
   const { user, isAdmin } = useAuth();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -40,6 +39,7 @@ export function usePdfDownload(path: string, details: Record<string, string>) {
   /** False when the plan has no PDF. A message then says so. */
   function allowed(): boolean {
     if (isAdmin || hasFeature(user?.plan ?? null, 'report.pdfExport')) return true;
+    trackEvent('upgrade_prompt_shown', { feature: 'pdf' });
     toast({
       title: 'PDF export is a Pro feature',
       description: 'Upgrade to a paid plan to download branded PDF reports.',
@@ -52,7 +52,7 @@ export function usePdfDownload(path: string, details: Record<string, string>) {
     setDownloading(true);
     try {
       await savePdf(path);
-      trackEvent('pdf_downloaded', details);
+      trackEvent('pdf_downloaded', { kind });
     } catch {
       toast({
         title: 'PDF export failed',

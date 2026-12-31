@@ -11,6 +11,7 @@
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { and, asc, gt, gte, inArray, isNull } from 'drizzle-orm';
+import { BROWSER_EVENTS } from '@shared/analyticsEvents';
 import { CLIENT_ERROR_EVENT } from '@shared/clientErrors';
 import { appEvents } from '@shared/schemas/analytics';
 import type { Traffic } from '../server/services/traffic';
@@ -18,19 +19,20 @@ import type { Traffic } from '../server/services/traffic';
 const DAYS = 90;
 const READ = 5000;
 const WRITE = 500;
+/** What the browser sent before the catalog of events. */
+const OLD_EVENTS = ['scan_started', 'pricing_viewed', 'signup_completed'];
 
 type Counts = Record<Traffic, number>;
 
 export async function labelOldEvents({ write }: { write: boolean }): Promise<Counts> {
   // Loaded here, so that an import of this file does not open a database.
   const { db } = await import('../server/db');
-  const { ALLOWED_EVENTS } = await import('../server/routes/analytics');
   const { internalUserIds } = await import('../server/services/internalAccounts');
   const { classifyTraffic } = await import('../server/services/traffic');
 
   const internal = new Set(await internalUserIds());
   const since = new Date(Date.now() - DAYS * 24 * 60 * 60 * 1000);
-  const types = [...ALLOWED_EVENTS, 'signup', CLIENT_ERROR_EVENT];
+  const types = [...Object.keys(BROWSER_EVENTS), ...OLD_EVENTS, 'signup', CLIENT_ERROR_EVENT];
   const counts: Counts = { person: 0, agent: 0, bot: 0, internal: 0 };
 
   for (let last = 0; ;) {

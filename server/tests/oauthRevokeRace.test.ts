@@ -100,6 +100,7 @@ const H = vi.hoisted(() => {
   return { table, store, state, fakeDb };
 });
 
+vi.mock('../services/analyticsService', () => ({ trackEvent: async () => undefined }));
 vi.mock('drizzle-orm', () => ({
   eq: (c: Col, v: unknown) => (r: Row) => r[c.k] === v,
   lt: (c: Col, v: any) => (r: Row) => r[c.k] < v,

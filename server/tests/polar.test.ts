@@ -125,6 +125,7 @@ vi.mock('../ee/seats', () => ({ applySeatLimit: mockApplySeatLimit }));
 const { mockTrackEvent } = vi.hoisted(() => ({
   mockTrackEvent: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../services/analyticsService', () => ({ trackEvent: mockTrackEvent }));
 
 const { mockLinkCloudflareSoon } = vi.hoisted(() => ({ mockLinkCloudflareSoon: vi.fn() }));
@@ -606,6 +607,59 @@ describe('polar routes', () => {
       expect(mockCheckoutsCreate).toHaveBeenCalledWith(
         expect.objectContaining({ products: ['prod_pro3_year'] }),
       );
+    });
+
+    describe('checkout_started', () => {
+      const started = () =>
+        mockTrackEvent.mock.calls
+          .map(([event]) => event)
+          .filter((event) => event.eventType === 'checkout_started');
+
+      beforeEach(() => {
+        mockTrackEvent.mockClear();
+        mockGetStateExternal.mockResolvedValue({ activeSubscriptions: [] });
+      });
+
+      it.each([
+        [null, true],
+        [new Date('2026-01-08T00:00:00Z'), false],
+      ])('names the plan, the interval and the trial (trial ended: %s)', async (ended, trial) => {
+        authFree(ended);
+        app = await buildApp();
+        await request(app)
+          .post('/api/polar/checkout')
+          .set('User-Agent', 'Firefox')
+          .send({ planName: 'pro1', interval: 'year' });
+
+        expect(started()).toEqual([
+          expect.objectContaining({
+            userId: 'user-1',
+            eventData: { plan: 'pro1', interval: 'year', trial },
+            userAgent: 'Firefox',
+          }),
+        ]);
+      });
+
+      it('is not recorded for a customer who already pays', async () => {
+        mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+          withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'pro' });
+          next();
+        });
+        app = await buildApp();
+        const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
+
+        expect(res.status).toBe(409);
+        expect(started()).toEqual([]);
+      });
+
+      it('never fails the checkout', async () => {
+        mockTrackEvent.mockRejectedValueOnce(new Error('db down'));
+        authFree(null);
+        app = await buildApp();
+        const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
+
+        expect(res.body.checkoutUrl).toBe('https://polar.sh/checkout/test-session');
+      });
     });
 
     it('refuses an unsold plan', async () => {

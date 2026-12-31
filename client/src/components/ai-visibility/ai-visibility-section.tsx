@@ -158,7 +158,7 @@ function PaidSection(props: AiVisibilitySectionProps) {
   if (isPlanRequired(error)) {
     return (
       <Shell>
-        <UpgradePrompt domainId={domainId} />
+        <UpgradePrompt />
       </Shell>
     );
   }

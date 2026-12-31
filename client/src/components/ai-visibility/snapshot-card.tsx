@@ -46,7 +46,7 @@ export function SnapshotCard({ domainId }: { domainId: string }) {
     <Shell>
       {result}
       <div className={result ? `border-t ${divider}` : undefined}>
-        <UpgradePrompt domainId={domainId} />
+        <UpgradePrompt />
       </div>
     </Shell>
   );

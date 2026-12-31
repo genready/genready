@@ -1,11 +1,6 @@
+import type { BrowserEvent } from '@shared/analyticsEvents';
 import { campaignFromSearch } from '@shared/utm';
-
-/**
- * True when software controls the browser (Playwright, Selenium). The browser
- * says it about itself, nothing is read from the device of a visitor.
- */
-export const isAutomated = (): boolean =>
-  typeof navigator !== 'undefined' && navigator.webdriver === true;
+import { automatedMark } from './automated';
 
 /**
  * First-party analytics beacon. It sends no browser-stored identifier: reading
@@ -16,7 +11,7 @@ export const isAutomated = (): boolean =>
  * Campaign tags (utm_*, or a ref=<site> value) are read from the address of the current page, the
  * link the visitor followed. They are never stored on the device.
  */
-export function trackEvent(event: string, data?: Record<string, any>) {
+export function trackEvent(event: BrowserEvent, data?: Record<string, unknown>): void {
   const utm =
     typeof window === 'undefined'
       ? {}
@@ -30,7 +25,7 @@ export function trackEvent(event: string, data?: Record<string, any>) {
       event,
       data,
       ...(Object.keys(utm).length ? { utm } : {}),
-      ...(isAutomated() ? { automated: true } : {}),
+      ...automatedMark(),
     }),
     credentials: 'include',
     keepalive: true,

@@ -12,7 +12,6 @@ import { classifyScanError } from '@/lib/scan-error';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { setPageSEO } from '@/lib/seo';
-import { trackEvent } from '@/lib/analytics';
 import { HomeBelowFold } from '@/components/home-below-fold';
 import { HOME_QUESTIONS } from '@/components/home/questions';
 import { faqPage } from '@/components/public/questions';
@@ -113,11 +112,6 @@ function CloudHome() {
     setAnalyzeError(null);
 
     try {
-      let domain = '';
-      try {
-        domain = new URL(url.startsWith('http') ? url : `https://${url}`).hostname;
-      } catch {}
-      trackEvent('scan_started', { url, domain });
       const response = await analyzeUrl(url);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(reportPathFor(response.jobId, isAuthenticated));

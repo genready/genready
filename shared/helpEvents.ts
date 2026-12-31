@@ -11,7 +11,7 @@ import { z } from 'zod';
  *                      click is a question the help center only seems to answer.
  *   help_feedback      a "Was this article helpful?" vote.
  *
- * /api/events accepts arbitrary `data` for its other events. These are
+ * The other events have their fields in shared/analyticsEvents.ts. These are
  * schema-checked instead, because their fields feed an admin report and a
  * search box is where people paste things they should not: the query is
  * length-capped and has email addresses and long digit runs redacted before

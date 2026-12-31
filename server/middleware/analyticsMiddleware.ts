@@ -41,6 +41,9 @@ export function analyticsRequestMiddleware(
   const startedAt = Date.now();
 
   res.on('finish', () => {
+    // page_view and scan_started count a visitor. Of their requests only the
+    // refused and the failed ones say something new.
+    if (!req.account && res.statusCode < 400) return;
     const responseTimeMs = Date.now() - startedAt;
     const userAgent = req.headers['user-agent'];
     // A page address can hold a token.

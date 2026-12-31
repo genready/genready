@@ -1,6 +1,7 @@
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
+import type { EventName } from '@shared/analyticsEvents';
 import {
   HELP_FEEDBACK_EVENT,
   HELP_SEARCH_CLICK_EVENT,
@@ -13,7 +14,7 @@ import { classifyTraffic, type TrafficSignals } from './traffic';
 
 export type TrackEventParams = {
   userId?: string;
-  eventType: string;
+  eventType: EventName;
   eventData?: Record<string, any>;
   /** Full client IP. Stored truncated; see ./analyticsPrivacy. */
   ipAddress?: string;

@@ -1,3 +1,4 @@
+import { automatedMark } from './automated';
 import { ApiError, apiRequest } from './queryClient';
 import { getSessionId } from './session';
 import type { AnalysisReport } from '@shared/schemas/reports';
@@ -7,7 +8,7 @@ export interface AnalyzeResponse {
 }
 
 export async function analyzeUrl(url: string): Promise<AnalyzeResponse> {
-  const response = await apiRequest('/api/analyze', 'POST', { url });
+  const response = await apiRequest('/api/analyze', 'POST', { url, ...automatedMark() });
   return response.json();
 }
 

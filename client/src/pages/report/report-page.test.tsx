@@ -232,6 +232,59 @@ describe('Summary', () => {
   });
 });
 
+describe('what a person does with a report', () => {
+  const sent = (event: string) =>
+    vi
+      .mocked(trackEvent)
+      .mock.calls.filter(([name]) => name === event)
+      .map(([, data]) => data);
+  const stubClipboard = (writeText: () => Promise<void>) =>
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+  it('counts each tab that opens, but not Summary, which is always first', async () => {
+    await openReport({ user: pro });
+    expect(sent('report_tab_viewed')).toEqual([]);
+    await click(tabByName('Fixes'));
+    await click(tabByName('Summary'));
+    await click(tabByName('Content'));
+    expect(sent('report_tab_viewed')).toEqual([{ tab: 'fixes' }, { tab: 'content' }]);
+  });
+
+  it('counts a copied fix list and a copied link', async () => {
+    stubClipboard(async () => undefined);
+    await openReport({ user: pro, at: '?tab=fixes' });
+    await click(buttonByName(/^Copy$/));
+    expect(sent('fix_taken')).toEqual([{ kind: 'list_copied' }]);
+    await click(byTestId('button-share-report'));
+    expect(sent('share_link_copied')).toEqual([{ kind: 'page' }]);
+  });
+
+  it('counts the locked part of Fixes only when a person can see it', async () => {
+    await openReport({ report: { ownerPaid: false } });
+    expect(byTestId('locked-section-monitoring')).toBeDefined();
+    expect(sent('upgrade_prompt_shown')).toEqual([]);
+    await click(tabByName('Fixes'));
+    expect(sent('upgrade_prompt_shown')).toEqual([{ feature: 'report_fixes' }]);
+  });
+
+  it('counts a PDF, and the upgrade message in its place', async () => {
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
+    const save = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
+    await openReport({ user: pro, routes: { [`/api/report/${REPORT}/pdf`]: { body: {} } } });
+    await click(byTestId('button-download-pdf'));
+    expect(save).toHaveBeenCalledTimes(1);
+    save.mockRestore();
+    expect(sent('pdf_downloaded')).toEqual([{ kind: 'page' }]);
+    expect(sent('upgrade_prompt_shown')).toEqual([]);
+    cleanup();
+
+    await openReport({ user: person('free') });
+    await click(byTestId('button-download-pdf'));
+    expect(sent('pdf_downloaded')).toEqual([]);
+    expect(sent('upgrade_prompt_shown')).toEqual([{ feature: 'pdf' }]);
+  });
+});
+
 describe('a visitor without an account', () => {
   const locked = ['fixFiles', 'pdfExport'];
   const usage = (scansToday: number) => ({

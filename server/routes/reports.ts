@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { getQueuePlace } from '../workers/analysis/queuePlace';
 import { storage } from '../storage';
 import { isReportOfViewer } from '../repositories/reportOwnership';
@@ -6,6 +6,7 @@ import { clientNameForDomain } from '../ee/clients';
 import { aiPromptPositionsSchema, canEditReport } from '../services/reportPositions';
 import { insertAnalysisReportSchema } from '@shared/schemas/reports';
 import { calculateTotalAIReadinessScore } from '@shared/scoring';
+import { recordedAddress } from '@shared/pageAddress';
 import { startAnalysisWorker, captureScreenshot } from '../workers/analysisWorker';
 import { aiService } from '../services/ai';
 import {
@@ -24,6 +25,8 @@ import {
   getFullUsage,
   countTodayNonCachedReports,
 } from '../services/usageService';
+import { trackEvent } from '../services/analyticsService';
+import { visitorOf } from '../services/visitor';
 import { handleRateLimitViolation, getClientIp } from '../middleware/securityMiddleware';
 import { pdfExportLimiter } from '../middleware/pdfRateLimit';
 import { createHash } from 'crypto';
@@ -136,6 +139,15 @@ router.get('/api/stats', async (_req, res) => {
 });
 
 // Create analysis job endpoint
+/** The page of our site that sent the request, as a route. Nothing for another site. */
+function pageOf(req: Request): { page?: string } {
+  const host = req.headers.host ?? '';
+  const address = recordedAddress(req.headers.referer ?? '', host);
+  if (!address) return {};
+  const url = new URL(address);
+  return url.host === host ? { page: url.pathname } : {};
+}
+
 router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, async (req, res) => {
   try {
     const authReq = req as AuthenticatedRequest;
@@ -228,6 +240,12 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
     const admitted = capKey ? await withKeyLock(capKey, admit) : await admit();
     if (!admitted) return;
     const { report } = admitted;
+    trackEvent({
+      userId: authReq.account?.actorId,
+      eventType: 'scan_started',
+      eventData: pageOf(req),
+      ...visitorOf(req),
+    }).catch(() => {});
 
     startAnalysisWorker(report.id);
 

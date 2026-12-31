@@ -252,7 +252,7 @@ describe.skipIf(!DB_TESTS)('ai tracking views on a real database', { timeout: 60
 
   it('an event that is sent once is stored once, also by a process that did not send it', async () => {
     const site = await newSite();
-    const event = { userId: site.userId, eventType: 'ai_snapshot_seen' };
+    const event = { userId: site.userId, eventType: 'ai_snapshot_seen' as const };
     const analytics = await import('../services/analyticsService');
     try {
       await Promise.all([analytics.trackEventOnce(event), analytics.trackEventOnce(event)]);

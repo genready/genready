@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { recordedAddress } from '@shared/pageAddress';
-import { isAutomated, trackEvent } from '@/lib/analytics';
+import { trackEvent } from '@/lib/analytics';
+import { isAutomated } from '@/lib/automated';
 
 /** What the script of Umami puts on the window. Only genready.ai has the script. */
 interface Umami {

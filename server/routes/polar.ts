@@ -38,6 +38,7 @@ import {
 } from '../services/siteLimit';
 import { applySeatLimit } from '../ee/seats';
 import { trackEvent } from '../services/analyticsService';
+import { visitorOf } from '../services/visitor';
 import { withKeyLock } from '../utils/keyedLock';
 import { linkCloudflareSoon } from '../services/aiBots/linkSoon';
 import { chooseKeptSites } from '../services/chooseKeptSites';
@@ -582,6 +583,12 @@ router.post(
         user.id,
         withTrial,
       );
+      trackEvent({
+        userId: user.id,
+        eventType: 'checkout_started',
+        eventData: { plan: planName, interval, trial: withTrial },
+        ...visitorOf(req),
+      }).catch(() => {});
 
       return res.json({ checkoutUrl });
     } catch (err: any) {

@@ -111,7 +111,7 @@ function tabContents(
         goTo={state.goTo}
       />
     ),
-    fixes: <FixesTab view={view} />,
+    fixes: <FixesTab view={view} isOpen={state.tab === 'fixes'} />,
     content: <ContentTab report={report} contentScore={scores.contentScore} />,
     crawlability: <CrawlabilityTab report={report} />,
     'agent-readiness': <ReportAgentReadiness report={report} />,
