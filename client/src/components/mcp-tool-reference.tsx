@@ -30,7 +30,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
   {
     name: 'analyze_website',
     description:
-      'Scan a page for readiness to be cited by AI search engines and used by AI agents. Returns scores and the fix checklist: prioritized problems, each with a concrete fix. Uses one API credit.',
+      'Audit a page: can AI search engines find, read and quote it, and can AI agents use it. Returns scores and the fix checklist: prioritized problems, each with a concrete fix. Uses one API credit.',
     params: [
       {
         name: 'url',
