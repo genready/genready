@@ -48,6 +48,15 @@ export const COPY = {
   // Review dialog, step 1
   setupTitle: 'Set up AI visibility tracking',
   showPages: (count: number) => `Show the ${plural(count, 'page', 'pages')}`,
+  pagesLegend: 'Pages to get questions from',
+  pagesSelected: (n: number, max: number) => `${n} of ${max} selected`,
+  searchPages: 'Search pages',
+  pagesFull: 'Remove a page to add another one.',
+  pagesEmpty: 'Select at least 1 page.',
+  noPageFound: 'No page matches your search.',
+  pagesHidden: (n: number) =>
+    `${plural(n, 'more page is', 'more pages are')} not shown. Search to find them.`,
+  pagesFrom: (day: string) => `From your site scan of ${formatDay(day, false)}.`,
   useSearchConsole: 'Use my Search Console queries to suggest prompts',
   useSearchConsoleHint:
     'GenReady sends your top 100 queries of the last 28 days to an AI model. It does not store the list, and the model is not trained on it.',
