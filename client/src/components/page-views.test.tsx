@@ -15,6 +15,8 @@ let root: Root;
 let sent: Record<string, unknown>[];
 /** The data of the page_view events for our own table. */
 let recorded: Record<string, unknown>[];
+/** How often the page said that a person uses it. */
+let active: number;
 
 async function open(address: string) {
   window.history.replaceState(null, '', address);
@@ -31,9 +33,11 @@ beforeEach(() => {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   sent = [];
   recorded = [];
+  active = 0;
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body));
     if (url === '/api/events' && body.event === 'page_view') recorded.push(body.data);
+    if (url === '/api/events' && body.event === 'visitor_active') active += 1;
     return Promise.resolve(new Response(null, { status: 202 }));
   });
   vi.stubGlobal('umami', {
@@ -193,6 +197,51 @@ describe('page views in our own table', () => {
     script.remove();
     expect(recorded.map(({ path: page }) => page)).toEqual(['/report/:jobId']);
     expect(sent).toHaveLength(1);
+  });
+});
+
+// Our own scripts and the scrapers open a page and do nothing on it.
+describe('a visitor', () => {
+  const does = (type: string) => window.dispatchEvent(new Event(type));
+
+  it('counts from the first thing that a person does', async () => {
+    await open('/pricing');
+    await wait();
+    expect(active).toBe(0);
+    does('wheel');
+    expect(active).toBe(1);
+  });
+
+  it.each(['wheel', 'touchmove', 'pointerdown', 'keydown'])('counts with %s', async (type) => {
+    await open('/');
+    does(type);
+    expect(active).toBe(1);
+  });
+
+  // A script can scroll, and so does a link to a part of the page.
+  it('does not count when only the page moves', async () => {
+    await open('/pricing#faq');
+    does('scroll');
+    expect(active).toBe(0);
+  });
+
+  it('counts once, also on the next page', async () => {
+    await open('/');
+    does('wheel');
+    does('keydown');
+    await go('/pricing');
+    does('pointerdown');
+    expect(active).toBe(1);
+  });
+
+  it('counts again on the next day (UTC), because the visitor code is a new one', async () => {
+    vi.setSystemTime(new Date('2027-01-08T23:59:00Z'));
+    await open('/');
+    does('wheel');
+    vi.setSystemTime(new Date('2027-01-09T00:01:00Z'));
+    does('wheel');
+    does('wheel');
+    expect(active).toBe(2);
   });
 });
 

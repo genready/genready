@@ -19,7 +19,13 @@ export interface TimelineItem {
 const MAX_ITEMS = 500;
 
 /** Not what a person did, or with a text of its own. The first agent has its own item. */
-const LEFT_OUT = ['api_request', 'client_error', 'server_error', 'agent_connected'];
+const LEFT_OUT = [
+  'api_request',
+  'client_error',
+  'server_error',
+  'agent_connected',
+  'visitor_active',
+];
 
 /** The one field of an event that the timeline shows. Another event shows only its name. */
 const DETAIL = sql`case event_type

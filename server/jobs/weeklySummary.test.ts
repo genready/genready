@@ -61,6 +61,12 @@ describe('summaryText', () => {
     );
   });
 
+  it('has no number for visitors that nobody counted yet', () => {
+    expect(summaryText('2027-01-04', NOW, { ...BEFORE, visitors: null })).toContain(
+      'Visitors: 412 (week before: not known)',
+    );
+  });
+
   it('has no email address', () => expect(text).not.toContain('@'));
 });
 
