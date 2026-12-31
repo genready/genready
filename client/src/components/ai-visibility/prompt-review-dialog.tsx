@@ -4,6 +4,8 @@
  * The user is asked before unsaved prompts, or suggestions on the way, are lost.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { MAX_SETUP_PAGES } from '@shared/aiTracking';
 import { Loader2 } from 'lucide-react';
 import {
   AlertDialog,
@@ -23,6 +25,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  aiVisibilityKeys,
   apiErrorCode,
   useAiProfile,
   useSetupDraft,
@@ -31,6 +34,7 @@ import {
 import { COPY, setupErrorText, setupSourceText } from '@/lib/ai-visibility';
 import { emptyForm, formFromDraft, formFromProfile, type PromptForm } from '@/lib/prompt-form';
 import { PromptEditor } from './prompt-editor';
+import { SetupPagePicker } from './setup-page-picker';
 import { useReturnFocus } from './use-return-focus';
 import {
   bodyText,
@@ -63,16 +67,25 @@ interface StepProps {
 }
 
 interface SuggestStepProps extends Pick<StepProps, 'domainId' | 'onGuard'> {
+  hostname: string;
   searchConsoleAvailable: boolean;
   onDraft: (form: PromptForm) => void;
   onByHand: () => void;
 }
 
 function SuggestStep(props: SuggestStepProps) {
-  const { domainId, onGuard, searchConsoleAvailable, onDraft, onByHand } = props;
+  const { domainId, hostname, onGuard, searchConsoleAvailable, onDraft, onByHand } = props;
   const [useSearchConsole, setUseSearchConsole] = useState(false);
   const setup = useSetupDraft(domainId);
-  const source = useSetupSource(domainId).data;
+  const { data: source, isPending: sourceLoading } = useSetupSource(domainId);
+  const qc = useQueryClient();
+  // Null until the user changes the list: then the first pages of the scan are selected.
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const choice = source?.kind === 'site_analysis' ? source.pages : null;
+  // A new scan can finish while the dialog is open, so a chosen page can be gone.
+  const selected = chosen
+    ? (choice ?? []).filter((url) => chosen.includes(url))
+    : (choice ?? []).slice(0, MAX_SETUP_PAGES);
   const { isPending, error } = setup;
   const noScan = source?.kind === 'none';
   const byHand = noScan || (error && !isPending);
@@ -83,8 +96,17 @@ function SuggestStep(props: SuggestStepProps) {
   const suggest = () => {
     if (busy.current) return;
     busy.current = true;
-    setup.mutate(searchConsoleAvailable && useSearchConsole, {
+    const body = {
+      useSearchConsole: searchConsoleAvailable && useSearchConsole,
+      ...(choice ? { pages: selected } : {}),
+    };
+    setup.mutate(body, {
       onSuccess: (draft) => onDraft(formFromDraft(draft)),
+      onError: (err) => {
+        if (apiErrorCode(err) !== 'PAGES_CHANGED') return;
+        setChosen(null);
+        void qc.invalidateQueries({ queryKey: aiVisibilityKeys.setupSource(domainId) });
+      },
       onSettled: () => {
         busy.current = false;
       },
@@ -99,17 +121,18 @@ function SuggestStep(props: SuggestStepProps) {
           {setupSourceText(source)}
         </DialogDescription>
       </DialogHeader>
-      {source && source.pages.length > 0 && (
-        <details className="text-sm">
-          <summary className="cursor-pointer rounded max-md:py-3 font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400">
-            {COPY.showPages(source.pages.length)}
-          </summary>
-          <ul className={`mt-2 space-y-1 break-all pl-4 ${quietText}`}>
-            {source.pages.map((url) => (
-              <li key={url}>{url}</li>
-            ))}
-          </ul>
-        </details>
+      {choice && (
+        <SetupPagePicker
+          hostname={hostname}
+          pages={choice}
+          selected={selected}
+          day={source?.day ?? null}
+          disabled={isPending}
+          onChange={setChosen}
+        />
+      )}
+      {source?.kind === 'page_report' && (
+        <p className={`break-all text-sm ${quietText}`}>{source.pages[0]}</p>
       )}
       {searchConsoleAvailable && (
         <div className="flex items-start gap-3">
@@ -141,7 +164,7 @@ function SuggestStep(props: SuggestStepProps) {
         <button
           type="button"
           onClick={suggest}
-          disabled={isPending || noScan}
+          disabled={isPending || sourceLoading || noScan || (!!choice && selected.length === 0)}
           className={primaryButton}
         >
           {isPending && (
@@ -172,6 +195,7 @@ function SetupFlow({
   return (
     <SuggestStep
       domainId={step.domainId}
+      hostname={hostname}
       onGuard={step.onGuard}
       searchConsoleAvailable={searchConsoleAvailable}
       onDraft={setForm}

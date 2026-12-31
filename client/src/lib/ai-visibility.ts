@@ -47,7 +47,6 @@ export const COPY = {
 
   // Review dialog, step 1
   setupTitle: 'Set up AI visibility tracking',
-  showPages: (count: number) => `Show the ${plural(count, 'page', 'pages')}`,
   pagesLegend: 'Pages to get questions from',
   pagesSelected: (n: number, max: number) => `${n} of ${max} selected`,
   searchPages: 'Search pages',
@@ -267,19 +266,24 @@ export function snapshotLine(mentioned: number, answers: number): string {
   return `Your brand appears in ${formatCount(mentioned)} of ${formatCount(answers)} AI answers`;
 }
 
-const ASK_LINE = 'and suggests questions that your customers could ask AI.';
+const TRACK_LINE =
+  'Then it asks AI these questions 3 times a week and checks if the answers name your brand or link to any page of your site.';
 
-/** What step 1 of the setup reads. Undefined while the source loads or when it does not load. */
+/**
+ * What step 1 of the setup says. Undefined while the source loads or when it does not load.
+ * The pages only give the questions. Never write that a page is tracked.
+ */
 export function setupSourceText(source: SetupSource | undefined): string {
-  if (!source) return `GenReady reads the start of the main pages of your last scan ${ASK_LINE}`;
-  const day = source.day ? formatDay(source.day, false) : '';
+  if (!source) {
+    return `GenReady suggests questions from the main pages of your last scan. ${TRACK_LINE}`;
+  }
   switch (source.kind) {
-    case 'site_analysis': {
-      const pages = plural(source.pages.length, 'main page', 'main pages');
-      return `GenReady reads the start of ${pages} from your site scan of ${day} ${ASK_LINE}`;
+    case 'site_analysis':
+      return `GenReady suggests questions from the pages you choose. ${TRACK_LINE}`;
+    case 'page_report': {
+      const day = source.day ? ` of ${formatDay(source.day, false)}` : '';
+      return `GenReady suggests questions from the page in your report${day}. ${TRACK_LINE}`;
     }
-    case 'page_report':
-      return `GenReady reads the start of your page report of ${day} ${ASK_LINE}`;
     case 'none':
       return 'Scan this site first. GenReady suggests prompts from the text of its pages. You can also add prompts by hand.';
   }
@@ -349,6 +353,8 @@ export function setupErrorText(code: string | undefined, message: string): strin
       return 'GenReady is already writing prompts for this site. Wait 2 minutes, then try again.';
     case 'SCAN_REQUIRED':
       return 'Scan this site first. GenReady writes the prompts from the text of its pages. Then come back and try again.';
+    case 'PAGES_CHANGED':
+      return 'Your site has a newer scan without these pages. Choose the pages again.';
     case 'DOMAIN_NOT_VERIFIED':
       return `${COPY.verifyFirst}.`;
     case 'LLM_UNAVAILABLE':
