@@ -59,7 +59,12 @@ export function SummaryTab({ view, screenshot, scan, isOpen, goTo }: SummaryTabP
         onOpenDetails={() => goTo('crawlability')}
       />
       <ScoreCard view={view} screenshot={screenshot} goTo={goTo} />
-      <SnapshotOfferCard reportId={view.jobId} offer={offer} isMain={!hasProblems} />
+      <SnapshotOfferCard
+        reportId={view.jobId}
+        offer={offer}
+        isMain={!hasProblems}
+        isOpen={isOpen}
+      />
       {hasProblems && (
         <UrgencyPanel
           triggers={urgency}

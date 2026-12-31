@@ -46,6 +46,20 @@ describe('useEmbeddedCheckout', () => {
     act(() => root.unmount());
   });
 
+  it('says that software controls the browser', async () => {
+    vi.stubGlobal('navigator', { webdriver: true });
+    mocks.apiRequest.mockResolvedValue({
+      json: async () => ({ checkoutUrl: 'https://polar.test/c' }),
+    });
+    mocks.create.mockResolvedValue({ addEventListener: vi.fn(), close: vi.fn() });
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe />));
+    await act(async () => held.open!('pro1'));
+    expect(mocks.apiRequest.mock.calls[0][2]).toMatchObject({ automated: true });
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
   it('sends month when no interval is given', async () => {
     mocks.apiRequest.mockResolvedValue({
       json: async () => ({ checkoutUrl: 'https://polar.test/c' }),

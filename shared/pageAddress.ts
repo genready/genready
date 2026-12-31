@@ -5,7 +5,7 @@ import { campaignFromSearch } from './utm';
 const PUBLIC_PARAMETERS: readonly string[] = [':slug', ':section', ':part'];
 
 /** `/invite/abc` is `/invite/:token`, `/blog/a-post` stays, and a path without a page is `/:unknown`. */
-function recordedPath(pathname: string): string {
+export function recordedPath(pathname: string): string {
   const route = appRouteOf(pathname);
   if (route === undefined) return '/:unknown';
   const values = pathname.split('/');

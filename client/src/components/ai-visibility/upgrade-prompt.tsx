@@ -6,8 +6,8 @@ import { bodyText, strongText } from './ui';
 import { CloudOnly } from '@/components/cloud-only';
 import { Button } from '@/components/ui/button';
 
-export function UpgradePrompt() {
-  useUpgradePromptShown('ai_visibility');
+export function UpgradePrompt({ isOpen = true }: { isOpen?: boolean }) {
+  useUpgradePromptShown('ai_visibility', isOpen);
 
   return (
     <CloudOnly>

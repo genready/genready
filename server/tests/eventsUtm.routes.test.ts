@@ -159,6 +159,18 @@ describe('POST /api/events invite tokens', () => {
   });
 });
 
+describe('POST /api/events path', () => {
+  it.each([
+    ['/report/3f2b8c1e-5a47-4d0b-9c36-7e1f0a2b4c5d', '/report/:jobId'],
+    ['/report/:jobId', '/report/:jobId'],
+    ['/a text that somebody wrote', '/:unknown'],
+    ['/blog/a-post', '/blog/a-post'],
+  ])('stores %s as %s', async (path, stored) => {
+    await send({ event: 'page_view', data: { path } });
+    expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({ path: stored });
+  });
+});
+
 describe('POST /api/events referrer', () => {
   it.each([
     ['http://app.test/reset-password?token=made-up', 'http://app.test/reset-password'],

@@ -1,12 +1,6 @@
 import type { BrowserEvent } from '@shared/analyticsEvents';
 import { campaignFromSearch } from '@shared/utm';
-
-/**
- * True when software controls the browser (Playwright, Selenium). The browser
- * says it about itself, nothing is read from the device of a visitor.
- */
-export const isAutomated = (): boolean =>
-  typeof navigator !== 'undefined' && navigator.webdriver === true;
+import { automatedMark } from './automated';
 
 /**
  * First-party analytics beacon. It sends no browser-stored identifier: reading
@@ -31,7 +25,7 @@ export function trackEvent(event: BrowserEvent, data?: Record<string, unknown>):
       event,
       data,
       ...(Object.keys(utm).length ? { utm } : {}),
-      ...(isAutomated() ? { automated: true } : {}),
+      ...automatedMark(),
     }),
     credentials: 'include',
     keepalive: true,

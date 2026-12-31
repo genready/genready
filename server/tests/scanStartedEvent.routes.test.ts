@@ -43,7 +43,7 @@ vi.mock('../auth', () => {
 
 import reportsRouter from '../routes/reports';
 
-function scan(headers: Record<string, string> = {}) {
+function scan(headers: Record<string, string> = {}, body: object = {}) {
   const app = express();
   app.set('trust proxy', true);
   app.use(express.json(), cookieParser(), reportsRouter);
@@ -51,7 +51,7 @@ function scan(headers: Record<string, string> = {}) {
     .post('/api/analyze')
     .set({ Host: 'genready.ai', 'X-Forwarded-For': '203.0.113.7', 'User-Agent': 'Firefox' })
     .set(headers)
-    .send({ url: 'https://scanned.example/secret' });
+    .send({ url: 'https://scanned.example/secret', ...body });
 }
 
 const stored = () => h.trackEvent.mock.calls.map(([event]) => event);
@@ -101,6 +101,11 @@ describe('scan_started', () => {
     h.account = { actorId: 'member-1', ownerId: 'owner-1', plan: 'agency10' };
     await scan();
     expect(stored()[0].userId).toBe('member-1');
+  });
+
+  it('knows a browser that software controls', async () => {
+    await scan({}, { automated: true });
+    expect(stored()[0].signals.automated).toBe(true);
   });
 
   it('is not recorded for a refused scan', async () => {

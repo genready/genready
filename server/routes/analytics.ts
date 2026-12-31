@@ -20,7 +20,7 @@ import { visitorOf } from '../services/visitor';
 import { isBrowserEvent, pickEventData } from '@shared/analyticsEvents';
 import { checkHelpEventData } from '@shared/helpEvents';
 import { pickUtm } from '@shared/utm';
-import { recordedAddress } from '@shared/pageAddress';
+import { recordedAddress, recordedPath } from '@shared/pageAddress';
 import { redactSecretPathsDeep } from '@shared/redactSecretPath';
 import { getClientIpKey } from '../utils/clientIpKey';
 
@@ -75,6 +75,8 @@ router.post(
       eventType: event,
       eventData: {
         ...stored,
+        // The browser sends the route already. This is for a request made by hand.
+        ...(typeof stored.path === 'string' ? { path: recordedPath(stored.path) } : {}),
         // The page before this one: its address can hold a token too.
         ...(typeof stored.referrer === 'string'
           ? { referrer: recordedAddress(stored.referrer, req.headers.host ?? '') }

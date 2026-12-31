@@ -23,17 +23,25 @@ interface SnapshotOfferCardProps {
   offer: SnapshotOffer | undefined;
   /** False when the page has a more urgent button. */
   isMain: boolean;
+  /** False while its tab is closed: the page keeps it there, but nobody sees it. */
+  isOpen: boolean;
 }
 
-export function SnapshotOfferCard({ reportId, offer, isMain }: SnapshotOfferCardProps) {
+export function SnapshotOfferCard({ reportId, offer, isMain, isOpen }: SnapshotOfferCardProps) {
   const headingId = useId();
-  useOfferShown(reportId, offer?.state);
+  useOfferShown(reportId, isOpen ? offer?.state : undefined);
   if (!offer || offer.state === 'hidden') return null;
   return (
     <CloudOnly>
       <Card className="overflow-hidden border-0 shadow-lg shadow-slate-200/50 print:hidden">
         <section aria-labelledby={headingId} data-testid="snapshot-offer">
-          <Content reportId={reportId} offer={offer} isMain={isMain} headingId={headingId} />
+          <Content
+            reportId={reportId}
+            offer={offer}
+            isMain={isMain}
+            isOpen={isOpen}
+            headingId={headingId}
+          />
         </section>
       </Card>
     </CloudOnly>
@@ -52,7 +60,7 @@ function useOfferShown(reportId: string, state: SnapshotOffer['state'] | undefin
 
 type ContentProps = SnapshotOfferCardProps & { offer: SnapshotOffer; headingId: string };
 
-function Content({ reportId, offer, isMain, headingId }: ContentProps) {
+function Content({ reportId, offer, isMain, isOpen, headingId }: ContentProps) {
   const { state, hostname, site, view } = offer;
   switch (state) {
     case 'sign_up':
@@ -86,7 +94,7 @@ function Content({ reportId, offer, isMain, headingId }: ContentProps) {
           {view && <SnapshotResult view={view} />}
           {site && (
             <div className={`border-t ${divider}`}>
-              <UpgradePrompt />
+              <UpgradePrompt isOpen={isOpen} />
             </div>
           )}
         </div>
