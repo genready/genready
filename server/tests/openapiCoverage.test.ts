@@ -63,6 +63,14 @@ function routesInSpec(doc: { paths?: Record<string, Record<string, unknown>> }):
 }
 
 describe('OpenAPI document', () => {
+  // OpenAPI 3.1 checks `enum` also for null, so a strict client refuses a null that it does not list.
+  it('allows null as the reason to wait in the AI visibility results', () => {
+    const { schemas } = generateOpenAPIDocument().components!;
+    const { waitingFor } = (schemas!.VisibilityResults as { properties: Record<string, unknown> })
+      .properties;
+    expect(waitingFor).toMatchObject({ enum: expect.arrayContaining(['start', null]) });
+  });
+
   const doc = generateOpenAPIDocument() as {
     servers?: { url: string }[];
     paths?: Record<string, Record<string, unknown>>;

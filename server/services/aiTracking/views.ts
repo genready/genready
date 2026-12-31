@@ -294,10 +294,11 @@ function resultOf(row: PromptRunRow): RunResult {
 
 /**
  * Every active prompt on every engine with its newest run. A skipped run was
- * never sent, so it has no result and the run before it shows. Each newest run
+ * never sent, so it has no result and the run before it shows. With `finishedOnly`
+ * the same is true for a run that still waits for its answer. Each newest run
  * is one lookup in the unique index on (prompt_id, engine, run_date, kind).
  */
-async function readPrompts(domainId: string): Promise<PromptRow[]> {
+async function readPrompts(domainId: string, finishedOnly: boolean): Promise<PromptRow[]> {
   const { rows } = await pool.query<PromptRunRow>(
     `SELECT q.id, q.text, q.search_query, q."group", q.branded, q.source, e.engine, last.*
      FROM ai_tracking_prompts q
@@ -307,12 +308,12 @@ async function readPrompts(domainId: string): Promise<PromptRow[]> {
               r.aio_present, ${COUNTED_RUN_SQL} AS counted
        FROM ai_tracking_runs r
        WHERE r.prompt_id = q.id AND r.engine = e.engine AND r.kind = 'track'
-         AND r.status <> 'skipped'
+         AND r.status <> ALL($3::text[])
        ORDER BY r.run_date DESC
        LIMIT 1) last ON TRUE
      WHERE q.domain_id = $1 AND q.kind = 'track' AND q.retired_at IS NULL
      ORDER BY q.created_at, q.id`,
-    [domainId, [...AI_ENGINES]],
+    [domainId, [...AI_ENGINES], finishedOnly ? ['skipped', 'pending', 'submitted'] : ['skipped']],
   );
   const byPrompt = new Map<string, PromptRunRow[]>();
   for (const row of rows) byPrompt.set(row.id, [...(byPrompt.get(row.id) ?? []), row]);
@@ -341,14 +342,17 @@ async function readPrompts(domainId: string): Promise<PromptRow[]> {
 }
 
 /** The settings and the active prompts. A domain without a profile has an empty view. */
-export async function getProfileView(domainId: string): Promise<ProfileView> {
+export async function getProfileView(
+  domainId: string,
+  { finishedOnly = false }: { finishedOnly?: boolean } = {},
+): Promise<ProfileView> {
   const profile = await readProfile(domainId);
   if (!profile) return { brandNames: [], country: null, language: null, prompts: [] };
   return {
     brandNames: profile.brand_names,
     country: profile.country,
     language: profile.language,
-    prompts: await readPrompts(domainId),
+    prompts: await readPrompts(domainId, finishedOnly),
   };
 }
 

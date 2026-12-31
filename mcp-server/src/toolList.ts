@@ -923,6 +923,34 @@ export const STATIC_TOOLS = [
     },
   },
   {
+    name: 'get_ai_visibility',
+    title: 'Read how often AI answers name a site',
+    description:
+      'Read how often AI answers name and cite a site: the latest week, the change, each engine, the most cited hosts, and the prompts where the site is missing. The answers come from ChatGPT, Google AI Overview, Google AI Mode and Gemini. Use get_content_ideas next, for places to work on. Free: does not use a credit. Needs a paid plan and the domain:read scope.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        domain_id: {
+          type: 'string',
+          format: 'uuid',
+          description: 'Domain ID from list_domains',
+        },
+      },
+      required: ['domain_id'],
+      additionalProperties: false,
+      $schema: 'http://json-schema.org/draft-07/schema#',
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    execution: {
+      taskSupport: 'forbidden',
+    },
+  },
+  {
     name: 'get_content_ideas',
     title: 'Read the AI visibility list',
     description:

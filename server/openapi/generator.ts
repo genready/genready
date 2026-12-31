@@ -23,6 +23,8 @@ const ALLOWANCES = [
 ].join(', ');
 import { findingSchema } from '@shared/findings/contract';
 import { AiBotViewSchema } from './aiBotSchemas';
+import { OVERVIEW_RANGES } from '@shared/aiVisibilityTypes';
+import { VisibilityResultsSchema } from './visibilitySchemas';
 import { ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
 import { selfHostSpec } from './selfHostSpec';
@@ -2127,7 +2129,7 @@ registry.registerPath({
   },
 });
 
-// ── AI visibility list and plans ──────────────────────────────────────────
+// ── AI visibility results, list and plans ──────────────────────────────────────────
 
 const VisibilityPlaceSchema = z
   .object({
@@ -2194,6 +2196,34 @@ const planRequired = {
     },
   },
 };
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/domains/{id}/visibility',
+  operationId: 'getVisibilityResults',
+  tags: ['Domains'],
+  summary: 'Read how often AI answers name a site',
+  description:
+    'How often AI answers name the brand and link to the site, for each week and each engine: ChatGPT, Google AI Overview, Google AI Mode and Gemini. It also has the newest result of each prompt and the hosts that the answers cite. Read `state` and `waitingFor` first: a new site has no numbers yet. The answers of the engines are samples, so a small change between two weeks can be chance. A 403 `FORBIDDEN` means that the credential lacks the `domain:read` scope; a 403 `PLAN_REQUIRED` means that the plan of the owner does not include tracking. Paid plans only. Requires the `domain:read` scope. Does not use API credits.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    query: z.object({
+      range: z
+        .enum(OVERVIEW_RANGES)
+        .default('12w')
+        .openapi({ description: 'The weeks in `series`: 12 weeks, 6 months or all.' }),
+    }),
+  },
+  responses: {
+    200: {
+      description: 'The results of the tracking, or the reason why there are no numbers',
+      content: { 'application/json': { schema: envelope(VisibilityResultsSchema) } },
+    },
+    ...visibilityGateErrors,
+    403: missingScope('domain:read'),
+  },
+});
 
 registry.registerPath({
   method: 'get',

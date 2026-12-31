@@ -182,6 +182,12 @@ export const API_ENDPOINTS = [
   },
   {
     method: 'GET',
+    path: '/api/v1/domains/:id/visibility',
+    summary: 'Read how often AI answers name a site',
+    cloudOnly: false,
+  },
+  {
+    method: 'GET',
     path: '/api/v1/domains/:id/visibility/list',
     summary: 'Read the AI visibility list of a site',
     cloudOnly: false,

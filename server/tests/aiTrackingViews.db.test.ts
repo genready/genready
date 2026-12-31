@@ -194,6 +194,30 @@ describe.skipIf(!DB_TESTS)('ai tracking views on a real database', { timeout: 60
     });
   });
 
+  it('the public results keep the newest answer while a new run waits', async () => {
+    const site = await newSite();
+    const promptId = await t.prompt(site.domainId);
+    const old = await done(site, { promptId });
+    const open = await t.run(site.domainId, {
+      promptId,
+      status: 'submitted',
+      runDate: '2001-03-07',
+    });
+    await t.run(site.domainId, {
+      promptId,
+      engine: 'gemini',
+      status: 'pending',
+      runDate: '2001-03-07',
+    });
+    const latestOf = async (options?: { finishedOnly: boolean }) =>
+      (await views.getProfileView(site.domainId, options)).prompts[0].latest;
+    expect((await latestOf()).chatgpt).toMatchObject({ runId: open, result: 'pending' });
+    expect(await latestOf({ finishedOnly: true })).toMatchObject({
+      chatgpt: { runId: old, runDate: MONDAY, result: 'not_named' },
+      gemini: null,
+    });
+  });
+
   it('an answer has its sources in order, and belongs to one domain', async () => {
     const site = await newSite();
     const other = await newSite();

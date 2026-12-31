@@ -1,12 +1,13 @@
 /**
- * The AI visibility list and its plans on the versioned API (phase 3d).
+ * The AI visibility results, the list of the week and its plans on the versioned API (phase 3d).
  *
+ *   GET   /domains/:id/visibility                  the tracking results (domain:read)
  *   GET   /domains/:id/visibility/list             the list of the week (domain:read)
  *   POST  /domains/:id/visibility/plans            make a plan for one place (content:write)
  *   GET   /domains/:id/visibility/plans/:planId    one plan (domain:read)
  *   PATCH /domains/:id/visibility/plans/:planId    Done or Dismiss (content:write)
  *
- * It calls the same services as routes/aiGaps.ts, with the same checks. A
+ * It calls the same services as routes/aiVisibility.ts and routes/aiGaps.ts, with the same checks. A
  * BriefError answers through briefErrorAnswer, so web and API give the same
  * status and text. Mounted onto apiV1.ts, so it inherits the credential check,
  * the rate limiter and usage logging by placement.
@@ -22,12 +23,16 @@
 import type { NextFunction, Response } from 'express';
 import { Router } from 'express';
 import { z } from 'zod';
+import { OVERVIEW_RANGES } from '@shared/aiVisibilityTypes';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 import { bindingAllowsDomainId, boundNotFound, resolveBinding } from '../middleware/domainBinding';
 import { createBrief, dismiss, getBrief, getGapList, markDone } from '../services/aiGaps/briefs';
+import { toVisibilityResults } from '../services/aiTracking/publicResults';
+import { getOverview, getProfileView } from '../services/aiTracking/views';
 import { createTrackingLlm } from '../services/aiTracking/llm';
 import { errorLabel, hasTracking } from '../services/aiTracking/queue';
 import { getDomain } from '../services/domainService';
+import { DomainNotFoundError } from '../services/searchConsole/liveData';
 import { apiError, apiResponse, API_ERROR_CODES, zodIssueDetails } from '../utils/apiResponse';
 import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import { trackingGuard } from './aiVisibilityGuards';
@@ -41,6 +46,7 @@ const CONTENT_WRITE = 'content:write';
 const NO_SUCH_DOMAIN = 'No such domain.';
 
 const uuid = z.string().uuid();
+const rangeSchema = z.object({ range: z.enum(OVERVIEW_RANGES).default('12w') });
 const makeBodySchema = z.object({ placeKey: z.string().min(1).max(2100) });
 const patchBodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('done'), resultUrl: z.string().max(2100).optional() }),
@@ -70,6 +76,9 @@ function guarded(what: string, run: (req: Req, res: Response) => Promise<void>) 
     } catch (err) {
       // The request timeout can have answered already.
       if (res.headersSent) return;
+      if (err instanceof DomainNotFoundError) {
+        return void apiError(res, 404, API_ERROR_CODES.NOT_FOUND, NO_SUCH_DOMAIN);
+      }
       const known = briefErrorAnswer(err);
       if (known) return apiError(res, known.status, known.code, known.message);
       console.error(`[ai-tracking] API v1 ${what} failed: ${errorLabel(err)}`);
@@ -98,6 +107,7 @@ async function domainGate(req: Req, res: Response, next: NextFunction): Promise<
     }
     res.locals.visibilityDomainId = domain.id;
     res.locals.visibilityPaused = Boolean(domain.pausedAt);
+    res.locals.visibilityVerified = domain.verificationStatus === 'verified';
     next();
   } catch (err) {
     console.error(`[ai-tracking] API v1 the domain check failed: ${errorLabel(err)}`);
@@ -119,6 +129,34 @@ const checks = (scope: string) => [
   trackingGuard,
   domainGate,
 ];
+
+router.get(
+  '/domains/:id/visibility',
+  ...checks(DOMAIN_READ),
+  guarded('the results', async (req, res) => {
+    const query = rangeSchema.safeParse(req.query);
+    if (!query.success) {
+      return void apiError(
+        res,
+        400,
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'The request is not valid.',
+        zodIssueDetails(query.error),
+      );
+    }
+    const domainId = domainIdOf(res);
+    const [overview, profile] = await Promise.all([
+      getOverview(req.account!.ownerId, domainId, query.data.range),
+      // On a day of checks, an agent still gets the last answers.
+      getProfileView(domainId, { finishedOnly: true }),
+    ]);
+    apiResponse(
+      res,
+      200,
+      toVisibilityResults(overview, profile, res.locals.visibilityVerified === true),
+    );
+  }),
+);
 
 router.get(
   '/domains/:id/visibility/list',
