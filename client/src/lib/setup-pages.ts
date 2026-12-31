@@ -26,8 +26,8 @@ export function pageLabel(url: string, hostname: string): string {
 }
 
 /**
- * The pages to draw, in the order of `pages`. Without a search: the first ones and every
- * selected one. `hidden` is the number of matches that have no row.
+ * The pages to draw, in the order of `pages`: the first matches of the search and every
+ * selected match. An empty search matches all. `hidden` is the number without a row.
  */
 export function rowsOf(
   pages: readonly string[],
@@ -35,13 +35,9 @@ export function rowsOf(
   selected: readonly string[],
 ): { rows: string[]; hidden: number } {
   const text = query.trim().toLowerCase();
-  if (text === '') {
-    const rows = pages.filter((url, i) => i < MAX_ROWS || selected.includes(url));
-    return { rows, hidden: pages.length - rows.length };
-  }
   const matches = pages.filter((url) =>
     [url, decoded(url)].some((address) => address.toLowerCase().includes(text)),
   );
-  const rows = matches.slice(0, MAX_ROWS);
+  const rows = matches.filter((url, i) => i < MAX_ROWS || selected.includes(url));
   return { rows, hidden: matches.length - rows.length };
 }

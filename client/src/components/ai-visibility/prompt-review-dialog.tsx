@@ -228,6 +228,14 @@ function EditFlow(step: StepProps) {
   );
 }
 
+/** Escape in a search field with text clears the field (SetupPagePicker). It does not close. */
+function keepOpenForSearch(event: KeyboardEvent): void {
+  const { target } = event;
+  if (target instanceof HTMLInputElement && target.type === 'search' && target.value !== '') {
+    event.preventDefault();
+  }
+}
+
 export function PromptReviewDialog(props: PromptReviewDialogProps) {
   const { domainId, hostname, mode, searchConsoleAvailable, onClose } = props;
   const [guard, setGuard] = useState<CloseGuard>('none');
@@ -244,6 +252,7 @@ export function PromptReviewDialog(props: PromptReviewDialogProps) {
     <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <DialogContent
         onCloseAutoFocus={returnFocus}
+        onEscapeKeyDown={keepOpenForSearch}
         className="flex max-h-[90dvh] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden rounded-lg p-0 sm:max-w-2xl"
       >
         {mode === 'setup' ? (

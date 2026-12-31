@@ -42,6 +42,13 @@ describe('rowsOf', () => {
     expect(rowsOf(pages, 'example', [])).toEqual({ rows: pages.slice(0, 100), hidden: 900 });
   });
 
+  it('a selected match past the first 100 has a row', () => {
+    expect(rowsOf(pages, 'example', [pages[500]])).toEqual({
+      rows: [...pages.slice(0, 100), pages[500]],
+      hidden: 899,
+    });
+  });
+
   it('finds an encoded address by its real letters and by its code', () => {
     expect(rowsOf([PRICES_BG], 'Цени', []).rows).toEqual([PRICES_BG]);
     expect(rowsOf([PRICES_BG], '%D1%86', []).rows).toEqual([PRICES_BG]);

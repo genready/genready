@@ -43,6 +43,7 @@ export function SetupPagePicker(props: SetupPagePickerProps) {
             value={query}
             disabled={disabled}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
             aria-label={COPY.searchPages}
             placeholder={COPY.searchPages}
             className={`block w-full border-b border-slate-200 bg-transparent px-3 py-2 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 max-md:min-h-11 max-md:text-base dark:border-slate-700 dark:placeholder:text-slate-400 ${strongText}`}

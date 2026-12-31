@@ -198,6 +198,28 @@ describe('PromptReviewDialog, step 1: the pages', () => {
     expect(sentBodies(mock, SETUP)).toEqual([{ useSearchConsole: false, pages: [PAGES[0]] }]);
   });
 
+  it('Escape clears the search first, and closes the dialog only without a search', async () => {
+    await show({ [SOURCE]: siteScan(many('p')) });
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const escape = async () => {
+      await act(async () => {
+        search.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        );
+      });
+      await settle();
+    };
+    onClose.mockClear();
+    await setValue(search, 'p12');
+    expect(pageBoxes()).toHaveLength(1);
+    await escape();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(search.value).toBe('');
+    expect(pageBoxes()).toHaveLength(12);
+    await escape();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('needs at least one page', async () => {
     await show({});
     await click(pageBox('/'));
