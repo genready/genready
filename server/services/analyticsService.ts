@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
 import type { EventName } from '@shared/analyticsEvents';
@@ -7,7 +7,7 @@ import {
   HELP_SEARCH_CLICK_EVENT,
   HELP_SEARCH_EVENT,
 } from '@shared/helpEvents';
-import { CLIENT_ERROR_EVENT } from '@shared/clientErrors';
+import { CLIENT_ERROR_EVENT, SERVER_ERROR_EVENT } from '@shared/clientErrors';
 import { MCP_TOOL_EVENT } from '../mcp/trackTools';
 import { dailyVisitorId, truncateIp } from './analyticsPrivacy';
 import { internalUserIds } from './internalAccounts';
@@ -41,7 +41,8 @@ export async function trackEvent(params: TrackEventParams): Promise<void> {
     eventType: params.eventType,
     eventData: params.eventData,
     ipAddress: truncateIp(params.ipAddress),
-    userAgent,
+    // The length of the column. An agent chooses its own name.
+    userAgent: userAgent?.slice(0, 500),
     traffic: classifyTraffic({ ...params.signals, userAgent, internalAccount }),
   });
 }
@@ -160,41 +161,69 @@ export async function getHelpInsights(
   return { searches, feedback };
 }
 
-export interface ClientErrorInsight {
+export interface ErrorInsight {
+  source: 'browser' | 'server';
+  /** A browser that software controls. A server error is never one: the fault is ours. */
+  automated: boolean;
   kind: string;
   message: string;
   /** Times it was reported in the window. */
   count: number;
   /** Distinct visitors (daily visitor ids) who hit it. */
   visitors: number;
-  /** One page it happened on. */
+  /** One page it happened on, or the method and the route of the server. */
   path: string;
   /** One stack trace, for the first look. */
   stack: string | null;
+  firstSeenAt: string;
   lastSeenAt: string;
+  /** The release that had it first in the window. */
+  version: string | null;
 }
 
-/** Browser errors grouped by message, most frequent first (Admin > Analytics). */
-export async function getClientErrorInsights(days: number): Promise<ClientErrorInsight[]> {
+/** Each of the two lists has its own limit, so bots cannot push out the errors of people. */
+const MAX_ERROR_TYPES = 50;
+
+/** The errors of browsers and of the server by type, most frequent first (Admin > Analytics). */
+export async function getErrorInsights(days: number): Promise<ErrorInsight[]> {
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const kind = sql<string>`${appEvents.eventData}->>'kind'`;
-  const message = sql<string>`${appEvents.eventData}->>'message'`;
+  const { eventType, eventData, createdAt, sessionId, traffic } = appEvents;
+  const isBot = sql`(${eventType} = 'client_error' and ${traffic} is not distinct from 'bot')`;
   const count = sql<number>`count(*)::int`;
-  return db
-    .select({
-      kind,
-      message,
-      count,
-      visitors: sql<number>`count(distinct ${appEvents.sessionId})::int`,
-      path: sql<string>`min(${appEvents.eventData}->>'path')`,
-      stack: sql<string | null>`min(${appEvents.eventData}->>'stack')`,
-      lastSeenAt: sql<string>`max(${appEvents.createdAt})`,
-    })
-    .from(appEvents)
-    .where(and(eq(appEvents.eventType, CLIENT_ERROR_EVENT), gte(appEvents.createdAt, since)))
-    .groupBy(kind, message)
-    .orderBy(sql`${count} desc`)
-    .limit(50);
+  const list = (automated: boolean) =>
+    db
+      .select({
+        source: sql<
+          ErrorInsight['source']
+        >`case when ${eventType} = 'server_error' then 'server' else 'browser' end`,
+        automated: sql<boolean>`${isBot}`,
+        kind: sql<string>`coalesce(min(${eventData}->>'kind'), 'server')`,
+        message: sql<string>`min(${eventData}->>'message')`,
+        count,
+        visitors: sql<number>`count(distinct ${sessionId})::int`,
+        path: sql<string>`min(coalesce(${eventData}->>'path', concat_ws(' ', ${eventData}->>'method', ${eventData}->>'route')))`,
+        stack: sql<string | null>`min(${eventData}->>'stack')`,
+        firstSeenAt: sql<string>`min(${createdAt})`,
+        lastSeenAt: sql<string>`max(${createdAt})`,
+        version: sql<string | null>`(array_agg(${eventData}->>'version' order by ${createdAt}))[1]`,
+      })
+      .from(appEvents)
+      .where(
+        and(
+          inArray(eventType, [CLIENT_ERROR_EVENT, SERVER_ERROR_EVENT]),
+          gte(createdAt, since),
+          automated ? isBot : sql`not ${isBot}`,
+        ),
+      )
+      .groupBy(
+        eventType,
+        isBot,
+        // A row from before the types has only its kind and its message.
+        sql`coalesce(${eventData}->>'fingerprint', concat(${eventData}->>'kind', '|', ${eventData}->>'message'))`,
+      )
+      .orderBy(sql`${count} desc`)
+      .limit(MAX_ERROR_TYPES);
+  return (await Promise.all([list(false), list(true)])).flat();
 }
 
 export interface McpToolInsight {

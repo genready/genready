@@ -5,16 +5,17 @@ import request from 'supertest';
 // OPS-08: browser errors used to stop at the browser console. They now reach
 // the server, scrubbed, and land in app_events as `client_error`.
 
-const { mockTrackEvent, mockGetClientErrorInsights, authState } = vi.hoisted(() => ({
-  mockTrackEvent: vi.fn(),
-  mockGetClientErrorInsights: vi.fn(),
+const { mockRecordError, mockGetErrorInsights, authState } = vi.hoisted(() => ({
+  mockRecordError: vi.fn(),
+  mockGetErrorInsights: vi.fn(),
   authState: { user: null as null | { id: string; role: string } },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../services/errorTracking', () => ({ recordError: mockRecordError }));
 vi.mock('../services/analyticsService', () => ({
-  trackEvent: mockTrackEvent,
-  getClientErrorInsights: mockGetClientErrorInsights,
+  trackEvent: vi.fn(),
+  getErrorInsights: mockGetErrorInsights,
   getHelpInsights: vi.fn(),
 }));
 vi.mock('../middleware/securityMiddleware', () => ({
@@ -50,7 +51,7 @@ function makeApp() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  mockTrackEvent.mockResolvedValue(undefined);
+  mockRecordError.mockResolvedValue(undefined);
   authState.user = null;
 });
 
@@ -59,7 +60,7 @@ describe('POST /api/client-errors', () => {
     await request(makeApp())
       .post('/api/client-errors')
       .send({ kind: 'error', message: 'Boom', path: '/', automated: true });
-    const call = mockTrackEvent.mock.calls[0][0];
+    const call = mockRecordError.mock.calls[0][0];
     expect(call.signals.automated).toBe(true);
     expect(call.eventData).not.toHaveProperty('automated');
   });
@@ -71,10 +72,11 @@ describe('POST /api/client-errors', () => {
       message: 'TypeError: failed for jane@example.com',
       stack: 'at https://genready.ai/assets/a.js?v=1:2:3',
       path: '/reset-password?token=secret123#x',
+      entry: 'index-ToZmmjCi.js',
     });
 
     expect(res.status).toBe(204);
-    expect(mockTrackEvent).toHaveBeenCalledWith(
+    expect(mockRecordError).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 'user-1',
         eventType: 'client_error',
@@ -83,6 +85,7 @@ describe('POST /api/client-errors', () => {
           message: 'TypeError: failed for [email]',
           stack: 'at https://genready.ai/assets/a.js',
           path: '/reset-password',
+          entry: 'index-ToZmmjCi.js',
         },
       }),
     );
@@ -102,10 +105,10 @@ describe('POST /api/client-errors', () => {
       });
 
     expect(res.status).toBe(204);
-    const stored = mockTrackEvent.mock.calls[0][0].eventData;
+    const stored = mockRecordError.mock.calls[0][0].eventData;
     expect(stored.path).toBe('/invite/:token');
     expect(Object.keys(stored).sort()).toEqual(['kind', 'message', 'path', 'stack']);
-    expect(JSON.stringify(mockTrackEvent.mock.calls)).not.toContain(token);
+    expect(JSON.stringify(mockRecordError.mock.calls)).not.toContain(token);
     expect(JSON.stringify(warn.mock.calls)).not.toContain(token);
     expect(warn.mock.calls[0][0]).toContain('/invite/:token');
   });
@@ -123,14 +126,14 @@ describe('POST /api/client-errors', () => {
           .send({ kind: 'error', message: ' ', path: '/' })
       ).status,
     ).toBe(400);
-    expect(mockTrackEvent).not.toHaveBeenCalled();
+    expect(mockRecordError).not.toHaveBeenCalled();
   });
 
   it('caps the stored message length', async () => {
     await request(makeApp())
       .post('/api/client-errors')
       .send({ kind: 'error', message: 'x'.repeat(5000), path: '/' });
-    expect(mockTrackEvent.mock.calls[0][0].eventData.message).toHaveLength(500);
+    expect(mockRecordError.mock.calls[0][0].eventData.message).toHaveLength(500);
   });
 });
 
@@ -142,10 +145,10 @@ describe('GET /api/admin/analytics/client-errors', () => {
 
   it('returns the grouped errors for the last 7 days by default', async () => {
     authState.user = { id: 'admin-1', role: 'admin' };
-    mockGetClientErrorInsights.mockResolvedValue([{ kind: 'render', message: 'm', count: 2 }]);
+    mockGetErrorInsights.mockResolvedValue([{ kind: 'render', message: 'm', count: 2 }]);
     const res = await request(makeApp()).get('/api/admin/analytics/client-errors');
     expect(res.status).toBe(200);
     expect(res.body.days).toBe(7);
-    expect(mockGetClientErrorInsights).toHaveBeenCalledWith(7);
+    expect(mockGetErrorInsights).toHaveBeenCalledWith(7);
   });
 });
