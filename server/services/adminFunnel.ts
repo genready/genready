@@ -8,6 +8,8 @@ export interface FunnelDay {
   visitors: number;
   scans: number;
   reports: number;
+  /** Saw the prompt to sign up. */
+  gate: number;
   signups: number;
   paid: number;
 }
@@ -17,9 +19,11 @@ export interface Funnel {
   totals: Omit<FunnelDay, 'date'>;
 }
 
-export interface ReferrerRow {
+export interface SourceRow {
   source: string;
-  count: number;
+  visitors: number;
+  scans: number;
+  signups: number;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -51,10 +55,11 @@ export async function getFunnel(days: number): Promise<Funnel> {
         count(distinct session_id) filter (where event_type = 'page_view' and traffic = 'person') as visitors,
         count(distinct session_id) filter (where event_type = 'scan_started' and traffic = 'person') as scans,
         count(distinct session_id) filter (where event_type = 'report_viewed' and traffic = 'person') as reports,
+        count(distinct session_id) filter (where event_type = 'signup_gate_shown' and traffic = 'person') as gate,
         count(*) filter (where event_type = 'signup' and traffic is distinct from 'internal') as signups,
         count(*) filter (where event_type = 'plan_started' and traffic is distinct from 'internal') as paid
       from app_events
-      where event_type in ('page_view', 'scan_started', 'report_viewed', 'signup', 'plan_started')
+      where event_type in ('page_view', 'scan_started', 'report_viewed', 'signup_gate_shown', 'signup', 'plan_started')
         and created_at >= ${since}::timestamptz
       group by 1
     )
@@ -62,6 +67,7 @@ export async function getFunnel(days: number): Promise<Funnel> {
       coalesce(visitors, 0)::int as visitors,
       coalesce(scans, 0)::int as scans,
       coalesce(reports, 0)::int as reports,
+      coalesce(gate, 0)::int as gate,
       coalesce(signups, 0)::int as signups,
       coalesce(paid, 0)::int as paid
     from days left join counts on counts.day = days.day
@@ -75,40 +81,54 @@ export async function getFunnel(days: number): Promise<Funnel> {
       visitors: total('visitors'),
       scans: total('scans'),
       reports: total('reports'),
+      gate: total('gate'),
       signups: total('signups'),
       paid: total('paid'),
     },
   };
 }
 
-/** Where people come from: the site of the page before, or `utm:` and the source of the campaign. */
-export async function getReferrers(days: number): Promise<ReferrerRow[]> {
-  const host = new URL(ownAddress()).hostname;
-  const own = [host, `www.${host}`, 'localhost', '127.0.0.1'];
+/**
+ * Where people come from: `utm:` and the source of the campaign, or else the
+ * site of the page before, without `www.`. A visitor has the first source of
+ * the day. A sign-up has its own source, also when it is not from a browser.
+ */
+export async function getSources(days: number): Promise<SourceRow[]> {
+  const host = new URL(ownAddress()).hostname.replace(/^www\./, '');
+  // A sign-in with Google comes back from accounts.google.com.
+  const own = [host, 'localhost', '127.0.0.1', 'accounts.google.com'];
+  const since = sql`${windowStart(days).toISOString()}::timestamptz`;
+  const campaign = sql`'utm:' || nullif(trim(event_data->'utm'->>'utm_source'), '')`;
   const { rows } = await db.execute(sql`
     with views as (
-      select event_data
+      select session_id, created_at, coalesce(${campaign},
+        substring(event_data->>'referrer' from '^https?://(?:www\.)?([^/:?#]+)')) as source
       from app_events
-      where event_type = 'page_view' and traffic = 'person'
-        and created_at >= ${windowStart(days).toISOString()}::timestamptz
+      where event_type = 'page_view' and traffic = 'person' and created_at >= ${since}
     ),
-    sources as (
-      select substring(event_data->>'referrer' from '^https?://([^/:?#]+)') as source
-      from views
+    visitors as (
+      select distinct on (session_id) session_id, source from views
+      where source <> all(${sql.param(own)}::text[])
+      order by session_id, created_at
+    ),
+    scans as (
+      select distinct session_id from app_events
+      where event_type = 'scan_started' and traffic = 'person' and created_at >= ${since}
+    ),
+    counts as (
+      select source, 1 as visitor, (scans.session_id is not null)::int as scan, 0 as signup
+      from visitors left join scans on scans.session_id = visitors.session_id
       union all
-      select 'utm:' || nullif(trim(event_data->'utm'->>'utm_source'), '')
-      from views
+      select coalesce(${campaign}, event_data->>'source'), 0, 0, 1
+      from app_events
+      where event_type = 'signup' and traffic is distinct from 'internal' and created_at >= ${since}
     )
-    select source, count(*)::int as count
-    from sources
+    select source, sum(visitor)::int as visitors, sum(scan)::int as scans, sum(signup)::int as signups
+    from counts
     where source is not null
-      and source not in (${sql.join(
-        own.map((host) => sql`${host}`),
-        sql`, `,
-      )})
     group by source
-    order by count desc, source
+    order by visitors desc, signups desc, source
     limit 20
   `);
-  return rows as unknown as ReferrerRow[];
+  return rows as unknown as SourceRow[];
 }

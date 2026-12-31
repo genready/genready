@@ -1,0 +1,479 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import express from 'express';
+import request from 'supertest';
+import type { CohortRow, FeatureRow, PlansView } from '../services/accountInsights';
+
+/**
+ * The numbers of accounts on a real database. Runs only with WP_DB_TESTS=1
+ * against the e2e test database in ~/.genready-e2e-db. Never prints the URL.
+ * The database has rows of other runs, so each test compares before and after.
+ */
+const RUN = process.env.WP_DB_TESTS === '1';
+const TIMEOUT_MS = 60_000;
+const run = randomBytes(4).toString('hex');
+const like = `insights-${run}-%@example.com`;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = DAY_MS / 24;
+
+const { internal } = vi.hoisted(() => ({ internal: [] as string[] }));
+vi.mock('../services/internalAccounts', () => ({ internalUserIds: async () => internal }));
+vi.mock('../auth', () => ({
+  optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
+  authenticateToken: (_req: any, _res: any, next: any) => next(),
+  requireAdmin: (_req: any, _res: any, next: any) => next(),
+}));
+
+/** Monday 00:00 UTC of the week 3 weeks ago: weeks 1 and 2 after it are complete. */
+const today = new Date();
+const monday =
+  Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()) -
+  ((today.getUTCDay() + 6) % 7) * DAY_MS -
+  3 * 7 * DAY_MS;
+const week = new Date(monday).toISOString().slice(0, 10);
+const signedUpAt = monday + DAY_MS;
+
+describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEOUT_MS }, () => {
+  let m: {
+    db: (typeof import('../db'))['db'];
+    pool: (typeof import('../db'))['pool'];
+    sql: (typeof import('drizzle-orm'))['sql'];
+    app: express.Express;
+  };
+  let count = 0;
+
+  const query = async <T>(text: ReturnType<typeof m.sql>) =>
+    (await m.db.execute(text)).rows as unknown as T[];
+  const get = async <T>(path: string): Promise<T> => {
+    const res = await request(m.app).get(`/api/admin/analytics/${path}`);
+    expect(res.status).toBe(200);
+    return res.body as T;
+  };
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  /** An account with its sign-up row. */
+  const newUser = async ({
+    signup = signedUpAt,
+    plan = 'free',
+    via = null as string | null,
+  } = {}) => {
+    const [{ id }] = await query<{ id: string }>(m.sql`
+      INSERT INTO users (email, name, plan, created_via, created_at)
+      VALUES (${`insights-${run}-${count++}@example.com`}, 'insights', ${plan}, ${via}, ${iso(signup)})
+      RETURNING id`);
+    await history(id, { kind: 'signup', at: signup });
+    return id;
+  };
+  interface HistoryRow {
+    kind: string;
+    at?: number;
+    from?: string;
+    to?: string;
+    trial?: boolean;
+    paid?: boolean;
+    detail?: string;
+  }
+  const history = (id: string | null, row: HistoryRow) =>
+    query(m.sql`
+      INSERT INTO account_history
+        (user_id, kind, from_plan, to_plan, trial, paid, detail, account_age_days, created_at)
+      VALUES (${id}, ${row.kind}, ${row.from ?? null}, ${row.to ?? null}, ${row.trial ?? null},
+        ${row.paid ?? null}, ${row.detail ?? null}, ${id ? 0 : 4242}, ${iso(row.at ?? Date.now())})`);
+  const scan = (id: string, at: number, status = 'complete') =>
+    query<{ id: string }>(m.sql`
+      INSERT INTO analysis_reports (url, user_id, status, created_at)
+      VALUES ('https://example.com/', ${id}, ${status}, ${iso(at)}) RETURNING id`);
+  const event = (
+    id: string,
+    type: string,
+    at = Date.now(),
+    data: object = {},
+    traffic = 'person',
+  ) =>
+    query(m.sql`
+      INSERT INTO app_events (user_id, session_id, event_type, event_data, traffic, created_at)
+      VALUES (${id}, ${`${run}-s`}, ${type}, ${JSON.stringify(data)}::jsonb, ${traffic}, ${iso(at)})`);
+  const apiCall = (id: string, userAgent: string, at = Date.now()) =>
+    query(m.sql`
+      INSERT INTO api_usage_log
+        (user_id, endpoint, method, status_code, response_time_ms, user_agent, created_at)
+      VALUES (${id}, '/reports', 'GET', 200, 5, ${userAgent}, ${iso(at)})`);
+  const grant = (id: string, at: number) =>
+    query(m.sql`
+      INSERT INTO oauth_tokens (token_hash, kind, user_id, client_id, scopes, grant_id, expires_at, created_at)
+      VALUES (${randomBytes(32).toString('hex')}, 'access', ${id}, 'c', '[]'::jsonb, gen_random_uuid(),
+        now(), ${iso(at)})`);
+
+  const cohort = async (): Promise<CohortRow> => {
+    const { rows } = await get<{ rows: CohortRow[] }>('cohorts');
+    return rows.find((row) => row.week === week)!;
+  };
+  const features = async () =>
+    Object.fromEntries((await get<FeatureRow[]>('features')).map((row) => [row.id, row]));
+  const plans = () => get<PlansView>('plans');
+
+  beforeAll(async () => {
+    const testUrl = readFileSync(join(homedir(), '.genready-e2e-db'), 'utf8').trim();
+    if (!testUrl || process.env.DATABASE_URL !== testUrl) {
+      throw new Error('Refusing to run: DATABASE_URL is not the e2e test database.');
+    }
+    const dbModule = await import('../db');
+    const { sql } = await import('drizzle-orm');
+    const app = express();
+    app.use((await import('../routes/analytics')).default);
+    m = { db: dbModule.db, pool: dbModule.pool, sql, app };
+  }, TIMEOUT_MS);
+
+  beforeEach(() => {
+    internal.length = 0;
+  });
+
+  afterAll(async () => {
+    if (!m) return;
+    const { sql } = m;
+    const own = sql`(SELECT id FROM users WHERE email LIKE ${like})`;
+    await query(sql`DELETE FROM account_history WHERE user_id IN ${own}`);
+    // The rows of deleted accounts. No other test uses this age.
+    await query(sql`DELETE FROM account_history WHERE user_id IS NULL AND account_age_days = 4242`);
+    await query(
+      sql`DELETE FROM app_events WHERE user_id IN ${own} OR session_id LIKE ${`${run}%`}`,
+    );
+    await query(sql`DELETE FROM users WHERE email LIKE ${like}`);
+    await m.pool.end();
+  }, TIMEOUT_MS);
+
+  describe('the weeks of sign-ups', () => {
+    it('are 8, the newest first, with the date from which returns are exact', async () => {
+      const { exactFrom, rows } = await get<{ exactFrom: string; rows: CohortRow[] }>('cohorts');
+      expect(exactFrom).toBe('2026-12-31');
+      expect(rows).toHaveLength(8);
+      expect(rows[3].week).toBe(week);
+      expect(rows.map((row) => row.active.length)).toEqual([0, 0, 1, 2, 3, 4, 5, 6]);
+    });
+
+    it('count the accounts with a finished scan in 7 days', async () => {
+      const before = await cohort();
+      const [fast, late, none, failed, early, gone] = [
+        await newUser(),
+        await newUser(),
+        await newUser(),
+        await newUser(),
+        await newUser(),
+        await newUser(),
+      ];
+      await scan(fast, signedUpAt + 2 * HOUR_MS);
+      await scan(late, signedUpAt + 9 * DAY_MS);
+      await scan(failed, signedUpAt + HOUR_MS, 'failed');
+      // A visitor scans, then signs up: the report moves to the account.
+      await scan(early, signedUpAt - HOUR_MS);
+      await query(m.sql`UPDATE account_history SET user_id = NULL, account_age_days = 4242
+        WHERE user_id = ${gone}`);
+      const after = await cohort();
+      expect(after.accounts - before.accounts).toBe(6);
+      expect(after.activated - before.activated).toBe(2);
+      expect(after.origins.web.accounts - before.origins.web.accounts).toBe(6);
+      if (before.activated === 0) expect(after.medianHoursToFirstScan).toBe(1);
+
+      const open = await get<{ id: string; email: string; activated: boolean }[]>(
+        `accounts?week=${week}&activated=false`,
+      );
+      const own = open.filter((row) => row.email.startsWith(`insights-${run}`));
+      expect(own.map((row) => row.id).sort()).toEqual([late, none, failed].sort());
+      const done = await get<{ id: string }[]>(`accounts?week=${week}&activated=true`);
+      expect(done.map((row) => row.id)).toEqual(expect.arrayContaining([fast, early]));
+      expect(done.map((row) => row.id)).not.toContain(late);
+    });
+
+    it('do not take a page of a site scan for a scan of its own', async () => {
+      const user = await newUser();
+      const [report] = await scan(user, signedUpAt + HOUR_MS);
+      const [domain] = await query<{ id: string }>(m.sql`
+        INSERT INTO domains (user_id, hostname, verification_token)
+        VALUES (${user}, ${`${run}.example`}, 'x') RETURNING id`);
+      const [site] = await query<{ id: string }>(m.sql`
+        INSERT INTO site_analyses (user_id, domain_id, status, created_at)
+        VALUES (${user}, ${domain.id}, 'analyzing', ${iso(signedUpAt)}) RETURNING id`);
+      const before = await cohort();
+      await query(m.sql`
+        INSERT INTO site_analysis_pages (site_analysis_id, url, page_type, analysis_report_id)
+        VALUES (${site.id}, 'https://example.com/', 'home', ${report.id})`);
+      expect((await cohort()).activated - before.activated).toBe(-1);
+      await query(m.sql`UPDATE site_analyses SET status = 'complete' WHERE id = ${site.id}`);
+      expect((await cohort()).activated - before.activated).toBe(0);
+    });
+
+    it('count an account as active by what it does, never by api_request', async () => {
+      const user = await newUser();
+      const nextWeek = signedUpAt + 7 * DAY_MS;
+      const before = await cohort();
+      await event(user, 'api_request', nextWeek);
+      await event(user, 'page_view', nextWeek, {}, 'internal');
+      await event(user, 'page_view', signedUpAt); // Week 0.
+      expect(await cohort()).toEqual(before);
+
+      await event(user, 'page_view', nextWeek);
+      await event(user, 'page_view', nextWeek + DAY_MS);
+      const web = await cohort();
+      expect(web.active).toEqual([before.active[0] + 1, before.active[1]]);
+      expect(web.channels).toEqual({ ...before.channels, web: before.channels.web + 1 });
+
+      await apiCall(user, 'genready-mcp/1.2.0', nextWeek + 7 * DAY_MS);
+      await apiCall(user, 'curl/8.5.0', nextWeek + 7 * DAY_MS);
+      const all = await cohort();
+      expect(all.active).toEqual([before.active[0] + 1, before.active[1] + 1]);
+      expect(all.channels).toEqual({
+        web: before.channels.web + 1,
+        agent: before.channels.agent + 1,
+        api: before.channels.api + 1,
+      });
+    });
+
+    it('tell where an account started', async () => {
+      const [before, use] = [await cohort(), await features()];
+      const agent = await newUser();
+      await grant(agent, signedUpAt + 60_000);
+      const later = await newUser();
+      await grant(later, signedUpAt + 2 * DAY_MS);
+      const plugin = await newUser({ via: 'wordpress' });
+      await scan(plugin, signedUpAt);
+      const byEvent = await newUser();
+      await event(byEvent, 'agent_connected', signedUpAt + 60_000, {}, 'internal');
+      await event(byEvent, 'agent_connected', signedUpAt + 60_000);
+      const after = await cohort();
+      const more = (origin: 'web' | 'agent' | 'wordpress') => ({
+        accounts: after.origins[origin].accounts - before.origins[origin].accounts,
+        activated: after.origins[origin].activated - before.origins[origin].activated,
+      });
+      expect(more('agent')).toEqual({ accounts: 2, activated: 0 });
+      expect(more('web')).toEqual({ accounts: 1, activated: 0 });
+      expect(more('wordpress')).toEqual({ accounts: 1, activated: 1 });
+      const used = await features();
+      expect(used.agent_connected.accounts30 - use.agent_connected.accounts30).toBe(3);
+      expect(used.agent_used).toEqual(use.agent_used);
+    });
+  });
+
+  it('leave out our own accounts everywhere', async () => {
+    const user = await newUser({ plan: 'pro1' });
+    internal.push(user);
+    const before = [await cohort(), await features(), await plans()];
+    await scan(user, signedUpAt);
+    await event(user, 'page_view', signedUpAt + 7 * DAY_MS);
+    await event(user, 'fix_taken');
+    await history(user, { kind: 'plan_changed', from: 'free', to: 'pro1', trial: true });
+    await history(user, { kind: 'first_payment' });
+    await history(user, { kind: 'cancel_scheduled', detail: 'unused' });
+    expect([await cohort(), await features(), await plans()]).toEqual(before);
+    const rows = await get<{ id: string }[]>(`accounts?week=${week}`);
+    expect(rows.map((row) => row.id)).not.toContain(user);
+  });
+
+  describe('the features', () => {
+    it('count an account once, with the old names of an event', async () => {
+      const user = await newUser();
+      const before = await features();
+      await event(user, 'fix_taken');
+      await event(user, 'fix_taken');
+      await event(user, 'pdf_downloaded', Date.now() - 20 * DAY_MS);
+      await event(user, 'share_link_copied', Date.now() - 31 * DAY_MS);
+      await event(user, 'ai_bots_upgrade_prompt_seen');
+      await apiCall(user, 'genready-mcp/1.2.0');
+      await apiCall(user, 'node');
+      await scan(user, Date.now());
+      const after = await features();
+      const more = Object.fromEntries(
+        Object.keys(after)
+          .map((id) => [
+            id,
+            [
+              after[id].accounts7 - before[id].accounts7,
+              after[id].accounts30 - before[id].accounts30,
+            ],
+          ])
+          .filter(([, [a, b]]) => (a as number) !== 0 || (b as number) !== 0),
+      );
+      expect(more).toEqual({
+        page_scan: [1, 1],
+        fix_taken: [1, 1],
+        pdf: [0, 1],
+        agent_used: [1, 1],
+        // Since 2026-12-30 the MCP server has its own name.
+        api: [1, 1],
+        upgrade_prompt: [1, 1],
+      });
+      const list =
+        await get<{ id: string; channels: string[]; lastActiveAt: string }[]>(
+          'accounts?feature=pdf',
+        );
+      const row = list.find(({ id }) => id === user)!;
+      expect([...row.channels].sort()).toEqual(['agent', 'api']);
+      expect(Date.now() - Date.parse(row.lastActiveAt)).toBeLessThan(HOUR_MS);
+    });
+
+    it('are in the order of the table, also with 0 accounts', async () => {
+      const rows = await get<FeatureRow[]>('features');
+      expect(rows.map(({ id }) => id)).toEqual([
+        'page_scan',
+        'site_scan',
+        'report_tabs',
+        'fix_taken',
+        'finding_state',
+        'share',
+        'pdf',
+        'agent_connected',
+        'agent_used',
+        'api',
+        'scheduled',
+        'search_console',
+        'cloudflare',
+        'ai_visibility',
+        'upgrade_prompt',
+        'checkout',
+      ]);
+      expect(rows.every(({ label }) => label.length > 0)).toBe(true);
+    });
+  });
+
+  describe('the plans', () => {
+    type Numbers = Record<string, number>;
+    const numbers = async (): Promise<Numbers> => {
+      const view = await plans();
+      return {
+        ...view.now,
+        ...view.last90,
+        atMonthStart: view.customersAtMonthStart,
+        endedThisMonth: view.customersEndedThisMonth,
+      };
+    };
+    /** What the steps add, without the zeros. */
+    const added = async (steps: () => Promise<unknown>) => {
+      const before = await numbers();
+      await steps();
+      const after = await numbers();
+      return Object.fromEntries(
+        Object.entries(after)
+          .map(([key, value]) => [key, value - before[key]])
+          .filter(([, value]) => value !== 0),
+      );
+    };
+    const lastMonth = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1) - 3 * DAY_MS;
+    const buys = (id: string, at?: number, paid = false) =>
+      history(id, { kind: 'plan_changed', from: 'free', to: 'pro1', trial: false, paid, at });
+    const pays = (id: string, at?: number) => history(id, { kind: 'first_payment', at });
+    const leaves = (id: string, paid: boolean, at?: number) =>
+      history(id, { kind: 'plan_changed', from: 'pro1', to: 'free', trial: false, paid, at });
+
+    it('count a trial, and its end without a payment', async () => {
+      const user = await newUser({ plan: 'pro1' });
+      expect(
+        await added(async () => {
+          await query(
+            m.sql`UPDATE users SET trial_ends_at = now() + interval '1 day' WHERE id = ${user}`,
+          );
+          await buys(user);
+        }),
+      ).toEqual({ trials: 1, started: 1 });
+      expect(
+        await added(async () => {
+          await query(m.sql`UPDATE users SET plan = 'free' WHERE id = ${user}`);
+          await leaves(user, false);
+        }),
+      ).toEqual({ trials: -1, trialsEndedUnpaid: 1 });
+    });
+
+    it('count a new customer, and a customer from before the month who leaves', async () => {
+      const [fresh, old] = [await newUser({ plan: 'pro1' }), await newUser({ plan: 'pro1' })];
+      expect(
+        await added(async () => {
+          await buys(fresh);
+          await pays(fresh);
+        }),
+      ).toEqual({ customers: 1, started: 1 });
+      expect(await added(() => pays(old, lastMonth))).toEqual({ customers: 1, atMonthStart: 1 });
+      expect(
+        await added(async () => {
+          await query(m.sql`UPDATE users SET plan = 'free' WHERE id = ${old}`);
+          await leaves(old, true);
+        }),
+      ).toEqual({ customers: -1, customersEnded: 1, endedThisMonth: 1 });
+    });
+
+    it('count a customer who comes back as new in this month', async () => {
+      const user = await newUser({ plan: 'pro1' });
+      await pays(user, lastMonth - DAY_MS);
+      await leaves(user, true, lastMonth);
+      await query(m.sql`UPDATE users SET plan = 'free' WHERE id = ${user}`);
+      expect(
+        await added(async () => {
+          await query(m.sql`UPDATE users SET plan = 'pro1' WHERE id = ${user}`);
+          await buys(user, undefined, true);
+        }),
+      ).toEqual({ customers: 1, started: 1 });
+    });
+
+    it('count a person who tried, left and then buys once, also when the payment came first', async () => {
+      const user = await newUser({ plan: 'pro1' });
+      await leaves(user, false, lastMonth);
+      expect(
+        await added(async () => {
+          await pays(user);
+          await buys(user, undefined, true);
+        }),
+      ).toEqual({ customers: 1, started: 1 });
+    });
+
+    it('count an account that is deleted on a paid plan', async () => {
+      expect(
+        await added(() =>
+          history(null, { kind: 'deleted', from: 'pro1', paid: true, detail: 'self' }),
+        ),
+      ).toEqual({ customersEnded: 1, deleted: 1, atMonthStart: 1, endedThisMonth: 1 });
+      expect(
+        await added(() => history(null, { kind: 'deleted', from: 'free', paid: false })),
+      ).toEqual({ deleted: 1 });
+    });
+
+    it('count a cancellation until it is undone or the account is gone', async () => {
+      const user = await newUser({ plan: 'pro1' });
+      const reason = async () =>
+        (await plans()).reasons.find((row) => row.reason === 'too_expensive')?.count ?? 0;
+      const reasons = await reason();
+      expect(
+        await added(() => history(user, { kind: 'cancel_scheduled', detail: 'too_expensive' })),
+      ).toEqual({ cancelScheduled: 1 });
+      expect(await reason()).toBe(reasons + 1);
+      expect(await added(() => history(user, { kind: 'cancel_undone' }))).toEqual({
+        cancelScheduled: -1,
+      });
+      expect(await added(() => history(null, { kind: 'cancel_scheduled' }))).toEqual({});
+    });
+
+    it('list the newest rows without the sign-ups', async () => {
+      const user = await newUser();
+      await buys(user, Date.now() + 1000);
+      const { rows } = await plans();
+      expect(rows.length).toBeLessThanOrEqual(50);
+      expect(rows[0]).toEqual({
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/),
+        kind: 'plan_changed',
+        fromPlan: 'free',
+        toPlan: 'pro1',
+        detail: null,
+        userId: user,
+      });
+      expect(rows.some((row) => row.kind === 'signup')).toBe(false);
+    });
+  });
+
+  describe('the routes', () => {
+    it('refuse a wrong filter and have no old retention', async () => {
+      for (const bad of ['week=2026-13-40', 'week=x', 'activated=maybe', 'feature=toString'])
+        expect((await request(m.app).get(`/api/admin/analytics/accounts?${bad}`)).status).toBe(400);
+      for (const gone of ['retention', 'referrers'])
+        expect((await request(m.app).get(`/api/admin/analytics/${gone}`)).status).toBe(404);
+    });
+  });
+});

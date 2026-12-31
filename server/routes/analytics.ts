@@ -1,6 +1,7 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { and, gte, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { countUsersByPlan } from '@shared/plans';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
@@ -19,7 +20,16 @@ import {
   getMcpToolInsights,
   trackEvent,
 } from '../services/analyticsService';
-import { getFunnel, getReferrers } from '../services/adminFunnel';
+import {
+  COHORT_WEEKS,
+  RETURN_EXACT_FROM,
+  getAccounts,
+  getCohorts,
+  getFeatureUse,
+  getPlansView,
+  isFeature,
+} from '../services/accountInsights';
+import { getFunnel, getSources } from '../services/adminFunnel';
 import { internalUserIds } from '../services/internalAccounts';
 import { visitorOf } from '../services/visitor';
 import { isBrowserEvent, pickEventData } from '@shared/analyticsEvents';
@@ -28,6 +38,7 @@ import { pickUtm } from '@shared/utm';
 import { recordedAddress, recordedPath } from '@shared/pageAddress';
 import { redactSecretPathsDeep } from '@shared/redactSecretPath';
 import { getClientIpKey } from '../utils/clientIpKey';
+import { errorKind } from '../utils/logSafeError';
 
 const router = Router();
 
@@ -333,62 +344,6 @@ router.get(
 );
 
 router.get(
-  '/api/admin/analytics/retention',
-  authenticateToken as any,
-  requireAdmin as any,
-  async (req, res: Response) => {
-    try {
-      const cohortWeeks = Math.min(parseInt(String(req.query.cohortWeeks || '8'), 10) || 8, 26);
-      const retention = await db.execute(sql`
-      with signup_cohorts as (
-        select u.id as user_id, date_trunc('week', u.created_at)::date as cohort_week
-        from users u
-        where u.created_at >= now() - (${cohortWeeks} || ' weeks')::interval
-      ),
-      activity as (
-        select e.user_id, date_trunc('week', e.created_at)::date as active_week
-        from app_events e
-        where e.user_id is not null
-      )
-      select
-        sc.cohort_week::text as cohort_week,
-        extract(week from age(a.active_week, sc.cohort_week))::int as week_number,
-        count(distinct sc.user_id)::int as cohort_size,
-        count(distinct a.user_id)::int as retained_users
-      from signup_cohorts sc
-      left join activity a on a.user_id = sc.user_id
-       and a.active_week >= sc.cohort_week
-       and a.active_week < sc.cohort_week + interval '12 weeks'
-      group by sc.cohort_week, week_number
-      order by sc.cohort_week, week_number
-    `);
-
-      const rows = (retention as any).rows || [];
-      const result: Record<string, any> = {};
-      for (const row of rows) {
-        if (!result[row.cohort_week])
-          result[row.cohort_week] = {
-            cohortWeek: row.cohort_week,
-            cohortSize: row.cohort_size,
-            retention: {},
-          };
-        if (row.week_number !== null && row.week_number >= 1) {
-          result[row.cohort_week].retention[`week${row.week_number}`] =
-            row.cohort_size > 0
-              ? Number(((row.retained_users / row.cohort_size) * 100).toFixed(2))
-              : 0;
-        }
-      }
-
-      return res.json(Object.values(result));
-    } catch (error) {
-      console.error('Error fetching analytics retention:', error);
-      return res.status(500).json({ message: 'Failed to fetch analytics retention' });
-    }
-  },
-);
-
-router.get(
   '/api/admin/analytics/top-pages',
   authenticateToken as any,
   requireAdmin as any,
@@ -412,16 +367,51 @@ router.get(
   },
 );
 
+/** The numbers of accounts, each for one card of the admin page. */
+const ACCOUNT_NUMBERS: Record<string, () => Promise<unknown>> = {
+  cohorts: async () => ({ exactFrom: RETURN_EXACT_FROM, rows: await getCohorts(COHORT_WEEKS) }),
+  features: getFeatureUse,
+  plans: getPlansView,
+  sources: () => getSources(FUNNEL_DAYS),
+};
+
+for (const [name, read] of Object.entries(ACCOUNT_NUMBERS)) {
+  router.get(
+    `/api/admin/analytics/${name}`,
+    authenticateToken as any,
+    requireAdmin as any,
+    async (_req, res: Response) => {
+      try {
+        return res.json(await read());
+      } catch (error) {
+        console.error(`Error fetching analytics ${name}: ${errorKind(error)}`);
+        return res.status(500).json({ message: `Failed to fetch analytics ${name}` });
+      }
+    },
+  );
+}
+
+const accountFilterSchema = z.object({
+  week: z.string().date().optional(),
+  activated: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+  feature: z.string().refine(isFeature).optional(),
+});
+
 router.get(
-  '/api/admin/analytics/referrers',
+  '/api/admin/analytics/accounts',
   authenticateToken as any,
   requireAdmin as any,
-  async (_req, res: Response) => {
+  async (req, res: Response) => {
+    const filter = accountFilterSchema.safeParse(req.query);
+    if (!filter.success) return res.status(400).json({ message: 'Invalid filter' });
     try {
-      return res.json(await getReferrers(FUNNEL_DAYS));
+      return res.json(await getAccounts(filter.data));
     } catch (error) {
-      console.error('Error fetching analytics referrers:', error);
-      return res.status(500).json({ message: 'Failed to fetch analytics referrers' });
+      console.error(`Error fetching analytics accounts: ${errorKind(error)}`);
+      return res.status(500).json({ message: 'Failed to fetch analytics accounts' });
     }
   },
 );
