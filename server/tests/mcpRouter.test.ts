@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 
-const { mockValidateApiKey, mockValidateAccessToken, stubApi } = vi.hoisted(() => ({
+const { mockValidateApiKey, mockValidateAccessToken, mockTrackEvent, stubApi } = vi.hoisted(() => ({
   mockValidateApiKey: vi.fn(),
   mockValidateAccessToken: vi.fn(),
+  mockTrackEvent: vi.fn(),
   stubApi: vi.fn(),
 }));
 
@@ -16,6 +17,7 @@ vi.mock('../services/oauth/tokens', () => ({
   validateAccessToken: mockValidateAccessToken,
   touchToken: vi.fn(),
 }));
+vi.mock('../services/analyticsService', () => ({ trackEvent: mockTrackEvent }));
 vi.mock('../middleware/securityMiddleware', () => ({ getClientIp: () => '203.0.113.7' }));
 // Production listens on localhost:5000 on the same host: tool calls must never reach it.
 vi.mock('../mcp/apiClient', async (importOriginal) => ({
@@ -26,6 +28,7 @@ vi.mock('../mcp/apiClient', async (importOriginal) => ({
 import type { AddressInfo } from 'node:net';
 import type { Server as HttpServer } from 'node:http';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import mcpRouter from '../mcp/router';
@@ -179,28 +182,28 @@ describe('POST /mcp (stateless Streamable HTTP)', () => {
   });
 });
 
+const REPORT_ID = '11111111-1111-1111-1111-111111111111';
+
+async function listen(): Promise<{ url: URL; close: () => Promise<void> }> {
+  const server: HttpServer = await new Promise((resolve) => {
+    const s = makeApp().listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: new URL(`http://127.0.0.1:${port}/mcp`),
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+function httpClient(url: URL, key: string) {
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  const transport = new StreamableHTTPClientTransport(url, {
+    requestInit: { headers: { Authorization: `Bearer ${key}` } },
+  });
+  return { client, transport };
+}
+
 describe('POST /mcp end to end with the SDK client', () => {
-  const REPORT_ID = '11111111-1111-1111-1111-111111111111';
-
-  async function listen(): Promise<{ url: URL; close: () => Promise<void> }> {
-    const server: HttpServer = await new Promise((resolve) => {
-      const s = makeApp().listen(0, '127.0.0.1', () => resolve(s));
-    });
-    const { port } = server.address() as AddressInfo;
-    return {
-      url: new URL(`http://127.0.0.1:${port}/mcp`),
-      close: () => new Promise((resolve) => server.close(() => resolve())),
-    };
-  }
-
-  function httpClient(url: URL, key: string) {
-    const client = new Client({ name: 'e2e', version: '1.0.0' });
-    const transport = new StreamableHTTPClientTransport(url, {
-      requestInit: { headers: { Authorization: `Bearer ${key}` } },
-    });
-    return { client, transport };
-  }
-
   beforeEach(() => {
     mockValidateApiKey.mockReset();
     stubApi.mockReset();
@@ -342,5 +345,83 @@ describe('POST /mcp end to end with the SDK client', () => {
       await client.close();
       await server.close();
     }
+  });
+});
+
+describe('the tool calls that are recorded', () => {
+  const call = { name: 'get_report', arguments: { report_id: REPORT_ID } };
+  const event = (userId: string) => ({
+    userId,
+    eventType: 'mcp_tool_call',
+    eventData: { tool: 'get_report', ok: true, ms: expect.any(Number) },
+    ipAddress: '203.0.113.7',
+    userAgent: 'claude-code/2.1',
+    signals: { viaMcp: true },
+  });
+  const headers = (key: string) => ({
+    Authorization: `Bearer ${key}`,
+    'User-Agent': 'claude-code/2.1',
+  });
+
+  async function callOver(
+    transportOf: (url: URL) => StreamableHTTPClientTransport | SSEClientTransport,
+  ) {
+    const server = await listen();
+    const client = new Client({ name: 'agent', version: '1.0.0' });
+    try {
+      await client.connect(transportOf(server.url));
+      return await client.callTool(call);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  }
+  const streamable = (key: string) => (url: URL) =>
+    new StreamableHTTPClientTransport(url, { requestInit: { headers: headers(key) } });
+
+  beforeEach(() => {
+    mockValidateApiKey.mockReset();
+    mockValidateAccessToken.mockReset();
+    mockTrackEvent.mockReset().mockResolvedValue(undefined);
+    stubApi.mockReset().mockResolvedValue({
+      data: { reportId: REPORT_ID, url: 'https://customer.example', status: 'completed' },
+    });
+  });
+
+  it('belong to the account of the API key', async () => {
+    mockValidateApiKey.mockResolvedValue({ id: 'k1', userId: 'user-1' });
+    await callOver(streamable(KEY));
+    // Not the connection and not the list of the tools.
+    expect(mockTrackEvent.mock.calls).toEqual([[event('user-1')]]);
+  });
+
+  it('belong to the account of the OAuth token', async () => {
+    mockValidateAccessToken.mockResolvedValue({
+      ok: true,
+      token: { id: 't1', userId: 'user-2', clientId: 'c' },
+      scopes: ['report:read'],
+    });
+    await callOver(streamable('opaque-token'));
+    expect(mockTrackEvent.mock.calls).toEqual([[event('user-2')]]);
+  });
+
+  it('come from the old SSE transport too', async () => {
+    mockValidateApiKey.mockResolvedValue({ id: 'k1', userId: 'user-3' });
+    await callOver(
+      (url) =>
+        new SSEClientTransport(new URL('/mcp/sse', url), {
+          requestInit: { headers: headers(KEY) },
+        }),
+    );
+    expect(mockTrackEvent.mock.calls).toEqual([[event('user-3')]]);
+  });
+
+  it('never stop the answer: not when the write fails, not when it hangs', async () => {
+    mockValidateApiKey.mockResolvedValue({ id: 'k1', userId: 'user-1' });
+    mockTrackEvent.mockRejectedValueOnce(new Error('no table'));
+    expect((await callOver(streamable(KEY))).isError).toBeFalsy();
+    mockTrackEvent.mockReturnValueOnce(new Promise(() => {}));
+    expect((await callOver(streamable(KEY))).isError).toBeFalsy();
+    expect(mockTrackEvent).toHaveBeenCalledTimes(2);
   });
 });

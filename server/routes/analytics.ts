@@ -13,7 +13,12 @@ import {
   type AuthenticatedRequest,
 } from '../auth';
 import { handleRateLimitViolation } from '../middleware/securityMiddleware';
-import { getClientErrorInsights, getHelpInsights, trackEvent } from '../services/analyticsService';
+import {
+  getClientErrorInsights,
+  getHelpInsights,
+  getMcpToolInsights,
+  trackEvent,
+} from '../services/analyticsService';
 import { getFunnel, getReferrers } from '../services/adminFunnel';
 import { internalUserIds } from '../services/internalAccounts';
 import { visitorOf } from '../services/visitor';
@@ -28,6 +33,7 @@ const router = Router();
 
 /** The window of the funnel and of the sources, in days. */
 const FUNNEL_DAYS = 30;
+const MCP_TOOL_DAYS = 30;
 
 const eventsLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -502,6 +508,20 @@ router.get(
     } catch (error) {
       console.error('Error fetching help analytics:', error);
       return res.status(500).json({ message: 'Failed to fetch help analytics' });
+    }
+  },
+);
+
+router.get(
+  '/api/admin/analytics/mcp-tools',
+  authenticateToken as any,
+  requireAdmin as any,
+  async (_req, res: Response) => {
+    try {
+      return res.json({ days: MCP_TOOL_DAYS, tools: await getMcpToolInsights(MCP_TOOL_DAYS) });
+    } catch (error) {
+      console.error('Error fetching MCP tool analytics:', error);
+      return res.status(500).json({ message: 'Failed to fetch MCP tool analytics' });
     }
   },
 );
