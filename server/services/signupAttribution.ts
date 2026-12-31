@@ -3,6 +3,7 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
 import { pickUtm, type Utm } from '@shared/utm';
+import { recordAccountHistory } from './accountHistory';
 import { trackEvent, visitorIdFor } from './analyticsService';
 import { visitorOf, type Visitor } from './visitor';
 
@@ -83,9 +84,10 @@ async function orNothing<T>(lookup: Promise<T>): Promise<T | null> {
 }
 
 /**
- * Record a `signup` event with the campaign that brought the visitor, for the
- * per-channel signup count (scripts/growth/channel-dashboard.ts). It never
- * rejects: a signup must not fail because of analytics.
+ * Keep the sign-up in the history of the account. Then record a `signup` event
+ * with the campaign that brought the visitor, for the per-channel signup count
+ * (scripts/growth/channel-dashboard.ts). It never rejects: a signup must not
+ * fail because of analytics.
  */
 export async function recordSignup(
   input: SignupInput,
@@ -93,6 +95,9 @@ export async function recordSignup(
   track: typeof trackEvent = trackEvent,
   firstPage: FirstPageLookup = firstPageOfVisitor,
 ): Promise<void> {
+  recordAccountHistory({ userId: input.userId, kind: 'signup', detail: input.method }).catch(
+    () => {},
+  );
   const visitorId = visitorIdFor(input.ipAddress, input.userAgent);
   const [utm, page] = await Promise.all([
     input.utm ?? (visitorId ? orNothing(lookup(visitorId)) : null),

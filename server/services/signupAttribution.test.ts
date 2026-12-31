@@ -26,6 +26,11 @@ vi.mock('../db', () => ({
   },
 }));
 
+const { recordHistory } = vi.hoisted(() => ({
+  recordHistory: vi.fn(async (_row: unknown) => {}),
+}));
+vi.mock('./accountHistory', () => ({ recordAccountHistory: recordHistory }));
+
 import { firstPageOfVisitor, recordSignup, signupRequest } from './signupAttribution';
 
 beforeEach(() => {
@@ -107,6 +112,22 @@ describe('recordSignup', () => {
         throw new Error('insert failed');
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('the account history', () => {
+  it('keeps the sign-up and its method', async () => {
+    recordHistory.mockClear();
+    await recordSignup({ userId: 'u1', method: 'google', ...visitor }, async () => null);
+    expect(recordHistory.mock.calls).toEqual([
+      [{ userId: 'u1', kind: 'signup', detail: 'google' }],
+    ]);
+  });
+
+  it('does not stop the event when it fails', async () => {
+    recordHistory.mockRejectedValueOnce(new Error('down'));
+    await recordSignup({ userId: 'u1', method: 'google', ...visitor }, async () => null);
+    expect(insertedValues[0]).toMatchObject({ eventType: 'signup' });
   });
 });
 

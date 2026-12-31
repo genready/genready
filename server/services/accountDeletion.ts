@@ -5,6 +5,12 @@ import { deleteCustomerByExternalId, getCustomerState, revokeSubscription } from
 import { removeCachedPdfsForUser } from '../utils/pdfCache';
 import { agencyName } from '../utils/pdfBranding';
 import type { MembershipRow } from '../ee/membership';
+import {
+  readDeletionFacts,
+  recordAccountDeleted,
+  type DeletedBy,
+  type DeletionFacts,
+} from './accountHistory';
 
 /**
  * Self-serve account deletion (Profile > Account > Delete account).
@@ -163,6 +169,10 @@ export interface AccountDeletionDeps {
   afterOwnerDeleted(agencyName: string, rows: readonly MembershipRow[]): Promise<void>;
   /** Ends the access to the person's Cloudflare accounts. Needs the rows: they hold the tokens. */
   revokeCloudflareApprovals(userId: string): Promise<void>;
+  /** The plan, the age and the use of the account, read before the rows go. Never rejects. */
+  readHistoryFacts(userId: string): Promise<DeletionFacts | null>;
+  /** Keeps that an account went away, without its ID. */
+  recordDeleted(facts: DeletionFacts | null, by: DeletedBy): Promise<void>;
 }
 
 const defaultDeps: AccountDeletionDeps = {
@@ -175,6 +185,8 @@ const defaultDeps: AccountDeletionDeps = {
     (await import('../ee/membership')).afterOwnerDeleted(name, rows),
   revokeCloudflareApprovals: async (userId) =>
     (await import('./aiBots/connections')).revokeAllApprovals(userId),
+  readHistoryFacts: readDeletionFacts,
+  recordDeleted: recordAccountDeleted,
 };
 
 /** How long a deletion waits for Cloudflare. The revokes go on in the background after it. */
@@ -214,7 +226,9 @@ export async function deleteAccount(
     brandLogo?: string | null;
   },
   deps: AccountDeletionDeps = defaultDeps,
+  by: DeletedBy = 'self',
 ): Promise<void> {
+  const facts = await deps.readHistoryFacts(user.id);
   // The team rows go with the user row, so read them first.
   // A failed read must not block deletion: the foreign key cascade still ends
   // the access, and at worst the members miss the owner_deleted email.
@@ -230,6 +244,7 @@ export async function deleteAccount(
   await revokeCloudflare(user.id, deps);
   const deleted = await deps.deleteUserRows(user.id);
   if (!deleted) throw new Error(`Account ${user.id} was not deleted`);
+  await deps.recordDeleted(facts, by).catch(() => {});
 
   // The account is gone. A failed notice must not turn that into an error.
   try {

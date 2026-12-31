@@ -49,6 +49,12 @@ describe('Privacy policy', () => {
     expect(text).toContain('We sometimes look at the events of one account');
   });
 
+  it('says that a short history stays without the account ID', () => {
+    const text = html.replace(/\s+/g, ' ');
+    expect(text).toContain('a short history of each account');
+    expect(text).toContain('we remove your account ID from this history');
+  });
+
   // Every outside service the server sends personal data to. When code starts
   // calling a new one, add it here and to section 5 in the same change.
   it.each([

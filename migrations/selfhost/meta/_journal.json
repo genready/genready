@@ -29,6 +29,13 @@
       "when": 1798665252623,
       "tag": "0003_event_traffic",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798727214078,
+      "tag": "0004_account_history",
+      "breakpoints": true
     }
   ]
 }

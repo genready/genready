@@ -101,7 +101,11 @@ describe('DELETE /api/admin/users/:id', () => {
     const res = await del({ confirmEmail: 'target@example.com' });
 
     expect(res.status).toBe(200);
-    expect(mockDeleteAccount).toHaveBeenCalledWith(expect.objectContaining({ id: 'user-1' }));
+    expect(mockDeleteAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'user-1' }),
+      undefined,
+      'admin',
+    );
   });
 
   it('accepts the email with different case and stray spaces', async () => {

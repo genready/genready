@@ -780,6 +780,15 @@ export default function Privacy() {
               Product analytics (section 2.5) are kept for 12 months and then deleted automatically.
             </p>
             <p>
+              We keep a short history of each account: when it started, each change of plan, the
+              first payment, a cancellation with the reason you chose from the list, and the
+              deletion. We need it to count how many accounts stay, so the 12-month limit does not
+              apply to it. When you delete your account, we remove your account ID from this
+              history. What stays are the dates, the plan names, the reason, whether you paid, the
+              age of the account and the number of finished scans, without your name or email
+              address.
+            </p>
+            <p>
               Google Search Console data (section 2.9) is kept until you disconnect the Google
               account or delete your account. If you lose the paid plan feature, we delete the
               stored daily numbers 90 days later.

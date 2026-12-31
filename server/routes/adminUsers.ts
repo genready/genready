@@ -147,7 +147,7 @@ router.delete(
         );
       }
 
-      await deleteAccount(user);
+      await deleteAccount(user, undefined, 'admin');
       console.log(
         `[admin] Deleted user ${user.id} (${user.email}); revoked ${revoked} subscription(s)`,
       );

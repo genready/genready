@@ -128,6 +128,14 @@ const { mockTrackEvent } = vi.hoisted(() => ({
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../services/analyticsService', () => ({ trackEvent: mockTrackEvent }));
 
+const { mockHistory } = vi.hoisted(() => ({
+  mockHistory: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../services/accountHistory', async (original) => ({
+  ...(await original<typeof import('../services/accountHistory')>()),
+  recordAccountHistory: mockHistory,
+}));
+
 const { mockLinkCloudflareSoon } = vi.hoisted(() => ({ mockLinkCloudflareSoon: vi.fn() }));
 vi.mock('../services/aiBots/linkSoon', () => ({ linkCloudflareSoon: mockLinkCloudflareSoon }));
 
@@ -864,7 +872,121 @@ describe('polar routes', () => {
         expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
         expect(mockTrackEvent).toHaveBeenCalledTimes(1);
         expect(mockUpdateUser).toHaveBeenCalledTimes(1);
+        expect(mockHistory.mock.calls.filter(([row]) => row.kind === 'plan_changed')).toHaveLength(
+          1,
+        );
       });
+    });
+
+    describe('the account history', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      beforeEach(() => {
+        mockTrackEvent.mockReset().mockResolvedValue(undefined);
+        mockHistory.mockReset().mockResolvedValue(undefined);
+        mockSubsGet.mockReset().mockRejectedValue(new Error('not found'));
+      });
+      const rows = () => mockHistory.mock.calls.map(([row]) => row);
+
+      it('keeps the start of a trial once', async () => {
+        const trialEnd = new Date(Date.now() + 7 * DAY);
+        storedPlan('free');
+        holds({ id: 'sub_1', productId: 'prod_pro1_month', status: 'trialing' } as any);
+        mockSubsGet.mockResolvedValue({
+          id: 'sub_1',
+          productId: 'prod_pro1_month',
+          status: 'trialing',
+          trialEnd,
+        });
+        await send('subscription.created', customer);
+        const started = {
+          userId: 'user-1',
+          kind: 'plan_changed',
+          fromPlan: 'free',
+          toPlan: 'pro1',
+          trial: true,
+        };
+        expect(rows()).toEqual([started]);
+
+        storedPlan('pro1');
+        await send('subscription.updated', customer);
+        expect(rows()).toEqual([started]);
+      });
+
+      it('keeps the end of a plan', async () => {
+        storedPlan('pro1');
+        holds();
+        await send('subscription.revoked', customer);
+        expect(rows()).toEqual([
+          {
+            userId: 'user-1',
+            kind: 'plan_changed',
+            fromPlan: 'pro1',
+            toPlan: 'free',
+            trial: false,
+          },
+        ]);
+      });
+
+      it('keeps nothing for an account without a plan that stays free', async () => {
+        vi.mocked(storage.getUser).mockResolvedValue({ id: 'user-1', plan: null } as any);
+        holds();
+        await send('subscription.updated', customer);
+        expect(rows()).toEqual([]);
+      });
+
+      it('keeps the reason of a cancellation, never the comment', async () => {
+        storedPlan('pro1');
+        const res = await send('subscription.canceled', {
+          ...customer,
+          customerCancellationReason: 'too_expensive',
+          customerCancellationComment: 'my words',
+        });
+        expect(res.status).toBe(200);
+        expect(rows()).toEqual([
+          { userId: 'user-1', kind: 'cancel_scheduled', detail: 'too_expensive' },
+        ]);
+        expect(JSON.stringify(mockHistory.mock.calls)).not.toContain('my words');
+      });
+
+      it('leaves out the end of the free subscription, which is no cancellation of a customer', async () => {
+        storedPlan('pro1');
+        await send('subscription.canceled', { ...customer, productId: 'prod_free_123' });
+        await send('subscription.canceled', {});
+        expect(rows()).toEqual([]);
+      });
+
+      it('keeps the end of a cancellation, and reads the plan as before', async () => {
+        storedPlan('free');
+        holds({ productId: 'prod_pro1_month', status: 'active' });
+        await send('subscription.uncanceled', customer);
+        expect(rows()).toEqual([
+          { userId: 'user-1', kind: 'cancel_undone' },
+          expect.objectContaining({ kind: 'plan_changed', toPlan: 'pro1' }),
+        ]);
+        expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro1' });
+      });
+
+      it('keeps a payment, not an order of 0', async () => {
+        storedPlan('pro1');
+        holds({ productId: 'prod_pro1_month', status: 'active' });
+        await send('order.paid', { ...customer, totalAmount: 0 });
+        expect(rows()).toEqual([]);
+        await send('order.paid', { ...customer, totalAmount: 2900 });
+        expect(rows()).toEqual([{ userId: 'user-1', kind: 'first_payment' }]);
+      });
+
+      it.each(['subscription.canceled', 'subscription.uncanceled', 'order.paid'])(
+        'never fails the webhook %s',
+        async (type) => {
+          mockHistory.mockRejectedValue(new Error('down'));
+          storedPlan('free');
+          holds({ productId: 'prod_pro1_month', status: 'active' });
+          const res = await send(type, { ...customer, totalAmount: 2900 });
+          expect(res.status).toBe(200);
+          if (type !== 'subscription.canceled')
+            expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro1' });
+        },
+      );
     });
 
     describe('trials and site limits', () => {

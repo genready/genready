@@ -662,6 +662,8 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
           listMemberships: mem.listMemberships,
           afterOwnerDeleted: mem.afterOwnerDeleted,
           revokeCloudflareApprovals: async () => {},
+          readHistoryFacts: async () => null,
+          recordDeleted: async () => {},
         },
       );
     };

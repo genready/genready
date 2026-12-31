@@ -207,6 +207,8 @@ describe('deleteAccount', () => {
     listMemberships: async () => [],
     afterOwnerDeleted: async () => {},
     revokeCloudflareApprovals: async () => {},
+    readHistoryFacts: async () => null,
+    recordDeleted: async () => {},
   };
   const user = {
     id: USER_ID,
@@ -265,6 +267,60 @@ describe('deleteAccount', () => {
         },
       }),
     ).resolves.toBeUndefined();
+  });
+
+  describe('the account history', () => {
+    const facts = {
+      plan: 'pro1',
+      paid: true,
+      accountAgeDays: 40,
+      daysOnPlan: 30,
+      finishedScans: 3,
+      internal: false,
+    };
+    const run = async (
+      { gone = true, fails = false }: { gone?: boolean; fails?: boolean },
+      by?: 'self' | 'admin',
+    ) => {
+      const calls: unknown[] = [];
+      const deletion = deleteAccount(
+        user,
+        {
+          ...noTeam,
+          readHistoryFacts: async (id) => {
+            calls.push(`facts:${id}`);
+            return facts;
+          },
+          revokeCloudflareApprovals: async () => void calls.push('revoke'),
+          deleteUserRows: async () => {
+            calls.push('rows');
+            return gone;
+          },
+          recordDeleted: async (...args) => {
+            calls.push(args);
+            if (fails) throw new Error('down');
+          },
+          removeFile: async () => {},
+          removeCachedPdfs: async () => {},
+        },
+        by,
+      );
+      await (gone ? deletion : expect(deletion).rejects.toThrow());
+      return calls;
+    };
+
+    it('reads the facts before the rows go, and keeps the deletion after', async () => {
+      expect(await run({})).toEqual([`facts:${USER_ID}`, 'revoke', 'rows', [facts, 'self']]);
+      expect((await run({}, 'admin')).at(-1)).toEqual([facts, 'admin']);
+    });
+
+    it('keeps nothing when the rows did not go', async () => {
+      expect(await run({ gone: false })).toEqual([`facts:${USER_ID}`, 'revoke', 'rows']);
+    });
+
+    it('does not fail the deletion', async () => {
+      expect((await run({ fails: true })).at(-1)).toEqual([facts, 'self']);
+    });
   });
 
   describe('with Cloudflare approvals', () => {
@@ -346,6 +402,8 @@ describe('deleteAccount', () => {
         calls.push(`after:${name}:${list.length}`);
       },
       revokeCloudflareApprovals: async () => {},
+      readHistoryFacts: async () => null,
+      recordDeleted: async () => {},
       ...over,
     });
 
