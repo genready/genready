@@ -57,7 +57,7 @@ export function describeAddDomainError(
       // The top plan: there is nothing to upgrade to.
       if (!next) {
         return {
-          text: `Your ${planDisplayName(plan)} plan is full. Delete a site to add this one, or email kris@genready.ai to talk about more.`,
+          text: `Your ${planDisplayName(plan)} plan is full. Delete a site to add this one, or email support@genready.ai to talk about more.`,
           upgrade: false,
         };
       }
@@ -75,7 +75,7 @@ export function describeAddDomainError(
       return {
         text: selfHost()
           ? 'Another account on this server already has this site.'
-          : 'Another GenReady account has already verified this site. If it is yours, contact kris@genready.ai.',
+          : 'Another GenReady account has already verified this site. If it is yours, contact support@genready.ai.',
         upgrade: false,
       };
     case 'invalid input':

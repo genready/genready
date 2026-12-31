@@ -655,7 +655,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
       if (ensured.reason === 'limit_reached') {
         const next = nextPlanUp(plan)
           ? `or${pricingHint('upgrade at')}`
-          : 'or contact us at kris@genready.ai for more sites.';
+          : 'or contact us at support@genready.ai for more sites.';
         return renderError(
           res,
           402,

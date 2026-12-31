@@ -551,7 +551,7 @@ export async function runVerification(
             ? `${domain.hostname} is already verified in your account. Open it from your Sites list.`
             : isSelfHosted()
               ? `Another account on this server already has ${domain.hostname}.`
-              : `Another GenReady account has already verified ${domain.hostname}. If this site is yours, contact kris@genready.ai.`,
+              : `Another GenReady account has already verified ${domain.hostname}. If this site is yours, contact support@genready.ai.`,
       };
     }
   }

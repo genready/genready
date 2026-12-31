@@ -59,8 +59,11 @@ export default function Support() {
           <>
             Fill in the form below and we'll get back to you as soon as possible. You can also email
             us directly at{' '}
-            <a href="mailto:kris@genready.ai" className="text-blue-700 font-medium hover:underline">
-              kris@genready.ai
+            <a
+              href="mailto:support@genready.ai"
+              className="text-blue-700 font-medium hover:underline"
+            >
+              support@genready.ai
             </a>
             .
           </>
@@ -217,10 +220,10 @@ export default function Support() {
             <p className="text-sm text-slate-600 leading-relaxed">
               We read every message personally. Reach us directly at{' '}
               <a
-                href="mailto:kris@genready.ai"
+                href="mailto:support@genready.ai"
                 className="text-blue-700 font-medium hover:underline"
               >
-                kris@genready.ai
+                support@genready.ai
               </a>
               .
             </p>

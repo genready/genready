@@ -43,7 +43,7 @@ describe('runVerification when another account owns the hostname', () => {
 
     expect(result.status).toBe('failed');
     expect(result.detail).toBe(
-      'Another GenReady account has already verified example.com. If this site is yours, contact kris@genready.ai.',
+      'Another GenReady account has already verified example.com. If this site is yours, contact support@genready.ai.',
     );
     expect(where).toHaveBeenCalledTimes(2);
   });

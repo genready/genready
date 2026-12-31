@@ -44,16 +44,10 @@ export default function Privacy() {
                 </tr>
                 <tr>
                   <td>
-                    <strong>Owner</strong>
-                  </td>
-                  <td>Kristiyan Lukanov</td>
-                </tr>
-                <tr>
-                  <td>
                     <strong>Contact</strong>
                   </td>
                   <td>
-                    <a href="mailto:kris@genready.ai">kris@genready.ai</a>
+                    <a href="mailto:support@genready.ai">support@genready.ai</a>
                   </td>
                 </tr>
               </tbody>
@@ -848,8 +842,8 @@ export default function Privacy() {
             </ul>
             <p>
               To exercise any of these rights, email us at{' '}
-              <a href="mailto:kris@genready.ai">kris@genready.ai</a>. We will respond within 30
-              days.
+              <a href="mailto:support@genready.ai">support@genready.ai</a>. We will respond within
+              30 days.
             </p>
             <p>
               You also have the right to lodge a complaint with a supervisory authority. In
@@ -936,7 +930,7 @@ export default function Privacy() {
             </p>
             <ul>
               <li>
-                <strong>Email:</strong> <a href="mailto:kris@genready.ai">kris@genready.ai</a>
+                <strong>Email:</strong> <a href="mailto:support@genready.ai">support@genready.ai</a>
               </li>
               <li>
                 <strong>Support page:</strong> <a href="/support">genready.ai/support</a>

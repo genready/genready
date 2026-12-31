@@ -329,7 +329,7 @@ describe('the signed-in pages of a self-hosted copy', () => {
   it('account settings say where the agency features are', async () => {
     await open('/profile/account', { '/api/auth/user': ADMIN, '/api/public-settings': CLOSED });
     await vi.waitFor(() => expect(pageText()).toContain('are available in GenReady Cloud'));
-    expect(links()).toContain('mailto:kris@genready.ai');
+    expect(links()).toContain('mailto:support@genready.ai');
     expect(links()).toContain('https://genready.ai/help');
     expect(pageText()).not.toContain('Email preferences');
   }, 60_000);

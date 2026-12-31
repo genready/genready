@@ -21,7 +21,7 @@ export const KEYS_GUIDE_URL =
   'https://github.com/genready/genready/blob/main/docs/self-host/keys.md';
 export const SOURCE_CODE_URL = 'https://github.com/genready/genready';
 /** Who to ask about the features that only GenReady Cloud has. */
-export const CLOUD_CONTACT = 'kris@genready.ai';
+export const CLOUD_CONTACT = 'support@genready.ai';
 export const SELF_HOST_META = 'genready-self-host';
 
 /** For the server only. True in a self-hosted copy: only the exact value `1` turns it on. */

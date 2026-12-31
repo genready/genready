@@ -36,9 +36,9 @@ export default function Refund() {
             <p>To request a refund within the 14-day window, you can either:</p>
             <ul>
               <li>
-                <strong>Email us</strong> at <a href="mailto:kris@genready.ai">kris@genready.ai</a>{' '}
-                with the subject line "Refund request" and the email address associated with your
-                account
+                <strong>Email us</strong> at{' '}
+                <a href="mailto:support@genready.ai">support@genready.ai</a> with the subject line
+                "Refund request" and the email address associated with your account
               </li>
               <li>
                 <strong>Contact Polar</strong> directly through the receipt or invoice email you
@@ -125,7 +125,7 @@ export default function Refund() {
             <p>Questions about refunds or cancellations? We're here to help:</p>
             <ul>
               <li>
-                <strong>Email:</strong> <a href="mailto:kris@genready.ai">kris@genready.ai</a>
+                <strong>Email:</strong> <a href="mailto:support@genready.ai">support@genready.ai</a>
               </li>
               <li>
                 <strong>Support page:</strong> <a href="/support">genready.ai/support</a>
