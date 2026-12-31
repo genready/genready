@@ -3,6 +3,7 @@
  * consent of the user, its top Search Console queries. The query list goes to
  * the caller only: never to the database, a log line or an error message.
  */
+import { MAX_SETUP_PAGES } from '../../../shared/aiTracking';
 import type { SetupSource } from '../../../shared/aiVisibilityTypes';
 import { alpha3ToAlpha2 } from '../../../shared/countryCodes';
 import { pool } from '../../db';
@@ -16,7 +17,6 @@ import {
 } from '../searchConsole/liveData';
 import { hostPageFilter } from '../searchConsole/matching';
 
-const MAX_PAGES = 10;
 const EXCERPT_CHARS = 1500;
 const MAX_QUERIES = 100;
 
@@ -32,21 +32,36 @@ type Page = SetupInputs['pages'][number];
 /** A page with the UTC day of its scan. The day never goes to the LLM. */
 type DatedPage = Page & { day: string | null };
 
-/** The most important pages of the latest complete site analysis. */
-async function readSitePages(domainId: string): Promise<DatedPage[]> {
-  const { rows } = await pool.query<DatedPage>(
-    `SELECT p.url, left(r.markdown_content, $2) AS excerpt,
-            (a.completed_at AT TIME ZONE 'UTC')::date::text AS day
-     FROM site_analysis_pages p
+/** The pages with text of the latest complete site analysis of the domain $1. */
+const SITE_PAGES_SQL = `FROM site_analysis_pages p
      JOIN analysis_reports r ON r.id = p.analysis_report_id
      JOIN site_analyses a ON a.id = p.site_analysis_id
      WHERE p.site_analysis_id = (
          SELECT id FROM site_analyses WHERE domain_id = $1 AND status = 'complete'
          ORDER BY completed_at DESC NULLS LAST LIMIT 1)
-       AND p.status = 'complete' AND r.markdown_content <> ''
-     ORDER BY p.weight DESC, length(p.url), p.url
+       AND p.status = 'complete' AND r.markdown_content <> ''`;
+const SITE_PAGES_DAY_SQL = `(a.completed_at AT TIME ZONE 'UTC')::date::text AS day`;
+/** The most important page first. */
+const SITE_PAGES_ORDER_SQL = 'ORDER BY p.weight DESC, length(p.url), p.url';
+
+/** The most important site pages, or of the chosen ones those that the analysis has. */
+async function readSitePages(domainId: string, chosen?: readonly string[]): Promise<DatedPage[]> {
+  const { rows } = await pool.query<DatedPage>(
+    `SELECT p.url, left(r.markdown_content, $2) AS excerpt, ${SITE_PAGES_DAY_SQL}
+     ${SITE_PAGES_SQL}
+       AND ($4::text[] IS NULL OR p.url = ANY($4::text[]))
+     ${SITE_PAGES_ORDER_SQL}
      LIMIT $3`,
-    [domainId, EXCERPT_CHARS, MAX_PAGES],
+    [domainId, EXCERPT_CHARS, MAX_SETUP_PAGES, chosen ?? null],
+  );
+  return rows;
+}
+
+/** All site pages that the user can choose. Without their text: a site can have thousands. */
+async function listSitePages(domainId: string): Promise<{ url: string; day: string | null }[]> {
+  const { rows } = await pool.query<{ url: string; day: string | null }>(
+    `SELECT p.url, ${SITE_PAGES_DAY_SQL} ${SITE_PAGES_SQL} ${SITE_PAGES_ORDER_SQL}`,
+    [domainId],
   );
   return rows;
 }
@@ -141,23 +156,40 @@ async function readDomain(userId: string, domainId: string): Promise<SetupDomain
   return rows[0];
 }
 
-/** The pages of the newest site analysis, else of the newest page report. */
+interface SetupOptions {
+  useSearchConsole: boolean;
+  reportId?: string;
+  pages?: readonly string[];
+}
+
+/** The chosen pages, else the page of the named report, else the usual pages. */
 async function readPages(
   userId: string,
   domainId: string,
   hostname: string,
-): Promise<{ kind: SetupSource['kind']; pages: DatedPage[] }> {
+  { reportId, pages }: SetupOptions,
+): Promise<DatedPage[]> {
+  if (pages) return readSitePages(domainId, pages);
+  const named = reportId ? await readNamedReport(userId, reportId, hostname) : [];
+  if (named.length > 0) return named;
   const sitePages = await readSitePages(domainId);
-  if (sitePages.length > 0) return { kind: 'site_analysis', pages: sitePages };
-  const report = await readLatestReport(userId, hostname);
-  return { kind: report.length > 0 ? 'page_report' : 'none', pages: report };
+  return sitePages.length > 0 ? sitePages : readLatestReport(userId, hostname);
 }
 
-/** What collectSetupInputs reads, for the setup screen. Never reads Search Console. */
+/** What collectSetupInputs can read, for the setup screen. Never reads Search Console. */
 export async function describeSetupSource(userId: string, domainId: string): Promise<SetupSource> {
   const domain = await readDomain(userId, domainId);
-  const { kind, pages } = await readPages(userId, domainId, domain.hostname);
-  return { kind, day: pages[0]?.day ?? null, pages: pages.map((p) => p.url) };
+  const sitePages = await listSitePages(domainId);
+  if (sitePages.length > 0) {
+    const urls = [...new Set(sitePages.map((p) => p.url))];
+    return { kind: 'site_analysis', day: sitePages[0].day, pages: urls };
+  }
+  const report = await readLatestReport(userId, domain.hostname);
+  return {
+    kind: report.length > 0 ? 'page_report' : 'none',
+    day: report[0]?.day ?? null,
+    pages: report.map((p) => p.url),
+  };
 }
 
 /**
@@ -165,17 +197,16 @@ export async function describeSetupSource(userId: string, domainId: string): Pro
  * Search Console is read only when the caller asks for it AND the profile holds
  * the consent, and not without page text: then no draft is made. A Google error
  * gives no queries and never fails the setup. With `reportId`, the pages are only
- * the page of that report, or the usual pages when the report is gone.
+ * the page of that report, or the usual pages when the report is gone. With `pages`,
+ * only those of them that the newest site analysis has: none when they are all gone.
  */
 export async function collectSetupInputs(
   userId: string,
   domainId: string,
-  opts: { useSearchConsole: boolean; reportId?: string },
+  opts: SetupOptions,
 ): Promise<SetupInputs> {
   const domain = await readDomain(userId, domainId);
-  const named = opts.reportId ? await readNamedReport(userId, opts.reportId, domain.hostname) : [];
-  const dated =
-    named.length > 0 ? named : (await readPages(userId, domainId, domain.hostname)).pages;
+  const dated = await readPages(userId, domainId, domain.hostname, opts);
   const pages = dated.map(({ url, excerpt }) => ({ url, excerpt }));
   const searchConsole =
     opts.useSearchConsole && domain.consent && pages.length > 0

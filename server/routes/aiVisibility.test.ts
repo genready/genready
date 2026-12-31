@@ -449,6 +449,36 @@ describe('POST setup', () => {
     expect(h.trackEvent).not.toHaveBeenCalled();
   });
 
+  it('gives the chosen pages to the setup', async () => {
+    const pages = ['https://example.com/a'];
+    expect((await setup({ body: { useSearchConsole: false, pages } })).status).toBe(200);
+    expect(h.collectSetupInputs).toHaveBeenCalledWith(user, domainId, {
+      useSearchConsole: false,
+      pages,
+    });
+  });
+
+  it('refuses a list of pages that is empty, too long or not a list', async () => {
+    const eleven = Array.from({ length: 11 }, (_, i) => `https://example.com/${i}`);
+    for (const pages of [[], eleven, 'x', [''], [1]]) {
+      const res = await setup({ body: { useSearchConsole: false, pages } });
+      expect(res.status, JSON.stringify(pages)).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    }
+    expect(h.collectSetupInputs).not.toHaveBeenCalled();
+  });
+
+  it('is 409 PAGES_CHANGED when no chosen page is in the newest scan', async () => {
+    h.collectSetupInputs.mockResolvedValue({ ...INPUTS, pages: [] });
+    const res = await setup({
+      body: { useSearchConsole: false, pages: ['https://example.com/gone'] },
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('PAGES_CHANGED');
+    expect(h.draftSetup).not.toHaveBeenCalled();
+    expect(h.trackEvent).not.toHaveBeenCalled();
+  });
+
   it('is 503 LLM_UNAVAILABLE without an LLM, and stores no consent', async () => {
     h.createTrackingLlm.mockReturnValue(null);
     const res = await setup({ body: { useSearchConsole: true } });

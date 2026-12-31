@@ -201,6 +201,28 @@ describe('collectSetupInputs', () => {
     expect(inputs.pages).toEqual([PAGE]);
   });
 
+  it('reads only the chosen pages', async () => {
+    database({ site: [PAGE] });
+    const out = await collectSetupInputs('u1', 'd1', {
+      useSearchConsole: false,
+      pages: [PAGE.url],
+    });
+    expect(out.pages).toEqual([PAGE]);
+    const [, params] = h.query.mock.calls.find(([t]) => t.includes('FROM site_analysis_pages'))!;
+    expect(params).toContainEqual([PAGE.url]);
+  });
+
+  it('gives no page when the chosen pages are gone, and never falls back to a report', async () => {
+    database({ consent: true, site: [], report: [REPORT] });
+    const out = await collectSetupInputs('u1', 'd1', {
+      useSearchConsole: true,
+      pages: ['https://example.com/gone'],
+    });
+    expect(out.pages).toEqual([]);
+    expect(h.query.mock.calls.some(([t]) => t.includes('FROM analysis_reports r'))).toBe(false);
+    expect(h.loadTarget).not.toHaveBeenCalled();
+  });
+
   it('reads no Search Console data when there is no page', async () => {
     database({ consent: true, site: [], report: [] });
     google(['coffee'], ['bgr']);
@@ -234,6 +256,13 @@ describe('describeSetupSource', () => {
       day: '2026-12-12',
       pages: ['https://example.com/', 'https://example.com/pricing'],
     });
+  });
+
+  it('names each address once and reads no page text', async () => {
+    database({ site: [dated(PAGE, '2026-12-12'), dated(PAGE, '2026-12-12')] });
+    expect((await describeSource()).pages).toEqual([PAGE.url]);
+    const [text] = h.query.mock.calls.find(([t]) => t.includes('FROM site_analysis_pages'))!;
+    expect(text).not.toContain('left(');
   });
 
   it('names the page report when there is no site analysis', async () => {

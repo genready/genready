@@ -37,6 +37,8 @@ export const DEFAULT_COUNTRY = 'US';
 export const MAX_TRACK_PROMPTS = 25;
 /** The setup suggests fewer than the maximum, so the user has free places for own prompts. */
 export const SETUP_PROMPTS = 20;
+/** The setup reads at most this many pages. The first ones are selected at the start. */
+export const MAX_SETUP_PAGES = 10;
 export const MAX_BRANDED_PROMPTS = 5;
 export const SNAPSHOT_PROMPTS = 5;
 export const MAX_PROMPT_CHARS = 300;
