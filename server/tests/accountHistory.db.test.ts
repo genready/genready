@@ -225,6 +225,10 @@ describe.skipIf(!RUN)('account history on a real database', { timeout: TIMEOUT_M
     const kept = await query<Row>(m.sql`
       SELECT * FROM account_history WHERE id IN (${ids[0]}, ${ids[1]})`);
     expect(kept.map((row) => row.user_id)).toEqual([null, null]);
+    // Only the day stays: an exact time leads to the order in the payment service.
+    const [deleted] = await deletedSince(before);
+    for (const row of [...kept, deleted])
+      expect(new Date(row.created_at).toISOString()).toMatch(/T00:00:00\.000Z$/);
     expect(await deletedSince(before)).toEqual([
       expect.objectContaining({
         user_id: null,
@@ -249,7 +253,11 @@ describe.skipIf(!RUN)('account history on a real database', { timeout: TIMEOUT_M
     expect(await deletedSince(before)).toEqual([]);
 
     await query(m.sql`UPDATE users SET created_via = 'wordpress' WHERE id = ${userId}`);
+    await record('signup', { detail: 'wordpress' });
+    const [{ id }] = await rowsOf(userId);
     expect(await m.cleanup.defaultCleanupDeps.deleteRows(userId, new Date())).toBe(true);
+    const [signup] = await query<Row>(m.sql`SELECT * FROM account_history WHERE id = ${id}`);
+    expect(new Date(signup.created_at).toISOString()).toMatch(/T00:00:00\.000Z$/);
     expect(await deletedSince(before)).toEqual([
       expect.objectContaining({ detail: 'unclaimed', from_plan: 'free', paid: false }),
     ]);
@@ -281,6 +289,8 @@ describe.skipIf(!RUN)('account history on a real database', { timeout: TIMEOUT_M
         detail: 'backfill',
         account_age_days: 17,
       });
+      // A payment that we only suppose looks different from a real one.
+      expect(rows[2].detail).toBe('backfill');
 
       expect(await m.backfill({ write: true, ...only(userId) })).toEqual({
         signup: 0,
@@ -288,6 +298,35 @@ describe.skipIf(!RUN)('account history on a real database', { timeout: TIMEOUT_M
         first_payment: 0,
       });
       expect(await rowsOf(userId)).toHaveLength(3);
+    });
+
+    // Between the deploy and the backfill the webhooks already write rows.
+    it('adds the start and the payment of a customer who changed the plan after the deploy', async () => {
+      userId = await newUser(20, 'pro3');
+      await record('plan_changed', { fromPlan: 'pro1', toPlan: 'pro3' });
+      await m.backfill({ write: true, ...only(userId) });
+      const rows = await rowsOf(userId);
+      expect(rows.map((row) => [row.kind, row.from_plan, row.to_plan, row.detail])).toEqual([
+        ['plan_changed', 'pro1', 'pro3', null],
+        ['signup', null, null, 'password'],
+        ['plan_changed', 'free', 'pro1', 'backfill'],
+        ['first_payment', null, null, 'backfill'],
+      ]);
+    });
+
+    it('leaves a customer alone who started after the deploy', async () => {
+      userId = await newUser(20, 'pro1');
+      await record('plan_changed', { fromPlan: 'free', toPlan: 'pro1' });
+      expect(await m.backfill({ write: false, ...only(userId) })).toEqual({
+        signup: 1,
+        plan_changed: 0,
+        first_payment: 0,
+      });
+    });
+
+    it('takes a login that an invite made for no sign-up', async () => {
+      await query(m.sql`UPDATE users SET created_via = 'invite' WHERE id = ${userId}`);
+      expect((await m.backfill({ write: false, ...only(userId) })).signup).toBe(0);
     });
 
     it('gives a trial no payment, a free account no plan, and names the sign-up', async () => {

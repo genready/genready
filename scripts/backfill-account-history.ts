@@ -1,14 +1,16 @@
 /**
  * Gives each account the rows of account_history from before the table: the
  * sign-up, and for a paid plan its start and the first payment. An account that
- * has the row already gets no second one.
+ * has the row already gets no second one. A login that an invite made is no
+ * sign-up: the live code does not count it either.
  *
  *   S="npx tsx --env-file=.env scripts/backfill-account-history.ts"
  *   $S            prints the count for each kind and writes nothing
  *   $S --write    writes the rows
  *
- * Compare the first payments with Polar: a plan that an admin gave away looks
- * the same as a paid one.
+ * Run it directly after the deploy: a renewal before it looks like a first
+ * payment. Then compare the payments with the detail "backfill" with Polar: a
+ * plan that an admin gave away looks the same as a paid one.
  */
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -47,7 +49,14 @@ export async function backfillAccountHistory({
       })
       .from(users)
       .where(onlyUsers && inArray(users.id, onlyUsers)),
-    db.select({ userId: accountHistory.userId, kind: accountHistory.kind }).from(accountHistory),
+    db
+      .select({
+        userId: accountHistory.userId,
+        kind: accountHistory.kind,
+        fromPlan: accountHistory.fromPlan,
+      })
+      .from(accountHistory)
+      .orderBy(accountHistory.id),
     db
       .select({ userId: appEvents.userId, at: appEvents.createdAt })
       .from(appEvents)
@@ -55,41 +64,41 @@ export async function backfillAccountHistory({
       .orderBy(desc(appEvents.createdAt)),
     internalUserIds(),
   ]);
-  const has = new Set(known.map((row) => `${row.userId} ${row.kind}`));
   const now = new Date();
 
   const rows = accounts.flatMap((user): Row[] => {
-    const row = (kind: keyof Counts, createdAt: Date, more: Partial<Row> = {}): Row[] =>
-      has.has(`${user.id} ${kind}`)
-        ? []
-        : [
-            {
-              userId: user.id,
-              kind,
-              createdAt,
-              accountAgeDays: fullDays(user.createdAt, createdAt),
-              internal: ours.includes(user.id),
-              ...more,
-            },
-          ];
+    const own = known.filter((entry) => entry.userId === user.id);
+    const has = (kind: keyof Counts) => own.some((entry) => entry.kind === kind);
+    const row = (kind: keyof Counts, createdAt: Date, more: Partial<Row>): Row => ({
+      userId: user.id,
+      kind,
+      createdAt,
+      accountAgeDays: fullDays(user.createdAt, createdAt),
+      internal: ours.includes(user.id),
+      ...more,
+    });
     const method =
       user.createdVia === 'wordpress' ? 'wordpress' : user.googleId ? 'google' : 'password';
-    const signup = row('signup', user.createdAt, { detail: method });
-    if (!isPaidPlan(user.plan) || has.has(`${user.id} plan_changed`)) return signup;
+    const signup =
+      user.createdVia === 'invite' || has('signup')
+        ? []
+        : [row('signup', user.createdAt, { detail: method })];
+    // A change from `free` is the start of the plan. Another one is only an upgrade after the deploy.
+    const changes = own.filter((entry) => entry.kind === 'plan_changed');
+    if (!isPaidPlan(user.plan) || changes.some((change) => change.fromPlan === 'free'))
+      return signup;
 
     const started = starts.find((event) => event.userId === user.id)?.at ?? user.updatedAt;
     const trial = user.trialEndsAt !== null && user.trialEndsAt > now;
-    return [
-      ...signup,
-      ...row('plan_changed', started, {
-        fromPlan: 'free',
-        toPlan: user.plan,
-        trial,
-        paid: false,
-        detail: 'backfill',
-      }),
-      ...(trial ? [] : row('first_payment', started)),
-    ];
+    const start = row('plan_changed', started, {
+      fromPlan: 'free',
+      toPlan: changes[0]?.fromPlan ?? user.plan,
+      trial,
+      paid: false,
+      detail: 'backfill',
+    });
+    const payment = row('first_payment', started, { detail: 'backfill' });
+    return [...signup, start, ...(trial || has('first_payment') ? [] : [payment])];
   });
 
   if (write) {

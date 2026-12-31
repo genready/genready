@@ -1,9 +1,10 @@
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, sql } from 'drizzle-orm';
 import { accountHistory } from '@shared/schemas/analytics';
 import { analysisReports } from '@shared/schemas/reports';
 import { users } from '@shared/schemas/auth';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { db } from '../db';
+import type { DbExecutor } from '../dbExecutor';
 import { withKeyLock } from '../utils/keyedLock';
 import { errorKind } from '../utils/logSafeError';
 import { internalUserIds } from './internalAccounts';
@@ -182,17 +183,30 @@ export async function readDeletionFacts(userId: string): Promise<DeletionFacts |
   }
 }
 
-/** Keeps that an account went away, without its ID. */
+/**
+ * Leaves only the day of each row of an account that goes away. The exact time
+ * of a payment would lead to the order, and so to the person. Call it in the
+ * transaction that deletes the account.
+ */
+export async function keepOnlyDays(tx: DbExecutor, userId: string): Promise<void> {
+  await tx
+    .update(accountHistory)
+    .set({ createdAt: sql`date_trunc('day', ${accountHistory.createdAt}, 'UTC')` })
+    .where(eq(accountHistory.userId, userId));
+}
+
+/** Keeps that an account went away, and the day, without its ID. */
 export async function recordAccountDeleted(
   facts: DeletionFacts | null,
   by: DeletedBy,
 ): Promise<void> {
   if (!facts) return;
   const { plan, ...rest } = facts;
+  const createdAt = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS);
   try {
     await db
       .insert(accountHistory)
-      .values({ ...rest, kind: 'deleted', fromPlan: plan, detail: by });
+      .values({ ...rest, kind: 'deleted', fromPlan: plan, detail: by, createdAt });
   } catch (error) {
     logFailure('a deletion was not stored', error);
   }

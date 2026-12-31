@@ -40,6 +40,7 @@ import {
 import { securityLogs } from '@shared/schemas/security';
 import { appEvents } from '@shared/schemas/analytics';
 import { db, pool } from './db';
+import { keepOnlyDays } from './services/accountHistory';
 import { appSettingsStore } from './services/appSettingsStore';
 import type { PoolClient } from './dbTypes';
 import { eq, ne, sql, desc, and, isNull, isNotNull, lt, gte, type SQL } from 'drizzle-orm';
@@ -279,6 +280,8 @@ export class DatabaseStorage implements IStorage {
       // holds their data cascades from users (verified against production).
       // security_logs keeps its documented 90-day retention and nulls instead.
       await tx.delete(appEvents).where(eq(appEvents.userId, id));
+      // The history of the account stays without its ID.
+      await keepOnlyDays(tx, id);
       const deleted = await tx.delete(users).where(eq(users.id, id)).returning({ id: users.id });
       return deleted.length === 1;
     });

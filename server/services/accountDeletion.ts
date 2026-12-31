@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { storage } from '../storage';
 import { deleteCustomerByExternalId, getCustomerState, revokeSubscription } from './polarService';
+import { withKeyLock } from '../utils/keyedLock';
 import { removeCachedPdfsForUser } from '../utils/pdfCache';
 import { agencyName } from '../utils/pdfBranding';
 import type { MembershipRow } from '../ee/membership';
@@ -228,7 +229,6 @@ export async function deleteAccount(
   deps: AccountDeletionDeps = defaultDeps,
   by: DeletedBy = 'self',
 ): Promise<void> {
-  const facts = await deps.readHistoryFacts(user.id);
   // The team rows go with the user row, so read them first.
   // A failed read must not block deletion: the foreign key cascade still ends
   // the access, and at worst the members miss the owner_deleted email.
@@ -242,9 +242,17 @@ export async function deleteAccount(
   const agency = agencyName(user);
 
   await revokeCloudflare(user.id, deps);
-  const deleted = await deps.deleteUserRows(user.id);
-  if (!deleted) throw new Error(`Account ${user.id} was not deleted`);
-  await deps.recordDeleted(facts, by).catch(() => {});
+  // The routes end the subscription first, and Polar tells us about it at any
+  // moment from then on. Under the locks of storePlan and of the history the end
+  // of the plan is in one row: before this in that of the webhook, after it here.
+  await withKeyLock(`plan:${user.id}`, () =>
+    withKeyLock(`history:${user.id}`, async () => {
+      const facts = await deps.readHistoryFacts(user.id);
+      const deleted = await deps.deleteUserRows(user.id);
+      if (!deleted) throw new Error(`Account ${user.id} was not deleted`);
+      await deps.recordDeleted(facts, by).catch(() => {});
+    }),
+  );
 
   // The account is gone. A failed notice must not turn that into an error.
   try {

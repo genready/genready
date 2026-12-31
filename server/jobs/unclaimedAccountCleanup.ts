@@ -19,7 +19,7 @@ import {
   revokeAllSubscriptions,
   type SubscriptionCheck,
 } from '../services/accountDeletion';
-import { readDeletionFacts, recordAccountDeleted } from '../services/accountHistory';
+import { keepOnlyDays, readDeletionFacts, recordAccountDeleted } from '../services/accountHistory';
 import { removeCachedPdfsForUser } from '../utils/pdfCache';
 import {
   purgeExpiredScanTokens,
@@ -76,6 +76,7 @@ async function deleteUnclaimedRows(userId: string, cutoff: Date): Promise<boolea
   try {
     await db.transaction(async (tx) => {
       await tx.delete(appEvents).where(eq(appEvents.userId, userId));
+      await keepOnlyDays(tx, userId);
       const gone = await unclaimedDeleteQuery(tx, userId, cutoff);
       if (gone.length !== 1) tx.rollback();
     });

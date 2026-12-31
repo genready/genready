@@ -2,6 +2,7 @@ import { eq, inArray, or, sql } from 'drizzle-orm';
 import { users } from '@shared/schemas/auth';
 import { db } from '../db';
 import { isSelfHosted } from '../selfHost/mode';
+import { errorKind } from '../utils/logSafeError';
 
 const KEEP_MS = 5 * 60_000;
 
@@ -56,7 +57,8 @@ export async function internalUserIds(): Promise<string[]> {
     return await current.ids;
   } catch (err) {
     if (cached === current) cached = null;
-    console.error('[analytics] Could not read the internal accounts:', (err as Error)?.message);
+    // The message of a database error has the addresses of the setting.
+    console.error(`[analytics] Could not read the internal accounts: ${errorKind(err)}`);
     return [];
   }
 }

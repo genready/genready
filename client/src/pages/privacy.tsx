@@ -584,10 +584,10 @@ export default function Privacy() {
               </li>
               <li>
                 <strong>Legitimate interest</strong> (Art. 6(1)(f)) - security, fraud prevention,
-                improving the service through the analytics described in sections 2.4 and 2.5,
-                publishing aggregated, anonymous research about scanned pages (section 3), and
-                checking that a visit comes from the real bot (section{' '}
-                <a href="#cloudflare">2.10</a>)
+                improving the service through the analytics described in sections 2.4 and 2.5 and
+                the history of accounts (section 7), publishing aggregated, anonymous research about
+                scanned pages (section 3), and checking that a visit comes from the real bot
+                (section <a href="#cloudflare">2.10</a>)
               </li>
               <li>
                 <strong>Consent</strong> (Art. 6(1)(a)) - where you voluntarily provide data, such
@@ -774,19 +774,21 @@ export default function Privacy() {
             </p>
             <p>
               If nobody sets the password of an account that the WordPress plugin created within 30
-              days, we delete the account and all its data.
+              days, we delete the account and all its data, except the history below.
             </p>
             <p>
               Product analytics (section 2.5) are kept for 12 months and then deleted automatically.
             </p>
             <p>
-              We keep a short history of each account: when it started, each change of plan, the
-              first payment, a cancellation with the reason you chose from the list, and the
-              deletion. We need it to count how many accounts stay, so the 12-month limit does not
-              apply to it. When you delete your account, we remove your account ID from this
-              history. What stays are the dates, the plan names, the reason, whether you paid, the
-              age of the account and the number of finished scans, without your name or email
-              address.
+              We keep a short history of each account: when it started and how you signed up, each
+              change of plan and whether it was a trial, the first payment, a cancellation with the
+              reason you chose from the list, and the deletion. We need it to count how many
+              accounts stay, so the 12-month limit does not apply to it. When you delete your
+              account, we remove your account ID from this history and shorten each time to the day.
+              What stays are those facts, the plan names, whether you paid, the days on the plan,
+              the age of the account, the number of finished scans, who deleted the account (you,
+              our team or the automatic cleanup), and whether it was an account of our team. Your
+              name and email address are not in it.
             </p>
             <p>
               Google Search Console data (section 2.9) is kept until you disconnect the Google
