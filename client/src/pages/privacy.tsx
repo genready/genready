@@ -170,12 +170,14 @@ export default function Privacy() {
             </ul>
             <p>With each of these events we store:</p>
             <ul>
-              <li>The time, and your browser's user agent string</li>
+              <li>The time, and the user agent string of your browser or AI agent</li>
               <li>
                 Your IP address with the last part removed (for example <code>203.0.113.0</code>),
                 so it no longer points to a single connection
               </li>
-              <li>Your account ID, if you are signed in</li>
+              <li>
+                Your account ID, if you are signed in or use an API key or a connected AI agent
+              </li>
               <li>
                 The kind of visitor: a person, an AI agent, a bot or our own team. We tell them
                 apart by the account, the name your browser sends, and whether software controls the

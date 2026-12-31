@@ -25,9 +25,15 @@ describe('McpToolsCard', () => {
   it('has one row for each tool with its numbers', () => {
     const cells = [...render(TOOLS).matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map(([, text]) => text);
     expect(cells).toEqual([
-      ...['get_report', '41', '3', '6', '0.2 s'],
+      ...['get_report', '41', '3', '6', '180 ms'],
       ...['analyze_website', '12', '0', '4', '21.5 s'],
     ]);
+  });
+
+  it('says that a refusal counts as an error', () => {
+    expect(render(TOOLS)).toContain(
+      'An error can be a refusal: a wrong ID, a missing scope or no credits.',
+    );
   });
 
   it('says so when no agent called a tool', () => {

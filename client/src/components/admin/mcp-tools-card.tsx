@@ -7,6 +7,8 @@ export interface McpTools {
   tools: { tool: string; calls: number; errors: number; accounts: number; medianMs: number }[];
 }
 
+const duration = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+
 const NUMBER_CELL = 'pl-4 text-right tabular-nums';
 
 function ToolTable({ tools }: { tools: McpTools['tools'] }) {
@@ -29,7 +31,7 @@ function ToolTable({ tools }: { tools: McpTools['tools'] }) {
               <td className={NUMBER_CELL}>{calls}</td>
               <td className={NUMBER_CELL}>{errors}</td>
               <td className={NUMBER_CELL}>{accounts}</td>
-              <td className={NUMBER_CELL}>{`${(medianMs / 1000).toFixed(1)} s`}</td>
+              <td className={NUMBER_CELL}>{duration(medianMs)}</td>
             </tr>
           ))}
         </tbody>
@@ -48,7 +50,10 @@ export function McpToolsCard() {
     <Card>
       <CardHeader>
         <CardTitle>MCP tools (30 days)</CardTitle>
-        <CardDescription>The tools that AI agents called, without our own accounts</CardDescription>
+        <CardDescription>
+          The tools that AI agents called, without our own accounts. An error can be a refusal: a
+          wrong ID, a missing scope or no credits.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading && <p className="text-sm text-slate-500">Loading…</p>}

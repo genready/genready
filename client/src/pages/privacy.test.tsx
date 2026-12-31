@@ -25,6 +25,14 @@ describe('Privacy policy', () => {
     expect(html).toContain('Errors on our server');
   });
 
+  it('says that a call of an agent is stored with the account and its user agent', () => {
+    const text = html.replace(/\s+/g, ' ');
+    expect(text).toContain('the user agent string of your browser or AI agent');
+    expect(text).toContain(
+      'Your account ID, if you are signed in or use an API key or a connected AI agent',
+    );
+  });
+
   // The events of shared/analyticsEvents.ts, and what recordSignup adds.
   it('names what the product analytics record', () => {
     const text = html.replace(/\s+/g, ' ');
