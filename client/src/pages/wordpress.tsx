@@ -22,7 +22,7 @@ import { JsonLd } from '@/components/json-ld';
  * hero and the install section then link to WP_ORG_URL and show the steps.
  */
 const WP_ORG_LIVE = true;
-const SOURCE_URL = 'https://github.com/odb366/genready-wordpress-plugin';
+const SOURCE_URL = 'https://github.com/genready/genready-wordpress-plugin';
 
 const INSTALL = wordpressInstallState({
   live: WP_ORG_LIVE,
@@ -520,7 +520,7 @@ export default function WordPressPlugin() {
               <p className="mt-6 text-[15px] text-slate-600">
                 Source code:{' '}
                 <a href={SOURCE_URL} className={`${TEXT_LINK} break-all`} rel="noopener">
-                  github.com/odb366/genready-wordpress-plugin
+                  github.com/genready/genready-wordpress-plugin
                 </a>
               </p>
             </div>

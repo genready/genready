@@ -66,6 +66,8 @@ describe('WordPress page', () => {
 
   it('links to the plugin in the WordPress.org directory and shows the install steps', () => {
     expect(html).toContain('href="https://wordpress.org/plugins/genready/"');
+    expect(html).toContain('href="https://github.com/genready/genready-wordpress-plugin"');
+    expect(html).not.toContain('github.com/odb366');
     expect(text).toContain('GenReady is free in the WordPress.org plugin directory.');
     expect(text).toContain('Click Install, then Activate.');
     expect(text).not.toContain('is coming to');

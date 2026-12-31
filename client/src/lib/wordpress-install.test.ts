@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { wordpressInstallState } from './wordpress-install';
 
 const WP_ORG_URL = 'https://wordpress.org/plugins/genready/';
-const SOURCE_URL = 'https://github.com/odb366/genready-wordpress-plugin';
+const SOURCE_URL = 'https://github.com/genready/genready-wordpress-plugin';
 
 describe('wordpressInstallState', () => {
   describe('before the plugin is on WordPress.org', () => {
