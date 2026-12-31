@@ -95,54 +95,50 @@ describe('POST /api/events campaign tags', () => {
   });
 });
 
-// Security audit run-3: the anonymous beacon stored any data object up to the
-// 100 KB body limit for 12 months. Data above 2 KB is now dropped.
-describe('POST /api/events data size', () => {
-  it('drops a data object above 2 KB but keeps the event', async () => {
-    const res = await request(makeApp())
-      .post('/api/events')
-      .send({ event: 'page_view', data: { x: 'a'.repeat(95_000) } });
+const ID = '3f2b8c1e-5a47-4d0b-9c36-7e1f0a2b4c5d';
+const send = (body: object) => request(makeApp()).post('/api/events').send(body);
+
+// Security audit run-3: the anonymous beacon stored any data object for 12
+// months. Now the catalog (shared/analyticsEvents.ts) names each field.
+describe('POST /api/events stores only the fields of the catalog', () => {
+  it('leaves out a field without a name in the catalog', async () => {
+    const data = { reportId: ID, url: 'https://x.test/secret', x: 'a'.repeat(50_000) };
+    const res = await send({ event: 'report_viewed', data });
 
     expect(res.status).toBe(202);
-    expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({});
+    expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({ reportId: ID });
   });
 
-  it('keeps a normal data object', async () => {
-    const url = `https://example.com/${'p'.repeat(1500)}`;
-    await request(makeApp())
-      .post('/api/events')
-      .send({ event: 'scan_started', data: { url, domain: 'example.com' } });
-
-    expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({ url, domain: 'example.com' });
-  });
-});
-
-// The upgrade cards and the AI bot section fire these events. Without them in the allow list the
-// beacon got a 400 and nothing was counted.
-describe('POST /api/events upgrade prompt and AI bot events', () => {
   it.each([
-    'search_console_upgrade_prompt_seen',
-    'ai_visibility_upgrade_prompt_seen',
-    'ai_snapshot_offer_shown',
-    'ai_bots_upgrade_prompt_seen',
-    'ai_bots_refused_shown',
-    'ai_bots_block_marked_intentional',
-  ])('accepts %s', async (event) => {
-    const res = await request(makeApp()).post('/api/events').send({ event });
+    ['signup_gate_shown', { reason: 'anon_daily_cap' }],
+    ['pdf_downloaded', { kind: 'page' }],
+    ['upgrade_prompt_shown', { feature: 'ai_bots' }],
+    ['urgency_panel_shown', { reportId: ID, triggers: 'robots,issues' }],
+    ['ai_snapshot_offer_shown', { reportId: ID, state: 'sign_up' }],
+    ['ai_bots_refused_shown', { domainId: ID, bot: 'GPTBot' }],
+  ])('accepts %s', async (event, data) => {
+    const res = await send({ event, data });
 
     expect(res.status).toBe(202);
-    expect(mockTrackEvent).toHaveBeenCalledWith(expect.objectContaining({ eventType: event }));
+    expect(mockTrackEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: event, eventData: data }),
+    );
   });
 });
 
-describe('POST /api/events urgency panel events', () => {
-  it.each(['urgency_panel_shown', 'urgency_panel_clicked'])('accepts %s', async (event) => {
-    const res = await request(makeApp())
-      .post('/api/events')
-      .send({ event, data: { reportId: 'abc', triggers: 'robots,issues' } });
+describe('POST /api/events refuses what is not an event of the browser', () => {
+  it.each([
+    // An old tab still sends these two. The server counts them now.
+    ['scan_started', { url: 'https://x.test' }],
+    ['pricing_viewed', undefined],
+    ['mcp_tool_call', undefined],
+    ['ai_bots_upgrade_prompt_seen', undefined],
+    ['constructor', undefined],
+  ])('answers 400 to %s', async (event, data) => {
+    const res = await send({ event, data });
 
-    expect(res.status).toBe(202);
-    expect(mockTrackEvent).toHaveBeenCalledWith(expect.objectContaining({ eventType: event }));
+    expect(res.status).toBe(400);
+    expect(mockTrackEvent).not.toHaveBeenCalled();
   });
 });
 
@@ -153,12 +149,12 @@ describe('POST /api/events invite tokens', () => {
       .post('/api/events')
       .send({
         event: 'page_view',
-        data: { path: `/invite/${token}`, url: `https://genready.ai/invite/${token}?a=1` },
+        data: { path: `/invite/${token}`, referrer: `https://genready.ai/invite/${token}?a=1` },
       });
     expect(res.status).toBe(202);
     const stored = mockTrackEvent.mock.calls[0][0].eventData;
     expect(stored.path).toBe('/invite/:token');
-    expect(stored.url).toBe('https://genready.ai/invite/:token?a=1');
+    expect(stored.referrer).toBe('https://genready.ai/invite/:token');
     expect(JSON.stringify(mockTrackEvent.mock.calls[0][0])).not.toContain(token);
   });
 });
@@ -167,12 +163,16 @@ describe('POST /api/events referrer', () => {
   it.each([
     ['http://app.test/reset-password?token=made-up', 'http://app.test/reset-password'],
     ['https://news.example/post?id=1', 'https://news.example/post'],
-    [null, null],
   ])('stores %s as %s', async (referrer, stored) => {
     await request(makeApp())
       .post('/api/events')
       .set('Host', 'app.test')
       .send({ event: 'page_view', data: { path: '/', referrer } });
     expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({ path: '/', referrer: stored });
+  });
+
+  it('stores no referrer when there is none', async () => {
+    await send({ event: 'page_view', data: { path: '/', referrer: null } });
+    expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({ path: '/' });
   });
 });

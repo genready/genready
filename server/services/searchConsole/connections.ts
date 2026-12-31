@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { decryptSecret, encryptSecret } from '../../lib/crypto';
+import type { ServerEvent } from '@shared/analyticsEvents';
 import { domains } from '@shared/schemas/domains';
 import {
   searchConsoleConnections,
@@ -224,7 +225,7 @@ async function activeProperties(
   );
 }
 
-function track(userId: string, eventType: string, eventData: Record<string, unknown>): void {
+function track(userId: string, eventType: ServerEvent, eventData: Record<string, unknown>): void {
   trackEvent({ userId, eventType, eventData }).catch((err) =>
     console.warn(`[search-console] trackEvent ${eventType} failed: ${(err as Error)?.name}`),
   );

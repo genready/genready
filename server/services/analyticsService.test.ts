@@ -142,7 +142,7 @@ describe('getHelpInsights', () => {
 });
 
 describe('trackEventOnce', () => {
-  const event = { userId: 'u1', eventType: 'seen' };
+  const event = { userId: 'u1', eventType: 'ai_snapshot_seen' as const };
   beforeEach(() => {
     resetEventsSentOnce();
     // Skips the canned results, so the lookup finds no event.

@@ -11,6 +11,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import type { ServerEvent } from '@shared/analyticsEvents';
 import type { SnapshotOffer } from '@shared/aiVisibilityTypes';
 import { authenticateToken, optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
 import { errorLabel } from '../services/aiTracking/queue';
@@ -61,7 +62,11 @@ const noSuchReport = (res: Response) =>
   apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such report.');
 
 /** Never delays or fails the answer. */
-function countOnce(req: AuthenticatedRequest, eventType: string, { site }: SnapshotOffer): void {
+function countOnce(
+  req: AuthenticatedRequest,
+  eventType: ServerEvent,
+  { site }: SnapshotOffer,
+): void {
   if (!req.account) return;
   trackEventOnce({
     userId: req.account.actorId,

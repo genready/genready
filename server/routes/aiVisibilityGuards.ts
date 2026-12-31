@@ -7,6 +7,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import type { ServerEvent } from '@shared/analyticsEvents';
 import type { Domain } from '@shared/schemas/domains';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { aiTrackingState } from '../services/aiTracking/config';
@@ -151,7 +152,7 @@ export function sendEvent(
   send: typeof trackEventOnce,
   req: AuthenticatedRequest,
   res: Response,
-  eventType: string,
+  eventType: ServerEvent,
 ): void {
   send({
     userId: req.account!.actorId,

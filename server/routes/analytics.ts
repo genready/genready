@@ -17,12 +17,8 @@ import { getClientErrorInsights, getHelpInsights, trackEvent } from '../services
 import { getFunnel, getReferrers } from '../services/adminFunnel';
 import { internalUserIds } from '../services/internalAccounts';
 import { requestSignals } from '../services/traffic';
-import {
-  HELP_FEEDBACK_EVENT,
-  HELP_SEARCH_CLICK_EVENT,
-  HELP_SEARCH_EVENT,
-  checkHelpEventData,
-} from '@shared/helpEvents';
+import { isBrowserEvent, pickEventData } from '@shared/analyticsEvents';
+import { checkHelpEventData } from '@shared/helpEvents';
 import { pickUtm } from '@shared/utm';
 import { recordedAddress } from '@shared/pageAddress';
 import { redactSecretPathsDeep } from '@shared/redactSecretPath';
@@ -32,29 +28,6 @@ const router = Router();
 
 /** The window of the funnel and of the sources, in days. */
 const FUNNEL_DAYS = 30;
-
-export const ALLOWED_EVENTS = new Set([
-  'page_view',
-  'report_viewed',
-  'pricing_viewed',
-  'scan_started',
-  'scan_completed',
-  'signup_completed',
-  'report_shared',
-  'plan_viewed',
-  'recommendation_clicked',
-  'search_console_upgrade_prompt_seen',
-  'ai_visibility_upgrade_prompt_seen',
-  'ai_snapshot_offer_shown',
-  'ai_bots_upgrade_prompt_seen',
-  'ai_bots_refused_shown',
-  'ai_bots_block_marked_intentional',
-  'urgency_panel_shown',
-  'urgency_panel_clicked',
-  HELP_SEARCH_EVENT,
-  HELP_SEARCH_CLICK_EVENT,
-  HELP_FEEDBACK_EVENT,
-]);
 
 const eventsLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -68,14 +41,6 @@ const eventsLimiter = rateLimit({
   },
 });
 
-// The beacon is anonymous and rows stay 12 months, so free-form data is kept
-// only up to 2 KB (security audit run-3). Real events send a URL or a path.
-const MAX_EVENT_DATA_BYTES = 2048;
-const capEventData = (data: unknown): unknown => {
-  if (typeof data !== 'object' || data === null) return data;
-  return Buffer.byteLength(JSON.stringify(data)) > MAX_EVENT_DATA_BYTES ? {} : data;
-};
-
 router.post(
   '/api/events',
   optionalAuthenticateToken as any,
@@ -85,22 +50,21 @@ router.post(
     const event = typeof req.body?.event === 'string' ? req.body.event.trim() : '';
     const data = req.body?.data;
 
-    if (!event || !ALLOWED_EVENTS.has(event)) {
+    if (!isBrowserEvent(event)) {
       return res.status(400).json({ message: 'Invalid event type' });
     }
 
     // Help events feed an admin report, so their data is schema-checked and
-    // the search text redacted; every other event keeps its free-form data.
+    // the search text redacted. Of every other event only the fields of the
+    // catalog stay: the beacon is anonymous and rows stay 12 months.
     const helpCheck = checkHelpEventData(event, data);
     if (helpCheck.kind === 'invalid') {
       return res.status(400).json({ message: 'Invalid event data' });
     }
     // A page path or URL in the data can hold the token of an invite link.
-    const eventData = redactSecretPathsDeep(
-      helpCheck.kind === 'valid' ? helpCheck.data : capEventData(data),
-    );
-    const stored: Record<string, unknown> =
-      typeof eventData === 'object' && eventData ? { ...eventData } : {};
+    const stored = redactSecretPathsDeep(
+      helpCheck.kind === 'valid' ? helpCheck.data : pickEventData(event, data),
+    ) as Record<string, unknown>;
 
     const userAgent = req.headers['user-agent'];
     // The beacon sends the tags of the page address in the body. The query
