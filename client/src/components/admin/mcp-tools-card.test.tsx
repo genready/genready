@@ -32,7 +32,7 @@ describe('McpToolsCard', () => {
 
   it('says that a refusal counts as an error', () => {
     expect(render(TOOLS)).toContain(
-      'An error can be a refusal: a wrong ID, a missing scope or no credits.',
+      'An error can be a refusal, such as a wrong ID or a missing scope.',
     );
   });
 

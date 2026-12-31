@@ -51,8 +51,8 @@ export function McpToolsCard() {
       <CardHeader>
         <CardTitle>MCP tools (30 days)</CardTitle>
         <CardDescription>
-          The tools that AI agents called, without our own accounts. An error can be a refusal: a
-          wrong ID, a missing scope or no credits.
+          The tools that AI agents called, without our own accounts. An error can be a refusal, such
+          as a wrong ID or a missing scope.
         </CardDescription>
       </CardHeader>
       <CardContent>
