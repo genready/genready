@@ -223,11 +223,8 @@ test.describe('AI visibility section', () => {
     const section = await openSection(page);
     await section.getByRole('button', { name: 'Set up tracking' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText(
-      'GenReady reads the start of 2 main pages from your site scan of 12 Dec',
-    );
-    await dialog.getByText('Show the 2 pages').click();
-    await expect(dialog.getByText(`https://${FIXTURE_DOMAIN}/pricing`)).toBeVisible();
+    await expect(dialog).toContainText('GenReady suggests questions from the pages you choose.');
+    await expect(dialog.getByRole('checkbox', { name: '/pricing' })).toBeChecked();
     await expect(
       dialog.getByRole('checkbox', { name: 'Use my Search Console queries to suggest prompts' }),
     ).not.toBeChecked();
@@ -236,7 +233,10 @@ test.describe('AI visibility section', () => {
     await expect(
       dialog.getByRole('heading', { name: 'Choose the prompts to track' }),
     ).toBeVisible();
-    expect(setupBody).toEqual({ useSearchConsole: false });
+    expect(setupBody).toEqual({
+      useSearchConsole: false,
+      pages: [`https://${FIXTURE_DOMAIN}/`, `https://${FIXTURE_DOMAIN}/pricing`],
+    });
     await expect(dialog.getByText('2 of 25 prompts')).toBeVisible();
     await expect(dialog.getByText(PROBLEM_PROMPT)).toBeVisible();
     await dialog.getByRole('button', { name: `Delete prompt: ${BEST_PROMPT}` }).click();

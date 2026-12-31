@@ -5,6 +5,7 @@ import {
   MAX_BRAND_NAMES,
   MAX_PROMPT_CHARS,
   MAX_SEARCH_QUERY_CHARS,
+  MAX_SETUP_PAGES,
   MAX_TRACK_PROMPTS,
   PROMPT_GROUPS,
   PROMPT_SOURCES,
@@ -45,7 +46,12 @@ export const LANGUAGE_CODE = /^[a-z]{2,3}(-[a-z0-9]{2,4})?$/i;
 const singleLine = (min: number, max: number) =>
   z.string().transform(toSingleLine).pipe(z.string().min(min).max(max));
 
-export const setupBodySchema = z.object({ useSearchConsole: z.boolean() });
+export const setupBodySchema = z.object({
+  useSearchConsole: z.boolean(),
+  /** The pages that the user chose. Without them, the setup reads the most important ones. */
+  pages: limitedList(z.array(z.string().min(1).max(8192)).min(1), MAX_SETUP_PAGES).optional(),
+});
+export type SetupBody = z.infer<typeof setupBodySchema>;
 
 /** The server computes `branded` itself, so the body has no such field. */
 export const profileSaveBodySchema = z.object({
@@ -176,7 +182,10 @@ export interface RunProgress {
   eta: ProgressEta;
 }
 
-/** What the prompt setup reads. `pages` are the URLs, in the order of the setup. */
+/**
+ * What the prompt setup can read. `pages` are the URLs, the most important first: all
+ * pages that the user can choose, or the one page of the report.
+ */
 export interface SetupSource {
   kind: 'site_analysis' | 'page_report' | 'none';
   /** The UTC day of the scan. Null for 'none'. */

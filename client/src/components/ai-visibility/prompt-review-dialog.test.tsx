@@ -84,7 +84,12 @@ const steps = () => [...document.querySelectorAll('[aria-label="Setup steps"] li
 const currentStep = () =>
   document.querySelector('[aria-label="Setup steps"] [aria-current="step"]')?.textContent;
 const next = () => click(buttonByName('Next'));
-const checkbox = () => document.querySelector<HTMLInputElement>('input[type="checkbox"]');
+const checkbox = () => document.querySelector<HTMLInputElement>('#aiv-use-search-console');
+const pageBoxes = () => [
+  ...document.querySelectorAll<HTMLInputElement>('fieldset input[type="checkbox"]'),
+];
+const pageBox = (label: string) =>
+  pageBoxes().find((box) => box.closest('label')?.textContent?.trim() === label)!;
 
 afterEach(cleanup);
 
@@ -94,12 +99,12 @@ describe('PromptReviewDialog, step 1', () => {
     expect(checkbox()?.checked).toBe(false);
     await click(checkbox()!);
     await click(buttonByName('Suggest prompts'));
-    expect(sentBodies(mock, SETUP)).toEqual([{ useSearchConsole: true }]);
+    expect(sentBodies(mock, SETUP)).toEqual([{ useSearchConsole: true, pages: PAGES }]);
   });
 
   it('has no Search Console box without a property, and sends false', async () => {
     const { mock } = await suggest(3);
-    expect(sentBodies(mock, SETUP)).toEqual([{ useSearchConsole: false }]);
+    expect(sentBodies(mock, SETUP)).toEqual([{ useSearchConsole: false, pages: PAGES }]);
   });
 
   it('shows the wait state, stays open and takes no second click', async () => {
@@ -118,6 +123,7 @@ describe('PromptReviewDialog, step 1', () => {
     await settle();
     expect(pageText()).toContain('This can take up to 2 minutes.');
     expect(button.disabled).toBe(true);
+    expect(pageBoxes().map((box) => box.disabled)).toEqual([true, true]);
     await click(buttonByName('Close'));
     expect(onClose).not.toHaveBeenCalled();
     expect(pageText()).toContain('Stop waiting?');
@@ -170,15 +176,133 @@ describe('PromptReviewDialog, step 1', () => {
   });
 });
 
-describe('PromptReviewDialog, step 1: what GenReady reads', () => {
-  it('names the pages of the site analysis, and lists them on request', async () => {
+describe('PromptReviewDialog, step 1: the pages', () => {
+  const tenOf = (urls: string[]) => [{ useSearchConsole: false, pages: urls.slice(0, 10) }];
+  const many = (name: string) =>
+    Array.from({ length: 12 }, (_, i) => `https://example.com/${name}${i + 1}`);
+  const siteScan = (pages: string[]) => ok({ kind: 'site_analysis', day: '2026-12-12', pages });
+
+  it('says what the pages are for, and shows them selected', async () => {
     await show({});
-    expect(pageText()).toContain(
-      'GenReady reads the start of 2 main pages from your site scan of 12 Dec',
+    expect(pageText()).toContain('GenReady suggests questions from the pages you choose.');
+    expect(pageText()).toContain('link to any page of your site.');
+    expect(pageText()).toContain('From your site scan of 12 Dec.');
+    expect(pageBoxes().map((box) => box.checked)).toEqual([true, true]);
+    expect(document.querySelector('details')).toBeNull();
+  });
+
+  it('sends only the pages that stay selected', async () => {
+    const { mock } = await show({ [SETUP]: ok(draft(3)) });
+    await click(pageBox('/pricing'));
+    await click(buttonByName('Suggest prompts'));
+    expect(sentBodies(mock, SETUP)).toEqual([{ useSearchConsole: false, pages: [PAGES[0]] }]);
+  });
+
+  it('Escape clears the search first, and closes the dialog only without a search', async () => {
+    await show({ [SOURCE]: siteScan(many('p')) });
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const escape = async () => {
+      await act(async () => {
+        search.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        );
+      });
+      await settle();
+    };
+    onClose.mockClear();
+    await setValue(search, 'p12');
+    expect(pageBoxes()).toHaveLength(1);
+    await escape();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(search.value).toBe('');
+    expect(pageBoxes()).toHaveLength(12);
+    await escape();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('needs at least one page', async () => {
+    await show({});
+    await click(pageBox('/'));
+    await click(pageBox('/pricing'));
+    expect(pageText()).toContain('Select at least 1 page.');
+    expect(buttonByName('Suggest prompts')?.disabled).toBe(true);
+  });
+
+  it('starts with the first 10 pages of a longer list', async () => {
+    const { mock } = await suggest(3, { [SOURCE]: siteScan(many('p')) });
+    expect(sentBodies(mock, SETUP)).toEqual(tenOf(many('p')));
+  });
+
+  it('a page report has no choice: its address shows, and no page is sent', async () => {
+    const { mock } = await show({
+      [SETUP]: ok(draft(3)),
+      [SOURCE]: ok({ kind: 'page_report', day: '2026-12-10', pages: [PAGES[1]] }),
+    });
+    expect(pageText()).toContain('from the page in your report of 10 Dec.');
+    expect(pageText()).toContain(PAGES[1]);
+    expect(pageBoxes()).toEqual([]);
+    await click(buttonByName('Suggest prompts'));
+    expect(sentBodies(mock, SETUP)).toEqual([{ useSearchConsole: false }]);
+  });
+
+  it('waits for the list before it takes a click', async () => {
+    const { mock } = await show({});
+    cleanup();
+    mock.mockImplementation(async () => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', mock);
+    const client = new QueryClient();
+    await render(
+      <QueryClientProvider client={client}>
+        <PromptReviewDialog
+          domainId={DOMAIN}
+          hostname="example.com"
+          mode="setup"
+          onClose={onClose}
+          searchConsoleAvailable={false}
+        />
+      </QueryClientProvider>,
     );
-    const list = document.querySelector('details');
-    expect(list?.querySelector('summary')?.textContent).toBe('Show the 2 pages');
-    expect([...list!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(PAGES);
+    expect(buttonByName('Suggest prompts')?.disabled).toBe(true);
+  });
+
+  it('when a newer scan has none of the pages, it loads the new list and starts again', async () => {
+    const routes: Routes = {
+      [SETUP]: apiFailure(409, 'PAGES_CHANGED'),
+      [SOURCE]: siteScan(many('old')),
+    };
+    const { mock } = await show(routes);
+    await click(pageBox('/old1'));
+    const before = mock.getMockImplementation()!;
+    mock.mockImplementation(async (input, init) =>
+      String(input).endsWith('/setup-source')
+        ? new Response(JSON.stringify(siteScan(many('new')).body))
+        : before(input, init),
+    );
+    await click(buttonByName('Suggest prompts'));
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+      'Your site has a newer scan without these pages. Choose the pages again.',
+    );
+    expect(pageBoxes()).toHaveLength(12);
+    await click(buttonByName('Try again'));
+    expect(sentBodies(mock, SETUP)[1]).toEqual(tenOf(many('new'))[0]);
+  });
+
+  it('does not count or send a chosen page that a newer scan does not have', async () => {
+    const { mock, client } = await show({ [SETUP]: ok(draft(3)), [SOURCE]: siteScan(many('p')) });
+    await click(pageBox('/p1'));
+    await act(async () => {
+      client.setQueryData(aiVisibilityKeys.setupSource(DOMAIN), {
+        kind: 'site_analysis',
+        day: '2026-12-13',
+        pages: many('p').slice(5),
+      });
+    });
+    await settle();
+    expect(pageText()).toContain('5 of 7 selected');
+    await click(buttonByName('Suggest prompts'));
+    expect(sentBodies(mock, SETUP)).toEqual([
+      { useSearchConsole: false, pages: many('p').slice(5, 10) },
+    ]);
   });
 
   it('without a scan it asks for one, and offers the prompts by hand', async () => {
@@ -190,10 +314,14 @@ describe('PromptReviewDialog, step 1: what GenReady reads', () => {
   });
 
   it('keeps the suggestions when the source does not load', async () => {
-    await show({ [SOURCE]: apiFailure(503, 'SERVICE_UNAVAILABLE') });
-    expect(pageText()).toContain('GenReady reads the start of the main pages of your last scan');
-    expect(buttonByName('Suggest prompts')?.disabled).toBe(false);
-    expect(document.querySelector('details')).toBeNull();
+    const { mock } = await show({
+      [SETUP]: ok(draft(3)),
+      [SOURCE]: apiFailure(503, 'SERVICE_UNAVAILABLE'),
+    });
+    expect(pageText()).toContain('from the main pages of your last scan.');
+    expect(pageBoxes()).toEqual([]);
+    await click(buttonByName('Suggest prompts'));
+    expect(sentBodies(mock, SETUP)).toEqual([{ useSearchConsole: false }]);
   });
 });
 

@@ -18,6 +18,7 @@ import type {
   ProfileSaveResult,
   ProfileView,
   SetupDraft,
+  SetupBody,
   SetupSource,
   SnapshotView,
 } from '@shared/aiVisibilityTypes';
@@ -216,11 +217,9 @@ export function useAiCountries(enabled: boolean) {
  */
 export function useSetupDraft(domainId: string) {
   return useMutation({
-    mutationFn: async (useSearchConsole: boolean) =>
+    mutationFn: async (body: SetupBody) =>
       readData<SetupDraft>(
-        await apiRequest(`/api/domains/${domainId}/ai-visibility/setup`, 'POST', {
-          useSearchConsole,
-        }),
+        await apiRequest(`/api/domains/${domainId}/ai-visibility/setup`, 'POST', body),
       ),
     retry: false,
   });

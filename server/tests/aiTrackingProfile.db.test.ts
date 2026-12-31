@@ -327,5 +327,28 @@ describe.skipIf(!DB_TESTS)('ai tracking profile on a real database', { timeout: 
       day: '2001-01-05',
       pages: [`${url}/`, `${url}/about`],
     });
+
+    // More pages than the setup reads: all can be chosen, the first 10 are read without a choice.
+    const extra = Array.from({ length: 11 }, (_, i) => `/p${i + 1}`);
+    for (const path of extra) {
+      const reportId = await report(path, `Text of ${path}`, '2001-01-01');
+      await t.pool.query(
+        `INSERT INTO site_analysis_pages (site_analysis_id, analysis_report_id, url, page_type, weight, status)
+         SELECT id, $2, $3, 'other', '0.5', 'complete' FROM site_analyses
+         WHERE domain_id = $1 AND completed_at = '2001-01-05'`,
+        [site.domainId, reportId, url + path],
+      );
+    }
+    expect((await source()).pages).toHaveLength(13);
+    expect((await read()).pages).toHaveLength(10);
+    const pick = async (pages: string[]) =>
+      (
+        await setupInputs.collectSetupInputs(site.userId, site.domainId, {
+          useSearchConsole: false,
+          pages,
+        })
+      ).pages.map((p) => p.url);
+    expect(await pick([`${url}/p11`, `${url}/about`])).toEqual([`${url}/about`, `${url}/p11`]);
+    expect(await pick(['https://other.example/'])).toEqual([]);
   });
 });

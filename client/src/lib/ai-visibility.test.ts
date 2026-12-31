@@ -85,22 +85,20 @@ describe('the errors', () => {
 });
 
 describe('setupSourceText', () => {
-  const ASK = 'and suggests questions that your customers could ask AI.';
+  const TRACK =
+    'Then it asks AI these questions 3 times a week and checks if the answers name your brand or link to any page of your site.';
 
-  it('names the number of pages and the day of the site analysis', () => {
-    const pages = Array.from({ length: 10 }, (_, i) => `https://example.com/${i}`);
+  it('says that the user chooses the pages of a site scan', () => {
+    const pages = ['https://example.com/'];
     expect(setupSourceText({ kind: 'site_analysis', day: '2026-12-12', pages })).toBe(
-      `GenReady reads the start of 10 main pages from your site scan of 12 Dec ${ASK}`,
-    );
-    expect(setupSourceText({ kind: 'site_analysis', day: '2026-12-12', pages: [pages[0]] })).toBe(
-      `GenReady reads the start of 1 main page from your site scan of 12 Dec ${ASK}`,
+      `GenReady suggests questions from the pages you choose. ${TRACK}`,
     );
   });
 
   it('names the page report when there is no site analysis', () => {
     expect(
       setupSourceText({ kind: 'page_report', day: '2026-12-10', pages: ['https://example.com/'] }),
-    ).toBe(`GenReady reads the start of your page report of 10 Dec ${ASK}`);
+    ).toBe(`GenReady suggests questions from the page in your report of 10 Dec. ${TRACK}`);
   });
 
   it('asks for a scan when there is none', () => {
@@ -111,7 +109,7 @@ describe('setupSourceText', () => {
 
   it('says it in general words while the source is not known', () => {
     expect(setupSourceText(undefined)).toBe(
-      `GenReady reads the start of the main pages of your last scan ${ASK}`,
+      `GenReady suggests questions from the main pages of your last scan. ${TRACK}`,
     );
   });
 });

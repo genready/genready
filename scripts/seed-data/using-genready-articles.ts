@@ -316,13 +316,14 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>Verify the site and scan it first. GenReady uses the text of your pages to suggest prompts. See <a href="/help/adding-and-verifying-your-domain">Add and verify your site</a>.</p>
 <ol>
 <li>Click <a href="/dashboard/domains">Sites</a> in the sidebar, open your site, then click <strong>AI visibility</strong>.</li>
-<li>Click <strong>Set up tracking</strong>. The first screen says which scan GenReady reads. Open the list under the text to see its pages.</li>
+<li>Click <strong>Set up tracking</strong>. Under <strong>Pages to get questions from</strong>, choose up to 10 pages of your last site scan. GenReady has already selected the main ones.</li>
 <li>Click <strong>Suggest prompts</strong>. This can take up to 2 minutes.</li>
 <li><strong>Prompts:</strong> read the prompts. Change or delete the ones that your customers would not ask. Add the ones that are missing. Click <strong>Next</strong>.</li>
 <li><strong>Brand:</strong> check the brand names. An answer counts as named when it contains one of them. Click <strong>Next</strong>.</li>
 <li><strong>Country:</strong> choose the country where your customers are. The engines answer as if the person is in that country.</li>
 <li>Click <strong>Start tracking</strong>.</li>
 </ol>
+<p>The pages only give GenReady ideas for the prompts. The tracking checks your whole site: an answer counts as cited when it links to any page of it.</p>
 <p>GenReady suggests ${SETUP_PROMPTS} prompts. You can track up to ${MAX_TRACK_PROMPTS} prompts for each site, so you have ${MAX_TRACK_PROMPTS - SETUP_PROMPTS} places for prompts of your own.</p>
 <p>Your plan can start tracking on the number of its sites + 2 new sites in 30 days. A site that you delete and add again counts as a new site. When you reach the limit, GenReady saves your prompts, and the page shows the day when tracking of the site starts. On that day it starts without a click from you.</p>
 

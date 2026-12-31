@@ -25,6 +25,7 @@ import {
   setupBodySchema,
   type ProfileSaveBody,
   type ProfileSaveResult,
+  type SetupBody,
   type SetupDraft,
   type SnapshotView,
 } from '@shared/aiVisibilityTypes';
@@ -138,12 +139,19 @@ async function makeDraft(
   req: AuthenticatedRequest,
   res: Response,
   llm: NonNullable<ReturnType<typeof createTrackingLlm>>,
-  useSearchConsole: boolean,
+  { useSearchConsole, pages }: SetupBody,
 ): Promise<void> {
   const { id: domainId } = domainOf(res);
   // First: collectSetupInputs reads Search Console only with a stored consent.
   if (useSearchConsole) await recordSearchConsoleConsent(domainId);
-  const inputs = await collectSetupInputs(req.account!.ownerId, domainId, { useSearchConsole });
+  const inputs = await collectSetupInputs(req.account!.ownerId, domainId, {
+    useSearchConsole,
+    pages,
+  });
+  if (inputs.pages.length === 0 && pages) {
+    const message = 'The site has a newer scan without these pages. Choose the pages again.';
+    return apiError(res, 409, API_ERROR_CODES.PAGES_CHANGED, message);
+  }
   if (inputs.pages.length === 0) {
     return apiError(
       res,
@@ -197,7 +205,7 @@ router.post(
       }
       setupsRunning.add(domain.id);
       try {
-        await makeDraft(req, res, llm, body.data.useSearchConsole);
+        await makeDraft(req, res, llm, body.data);
       } finally {
         setupsRunning.delete(domain.id);
       }

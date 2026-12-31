@@ -146,6 +146,7 @@ describe('Track your AI visibility article', () => {
   it('names the buttons and messages as the dashboard does', () => {
     for (const label of [
       COPY.setUp,
+      COPY.pagesLegend,
       COPY.suggest,
       COPY.start,
       COPY.editPrompts,
