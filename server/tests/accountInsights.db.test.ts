@@ -95,16 +95,16 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
   ) =>
     query(m.sql`
       INSERT INTO app_events (user_id, session_id, event_type, event_data, traffic, created_at)
-      VALUES (${id}, ${`${run}-s`}, ${type}, ${JSON.stringify(data)}::jsonb, ${traffic}, ${iso(at)})`);
-  const apiCall = (id: string, userAgent: string | null, at = Date.now()) =>
+      VALUES (${id}, ${`${run}-${id}`}, ${type}, ${JSON.stringify(data)}::jsonb, ${traffic}, ${iso(at)})`);
+  const apiCall = (id: string, userAgent: string | null, at = Date.now(), path = '/reports') =>
     query(m.sql`
       INSERT INTO api_usage_log
         (user_id, endpoint, method, status_code, response_time_ms, user_agent, created_at)
-      VALUES (${id}, '/reports', 'GET', 200, 5, ${userAgent}, ${iso(at)})`);
-  const grant = (id: string, at: number) =>
+      VALUES (${id}, ${path}, 'GET', 200, 5, ${userAgent}, ${iso(at)})`);
+  const grant = (id: string, at: number, client: string | null = null) =>
     query(m.sql`
-      INSERT INTO oauth_tokens (token_hash, kind, user_id, client_id, scopes, grant_id, expires_at, created_at)
-      VALUES (${randomBytes(32).toString('hex')}, 'access', ${id}, 'c', '[]'::jsonb, gen_random_uuid(),
+      INSERT INTO oauth_tokens (token_hash, kind, user_id, client_id, client_name, scopes, grant_id, expires_at, created_at)
+      VALUES (${randomBytes(32).toString('hex')}, 'access', ${id}, 'c', ${client}, '[]'::jsonb, gen_random_uuid(),
         now(), ${iso(at)})`);
 
   const cohort = async (): Promise<CohortRow> => {
@@ -488,6 +488,169 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
         userId: user,
       });
       expect(rows.some((row) => row.kind === 'signup')).toBe(false);
+    });
+  });
+
+  describe('the numbers of one week', () => {
+    const numbers = async () => {
+      const { getWeekNumbers } = await import('../services/weekNumbers');
+      const { active, ...rest } = await getWeekNumbers(new Date(monday));
+      return { ...rest, ...active } as Record<string, number>;
+    };
+    const added = async (steps: () => Promise<unknown>) => {
+      const before = await numbers();
+      await steps();
+      const after = await numbers();
+      return Object.fromEntries(
+        Object.entries(after)
+          .map(([key, value]) => [key, value - before[key]])
+          .filter(([, value]) => value !== 0),
+      );
+    };
+    const DAY_BEFORE = monday - 1;
+    const NEXT_WEEK = monday + 7 * DAY_MS;
+
+    it('count the accounts and what they do', async () => {
+      expect(
+        await added(async () => {
+          const user = await newUser();
+          await newUser({ signup: DAY_BEFORE });
+          await newUser({ signup: NEXT_WEEK });
+          await scan(user, signedUpAt);
+          await event(user, 'page_view', signedUpAt);
+          await event(user, 'scan_started', signedUpAt);
+          await event(user, 'page_view', NEXT_WEEK);
+          await apiCall(user, 'genready-mcp/1.2.0', signedUpAt);
+        }),
+      ).toEqual({ newAccounts: 1, activated: 1, visitors: 1, scanVisitors: 1, web: 1, agent: 1 });
+    });
+
+    it('count the plans, also of a deleted account', async () => {
+      const at = signedUpAt;
+      expect(
+        await added(async () => {
+          const user = await newUser({ signup: DAY_BEFORE });
+          await history(user, { kind: 'plan_changed', from: 'free', to: 'pro1', trial: true, at });
+          await history(user, { kind: 'first_payment', at });
+          await history(user, { kind: 'cancel_scheduled', at });
+          await history(user, { kind: 'plan_changed', from: 'pro1', to: 'free', paid: true, at });
+          await history(null, { kind: 'deleted', from: 'pro1', paid: true, at });
+          await history(user, { kind: 'plan_changed', from: 'pro1', to: 'free', paid: false, at });
+          await history(null, { kind: 'deleted', from: 'free', at });
+          await history(null, { kind: 'deleted', from: 'free', at: NEXT_WEEK });
+        }),
+      ).toEqual({
+        newTrials: 1,
+        newCustomers: 1,
+        cancelScheduled: 1,
+        trialsEndedUnpaid: 1,
+        customersEnded: 2,
+        deleted: 2,
+      });
+    });
+
+    it('count an error type in its first week, and none of a bot', async () => {
+      const error = (type: string, at: number, traffic = 'person', kind = 'client_error') =>
+        query(m.sql`
+          INSERT INTO app_events (session_id, event_type, event_data, traffic, created_at)
+          VALUES (${`${run}-e`}, ${kind}, ${JSON.stringify({ fingerprint: `${run} ${type}` })}::jsonb,
+            ${traffic}, ${iso(at)})`);
+      expect(
+        await added(async () => {
+          await error('old', DAY_BEFORE);
+          await error('old', signedUpAt);
+          await error('new', signedUpAt);
+          await error('new', signedUpAt + 1000);
+          await error('server', signedUpAt, 'bot', 'server_error');
+          await error('bot', signedUpAt, 'bot');
+          await error('later', NEXT_WEEK);
+        }),
+      ).toEqual({ newErrorTypes: 2 });
+    });
+  });
+
+  describe('the timeline of one account', () => {
+    interface Item {
+      at: string;
+      kind: string;
+      name: string;
+      detail: string | null;
+    }
+    const timeline = async (id: string) =>
+      (await get<{ items: Item[] }>(`accounts/${id}/timeline`)).items;
+    const ago = (hours: number) => Date.now() - hours * HOUR_MS;
+
+    it('has what the account did, the newest first, without an address or a search', async () => {
+      const user = await newUser();
+      await query(m.sql`DELETE FROM account_history WHERE user_id = ${user}`);
+      await event(user, 'page_view', ago(6), { path: '/dashboard/domains/1/visibility' });
+      await event(user, 'api_request', ago(5), { path: '/api/x' });
+      await event(user, 'client_error', ago(5), { message: 'secret message' });
+      await event(user, 'help_search', ago(4), { query: 'secret question' });
+      await history(user, { kind: 'plan_changed', from: 'free', to: 'pro1', at: ago(3) });
+      await query(m.sql`
+        INSERT INTO analysis_reports (url, user_id, status, created_at)
+        VALUES ('https://secret.example/page', ${user}, 'complete', ${iso(ago(2))})`);
+      await apiCall(user, 'secret-agent/1.0', ago(1));
+      // A wrong address of the API is stored as the agent wrote it.
+      await apiCall(user, null, ago(0.5), '/analyze/https%3a%2f%2fsecret.example');
+
+      const items = await timeline(user);
+      expect(items.map(({ kind, name, detail }) => [kind, name, detail])).toEqual([
+        ['api', 'GET', '/analyze/:id'],
+        ['api', 'GET', '/reports'],
+        ['scan', 'page_scan', 'complete'],
+        ['history', 'plan_changed', 'free to pro1'],
+        ['event', 'help_search', null],
+        ['event', 'page_view', '/dashboard/domains/1/visibility'],
+      ]);
+      expect(items[0].at).toMatch(/^\d{4}-\d\d-\d\dT.*Z$/);
+      expect(JSON.stringify(items)).not.toContain('secret');
+    });
+
+    it('names the detail of each event, and nothing for the others', async () => {
+      const user = await newUser();
+      const events: [type: string, data: object, detail: string | null][] = [
+        ['report_tab_viewed', { tab: 'fixes' }, 'fixes'],
+        ['mcp_tool_call', { tool: 'get_report', ok: true, ms: 5 }, 'get_report'],
+        ['mcp_tool_call', { tool: 'get_report', ok: false }, 'get_report, failed'],
+        ['upgrade_prompt_shown', { feature: 'ai_bots' }, 'ai_bots'],
+        ['fix_taken', { kind: 'list_copied' }, 'list_copied'],
+        ['share_link_copied', { kind: 'page' }, 'page'],
+        ['pdf_downloaded', { kind: 'site' }, 'site'],
+        ['scan_started', { page: '/pricing' }, '/pricing'],
+        ['checkout_started', { plan: 'pro1' }, 'pro1'],
+        ['page_view', { path: '/https://secret.example' }, 'unknown page'],
+        ['page_view', {}, null],
+        // A row from before the catalog.
+        ['scan_started', { url: 'https://secret.example', domain: 'secret.example' }, null],
+        ['report_viewed', { reportId: 'r', url: 'secret' }, null],
+      ];
+      for (const [i, [type, data]] of events.entries()) await event(user, type, ago(20 - i), data);
+      const items = (await timeline(user)).filter(({ kind }) => kind === 'event').reverse();
+      expect(items.map(({ name, detail }) => [name, detail])).toEqual(
+        events.map(([type, , detail]) => [type, detail]),
+      );
+    });
+
+    it('has the first agent once, from the event or from its grant', async () => {
+      const [old, fresh] = [await newUser(), await newUser()];
+      await grant(old, ago(9), 'secret name');
+      await grant(old, ago(8));
+      await grant(fresh, ago(9), 'Claude Code');
+      await event(fresh, 'agent_connected', ago(9), { client: 'claude' });
+      const agents = async (id: string) =>
+        (await timeline(id)).filter(({ name }) => name === 'agent_connected');
+      expect(await agents(old)).toEqual([
+        { at: expect.any(String), kind: 'event', name: 'agent_connected', detail: 'other' },
+      ]);
+      expect(await agents(fresh)).toMatchObject([{ detail: 'claude' }]);
+    });
+
+    it('is empty for an unknown account, and refuses an ID that is none', async () => {
+      expect(await timeline('00000000-0000-4000-8000-000000000000')).toEqual([]);
+      const res = await request(m.app).get('/api/admin/analytics/accounts/x/timeline');
+      expect(res.status).toBe(400);
     });
   });
 

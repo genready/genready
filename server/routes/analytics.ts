@@ -29,6 +29,7 @@ import {
   getPlansView,
   isFeature,
 } from '../services/accountInsights';
+import { getAccountTimeline } from '../services/accountTimeline';
 import { getFunnel, getSources } from '../services/adminFunnel';
 import { internalUserIds } from '../services/internalAccounts';
 import { visitorOf } from '../services/visitor';
@@ -412,6 +413,22 @@ router.get(
     } catch (error) {
       console.error(`Error fetching analytics accounts: ${errorKind(error)}`);
       return res.status(500).json({ message: 'Failed to fetch analytics accounts' });
+    }
+  },
+);
+
+router.get(
+  '/api/admin/analytics/accounts/:id/timeline',
+  authenticateToken as any,
+  requireAdmin as any,
+  async (req, res: Response) => {
+    const id = z.string().uuid().safeParse(req.params.id);
+    if (!id.success) return res.status(400).json({ message: 'Invalid account ID' });
+    try {
+      return res.json({ items: await getAccountTimeline(id.data) });
+    } catch (error) {
+      console.error(`Error fetching the timeline of an account: ${errorKind(error)}`);
+      return res.status(500).json({ message: 'Failed to fetch the timeline' });
     }
   },
 );

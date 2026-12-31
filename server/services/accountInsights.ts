@@ -79,24 +79,28 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 /** Longer than the 12 months that an event stays. */
-const ALL_EVENTS_DAYS = 400;
+export const ALL_EVENTS_DAYS = 400;
 
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+export const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** The Monday of the week of a time, UTC. 1970-01-05 was a Monday. */
 export const weekStart = (ms: number): number =>
   Math.floor((ms - 4 * DAY_MS) / WEEK_MS) * WEEK_MS + 4 * DAY_MS;
 
-async function rowsOf<T>(query: SQL): Promise<T[]> {
+export async function rowsOf<T>(query: SQL): Promise<T[]> {
   return (await db.execute(query)).rows as unknown as T[];
 }
 
-const at = (time: Date) => sql`${time.toISOString()}::timestamptz`;
+export const at = (time: Date) => sql`${time.toISOString()}::timestamptz`;
 const ms = (column: SQL) => sql`(extract(epoch from ${column}) * 1000)::float8`;
-const isPaid = (plan: SQL) => sql`${plan} not in ('free', 'internal', 'selfhost')`;
+export const isPaid = (plan: SQL) => sql`${plan} not in ('free', 'internal', 'selfhost')`;
 
-async function notOurs(): Promise<(userId: SQL) => SQL> {
+/** A row of account_history at which a plan ends. `paid` says if it was a customer or a trial. */
+export const PLAN_ENDED = sql`(${isPaid(sql`from_plan`)}
+  and (kind = 'deleted' or (kind = 'plan_changed' and to_plan = 'free')))`;
+
+export async function notOurs(): Promise<(userId: SQL) => SQL> {
   const ids = await internalUserIds();
   return (userId) => sql`${userId} <> all(${sql.param(ids)}::uuid[])`;
 }
@@ -130,7 +134,7 @@ const firstAgents = () => sql`
   ) connections group by user_id`;
 
 /** What an account does by itself. Never `api_request` and never a scheduled scan. */
-const activity = (since: Date) => sql`
+export const activity = (since: Date) => sql`
   select user_id, created_at as at, 'web' as channel from app_events
   where event_type = 'page_view' and (traffic = 'person' or traffic is null)
     and user_id is not null and created_at >= ${at(since)}
@@ -151,12 +155,12 @@ interface Account {
 }
 
 /** The sign-ups from `since` on. The row of a deleted account has no user. */
-const signups = (since: Date) => sql`
+export const signups = (since: Date) => sql`
   select id, user_id, created_at from account_history
   where kind = 'signup' and not internal and created_at >= ${at(since)}`;
 
 /** `starts` has id, user_id and created_at. The newest first. A deleted account has no ID. */
-async function readAccounts(starts: SQL): Promise<Account[]> {
+export async function readAccounts(starts: SQL): Promise<Account[]> {
   const isCustomer = await notOurs();
   return rowsOf<Account>(sql`
     with starts as (${starts}),
@@ -192,7 +196,7 @@ function median(values: number[]): number | null {
   return Math.round(value * 10) / 10;
 }
 
-const countActivation = (accounts: Account[]): Activation => ({
+export const countActivation = (accounts: Account[]): Activation => ({
   accounts: accounts.length,
   activated: accounts.filter(isActivated).length,
 });
@@ -364,8 +368,6 @@ export async function getPlansView(): Promise<PlansView> {
   const recent = at(daysAgo(PLAN_DAYS));
   const known = sql`not internal and (user_id is null or ${isCustomer(sql`user_id`)})`;
   // The plan of a deleted account is in its last row.
-  const ended = sql`${isPaid(sql`from_plan`)}
-    and (kind = 'deleted' or (kind = 'plan_changed' and to_plan = 'free'))`;
   const [[counts], reasons, rows] = await Promise.all([
     rowsOf<PlanCounts>(sql`
       with history as (select * from account_history where kind <> 'signup' and ${known}),
@@ -391,13 +393,13 @@ export async function getPlansView(): Promise<PlansView> {
         (select count(*) from accounts where is_cancelled)::int as "cancelScheduled",
         count(*) filter (where created_at >= ${recent} and kind = 'plan_changed' and from_plan = 'free')::int
           as started,
-        count(*) filter (where created_at >= ${recent} and ${ended} and paid is not true)::int
+        count(*) filter (where created_at >= ${recent} and ${PLAN_ENDED} and paid is not true)::int
           as "trialsEndedUnpaid",
-        count(*) filter (where created_at >= ${recent} and ${ended} and paid)::int as "customersEnded",
+        count(*) filter (where created_at >= ${recent} and ${PLAN_ENDED} and paid)::int as "customersEnded",
         count(*) filter (where created_at >= ${recent} and kind = 'deleted')::int as deleted,
         (count(*) filter (where created_at >= ${month} and kind = 'first_payment')
           + (select count(*) from returned))::int as "becameThisMonth",
-        count(*) filter (where created_at >= ${month} and ${ended} and paid)::int as "endedThisMonth"
+        count(*) filter (where created_at >= ${month} and ${PLAN_ENDED} and paid)::int as "endedThisMonth"
       from history`),
     rowsOf<PlansView['reasons'][number]>(sql`
       select detail as reason, count(*)::int as count from account_history

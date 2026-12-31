@@ -1,3 +1,5 @@
+import { isSelfHosted } from './selfHost/mode';
+
 /**
  * The work that a server does by itself from its start: it reads and writes
  * the database without a request.
@@ -50,6 +52,12 @@ export async function startJobs(hasDatabase: boolean): Promise<void> {
   // or not the WordPress onboarding routes are on: the email promises it.
   const { startUnclaimedAccountCleanupSchedule } = await import('./jobs/unclaimedAccountCleanup');
   startUnclaimedAccountCleanupSchedule();
+
+  // One email each Monday with the numbers of the week, for the operator of the cloud
+  if (!isSelfHosted()) {
+    const { startWeeklySummarySchedule } = await import('./jobs/weeklySummary');
+    startWeeklySummarySchedule();
+  }
 
   // Start scheduled page scan polling job
   const { startScheduledScansJob } = await import('./jobs/scheduledScans');
