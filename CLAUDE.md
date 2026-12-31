@@ -97,6 +97,7 @@ curl -s https://genready.ai/pricing | grep -o 'rel="canonical" href="[^"]*"'
 ## Conventions
 
 - No em dashes in client/shared copy (pre-commit auto-replaces with hyphens).
+- A new analytics event needs its name and its fields in `shared/analyticsEvents.ts`, and a question that it answers. A fact that a table has already gets no event. A field is never a scanned address or free text: the server drops every field that the catalog does not name.
 - Validation with Zod at boundaries; Drizzle for all DB access (no raw SQL in routes).
 - A step of a scan that reads the page uses `readPage(html)` and must not change the tree: all steps share it. A step that removes or changes elements uses `copyPage(html, selector)` (`server/utils/pageTree.ts`). `server/tests/sharedPageTree.test.ts` checks both, and that long steps have `await giveTurn()` between them.
 - Scans of very large pages run one at a time (`server/workers/largePages.ts`). A normal scan never waits for one, but the long steps of a page just below that size can wait for the second process (next line).

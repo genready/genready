@@ -7,7 +7,7 @@ export default function Privacy() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
 
-      <TextPageMain title="Privacy Policy" updated="December 28, 2026">
+      <TextPageMain title="Privacy Policy" updated="December 31, 2026">
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 sm:p-10">
           <div className="prose prose-slate max-w-none prose-headings:font-semibold prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-3 prose-h3:text-base prose-h3:mt-6 prose-p:leading-relaxed prose-li:leading-relaxed prose-a:text-blue-700 prose-a:no-underline hover:prose-a:underline">
             <p>
@@ -135,7 +135,9 @@ export default function Privacy() {
             <ul>
               <li>
                 The pages and features you use, such as page views, scans started, reports viewed,
-                PDF downloads and requests to our API
+                the parts of a report you open, fixes you copy or download, report links you copy,
+                PDF downloads, AI agents you connect, upgrade prompts you see, checkouts you start
+                and requests to our API
               </li>
               <li>
                 Help center activity: what you type into the help search, which result you open, and
@@ -161,7 +163,8 @@ export default function Privacy() {
                 launch site when the link has no <code>utm_source</code>), for example the name of
                 the site that had the link. When you create an account, we add the tags of your
                 visit on the same day to the sign-up record, so we can see which channels bring new
-                users. We read the tags from the address of the page and do not store them on your
+                users. We also add the first page of that visit and the name of the site you came
+                from. We read the tags from the address of the page and do not store them on your
                 device.
               </li>
             </ul>
@@ -188,6 +191,11 @@ export default function Privacy() {
               Nothing is stored on or read from your device for this: no cookies and no local
               storage. For help searches we remove email addresses and long numbers and keep at most
               100 characters, but please do not type personal information into the search box.
+            </p>
+            <p>
+              We sometimes look at the events of one account, for example to find the cause of a
+              problem or to see where a feature is hard to use. We do not give accounts a score, and
+              we make no automatic decisions from these events.
             </p>
             <p>
               We keep these records for 12 months and then delete them automatically. If you delete
