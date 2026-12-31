@@ -57,13 +57,13 @@ describe('content:write', () => {
     expect(DEFAULT_SCOPE_IDS).not.toContain('content:write');
   });
 
-  it('is in the default grant of a new OAuth connection', () => {
-    expect(DEFAULT_OAUTH_SCOPES).toContain('content:write');
-    expect(resolveRequestedScopes(undefined)).toContain('content:write');
-    expect(ALL_OAUTH_SCOPES).toContain('content:write');
+  it('is only for API keys: no MCP tool makes content plans', () => {
+    expect(DEFAULT_OAUTH_SCOPES).not.toContain('content:write');
+    expect(ALL_OAUTH_SCOPES).not.toContain('content:write');
+    expect(resolveRequestedScopes('analyze content:write')).toEqual(['analyze']);
   });
 
-  it('has consent text, as every scope a connection can get', () => {
+  it('keeps its consent text, for connections from before 2027', () => {
     expect(SCOPE_CONSENT_TEXT['content:write']).toBe(
       'Make content plans for your sites and mark them done. Each plan uses one of your monthly plans.',
     );

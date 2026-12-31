@@ -1,6 +1,6 @@
 # GenReady for Claude
 
-Make your website readable and citable by AI search engines (ChatGPT, Perplexity, Google AI Overviews, Claude) and usable by AI agents. Scan it, fix what the scan finds in your repo, and check on the live site that the fixes worked.
+Check whether AI search engines (ChatGPT, Perplexity, Google AI Overviews, Claude) can read your website and AI agents can use it. Scan it, fix what the scan finds in your repo, and check on the live site that the fixes worked.
 
 GenReady looks at crawler access, `robots.txt`, `llms.txt`, structured data, content, and agent standards such as MCP. This plugin connects Claude to GenReady and teaches Claude the workflow.
 
@@ -11,7 +11,7 @@ GenReady looks at crawler access, `robots.txt`, `llms.txt`, structured data, con
 | Skill `genready-fix-loop`    | Scans a URL, applies the safe fixes in your repo, asks you to deploy, then verifies each fix on the live site. Judgement calls are proposed, not applied. |
 | Skill `audit-ai-readiness`   | Reports scores and the top fixes. It never edits files.                                                                                                   |
 | Skill `scan-whole-site`      | Scans a whole site and reads the ranked fix plan. It asks before it starts the scan of the week.                                                          |
-| Skill `weekly-ai-visibility` | Reads how often AI answers name your site and which AI bots it refuses, then suggests what to write next. It asks before it makes a plan.                 |
+| Skill `weekly-ai-visibility` | Reads how often AI answers name your site and which AI bots it refuses, then suggests what to fix on your site. It asks before it changes a file.         |
 | Commands                     | `/genready:fix`, `/genready:scan`, `/genready:site`, `/genready:week`                                                                                     |
 | Connector                    | The hosted GenReady MCP server                                                                                                                            |
 
@@ -31,20 +31,19 @@ Open your site's repository and say what you want:
 
 > Scan my whole site and show the fixes that repeat across pages.
 
-> How often do AI answers name my site, and what should I write next?
+> How often do AI answers name my site, and what should I fix first?
 
 Claude scans the live site once, fixes what has one right answer (robots.txt, llms.txt, structured data, meta directives, headings, alt text), asks you to deploy, then verifies each fix on the live site (Pro and Agency). Writing changes and anything outside the repository are proposed, not applied.
 
 ## Credits and plans
 
-| Call                                                          | Cost                                                                                     |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `analyze_website`                                             | One credit per page scan                                                                 |
-| `get_findings`, `get_fix_plan`, `list_domains`                | No credits                                                                               |
-| `get_artifact`, `verify_findings`                             | No credits. Pro and Agency                                                               |
-| `start_site_analysis`                                         | No credits. Pro and Agency, one scan a week for each site. The plan sets the most pages. |
-| `get_ai_visibility`, `get_ai_bot_visits`, `get_content_ideas` | No credits. Pro and Agency                                                               |
-| `create_content_plan`                                         | No credits. Pro and Agency, 4 plans a month for each site                                |
+| Call                                           | Cost                                                                                     |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `analyze_website`                              | One credit per page scan                                                                 |
+| `get_findings`, `get_fix_plan`, `list_domains` | No credits                                                                               |
+| `get_artifact`, `verify_findings`              | No credits. Pro and Agency                                                               |
+| `start_site_analysis`                          | No credits. Pro and Agency, one scan a week for each site. The plan sets the most pages. |
+| `get_ai_visibility`, `get_ai_bot_visits`       | No credits. Pro and Agency                                                               |
 
 On the Free plan, Claude asks before it scans a page again, because a new scan uses one credit. See [plans and limits](https://genready.ai/pricing).
 

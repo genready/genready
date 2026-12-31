@@ -1,6 +1,6 @@
 ---
 name: genready-fix-loop
-description: Scan a website with GenReady, fix the findings in the repository, and verify each fix on the live site. Use when the user asks to make a site readable and citable by AI search engines (ChatGPT, Perplexity, Google AI Overviews) or usable by AI agents and wants the fixes made, or asks to fix the findings of a GenReady scan. For a report without file changes, use audit-ai-readiness.
+description: Scan a website with GenReady, fix the findings in the repository, and verify each fix on the live site. Use when the user asks to make a site readable for AI search engines (ChatGPT, Perplexity, Google AI Overviews) or usable by AI agents and wants the fixes made, or asks to fix the findings of a GenReady scan. For a report without file changes, use audit-ai-readiness.
 ---
 
 # GenReady fix loop

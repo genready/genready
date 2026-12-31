@@ -460,7 +460,7 @@ export default function McpDocs() {
           <p className="mt-6 text-sm text-slate-600">
             The server also has two prompts, for clients that show them in a menu. One scans your
             site, fixes what it can and checks each fix (<code>fix_my_site</code>). The other reads
-            your AI visibility every week and suggests what to write next (
+            your AI visibility every week and suggests what to fix on your site (
             <code>weekly_ai_visibility</code>).
           </p>
         </Section>

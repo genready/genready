@@ -66,8 +66,6 @@ const TOOL_INPUT = {
   finding_ids: ['f1'],
   domain_id: ID,
   report_id: ID,
-  plan_id: ID,
-  place_key: 'https://example.com/a',
 };
 const FINDING = { id: 'f1', ruleId: 'r1', metric: 'Schema', fix: { summary: 'Add it' } };
 /** One answer of the API with the fields that every tool reads. */
@@ -86,7 +84,6 @@ const API_ANSWER = {
   findings: [FINDING],
   results: [{ findingId: 'f1', ruleId: 'r1', status: 'unverifiable', checks: [] }],
   domains: [{ id: ID, hostname: 'example.com', verificationStatus: 'verified' }],
-  places: [{ kind: 'article', placeKey: 'https://example.com/a', title: 'A' }],
   actions: [{ metric: 'Schema', impactTier: 'high', verifyUrls: ['https://example.com/'] }],
   state: 'ok',
   range: { start: '2026-11-26', end: '2026-12-23' },
@@ -162,7 +159,7 @@ describe('withoutPlanSentences', () => {
   it('has only phrases that a text of the cloud still uses', async () => {
     const { readFileSync } = await import('node:fs');
     const { PLAN_PHRASES } = await import('@shared/planSentences');
-    const files = ['tools', 'visibilityTools', 'visibilityResultsTool', 'aiBotTools'].map(
+    const files = ['tools', 'visibilityResultsTool', 'aiBotTools'].map(
       (name) => `server/mcp/${name}.ts`,
     );
     const source = [
@@ -231,21 +228,13 @@ describe('the MCP tools', () => {
     expect(texts.length).toBeGreaterThan(40);
     expect(planTexts(texts)).toEqual([]);
     expect(texts.filter(([, text]) => !text.trim())).toEqual([]);
-    expect((await tools()).get_content_ideas.description).toMatch(/Needs the domain:read scope\.$/);
+    expect((await tools()).get_ai_visibility.description).toMatch(/Needs the domain:read scope\.$/);
   });
 
   it('name no monthly limit for content plans in a self-hosted copy', async () => {
     const limit =
       /monthly plans|plans? .*this month|counts? for the month|\bplans? left\b|BRIEF_LIMIT/i;
     expect((await toolTexts()).filter(([, text]) => limit.test(text))).toEqual([]);
-    const { create_content_plan, get_content_ideas } = await tools(async () => ({
-      data: { ...API_ANSWER, briefsLeft: null },
-    }));
-    expect(create_content_plan.description).toMatch(/Reply points are ideas/);
-    const answer = await get_content_ideas.run(TOOL_INPUT);
-    expect(answer.content[0].text).toContain('There is no monthly limit for plans.');
-    expect(answer.content[0].text).not.toMatch(limit);
-
     const { API_SCOPES, scopeDescription } = await import('@shared/apiScopes');
     const scope = API_SCOPES.find(({ id }) => id === 'content:write')!;
     expect(scopeDescription(scope)).toBe(
@@ -270,11 +259,6 @@ describe('the MCP tools', () => {
 
   it('keep the limit of content plans in the cloud', async () => {
     vi.stubEnv('SELF_HOSTED', '0');
-    const found = await tools(async () => ({ data: { ...API_ANSWER, briefsLeft: 3 } }));
-    expect(found.create_content_plan.description).toContain('1 of 4 monthly plans');
-    expect(found.update_content_plan.description).toContain('still counts for the month');
-    const answer = await found.get_content_ideas.run(TOOL_INPUT);
-    expect(answer.content[0].text).toContain('Plans left this month: 3 of 4.');
     const { generateOpenAPIDocument } = await import('../openapi/generator');
     const doc = generateOpenAPIDocument();
     expect(JSON.stringify(doc)).toContain('The month has no plan left (`BRIEF_LIMIT`)');
@@ -319,7 +303,7 @@ describe('the MCP tools', () => {
     'name no plan and no credit in their answers: %s',
     async (status) => {
       const answers = await toolAnswers(status);
-      expect(answers.length).toBeGreaterThan(15);
+      expect(answers).toHaveLength(14);
       expect(answers.filter(([, text]) => !text || /went wrong|undefined/.test(text))).toEqual([]);
       expect(answers.filter(([, text]) => COPY_ANSWER_NO.test(text))).toEqual([]);
     },
@@ -360,7 +344,7 @@ describe('the MCP tools', () => {
   it('keep them in the cloud', async () => {
     vi.stubEnv('SELF_HOSTED', '0');
     const texts = await toolTexts();
-    expect(texts.filter(([, text]) => /paid plan/.test(text))).toHaveLength(7);
+    expect(texts.filter(([, text]) => /paid plan/.test(text))).toHaveLength(4);
     expect((await tools()).start_site_analysis.description).toContain(
       'Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run.',
     );

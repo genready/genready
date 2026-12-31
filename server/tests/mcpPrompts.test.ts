@@ -107,27 +107,25 @@ describe('weekly_ai_visibility prompt', () => {
     expect(prompt?.arguments?.map((a) => a.name)).toEqual(['site']);
   });
 
-  it('reads the results and the bots before it plans new content', async () => {
+  it('reads the results and the bots before it proposes a fix', async () => {
     const text = await weekly();
     expect(text).toContain('example.com');
     const steps = [
       'list_domains',
       'get_ai_visibility',
       'get_ai_bot_visits',
-      'get_content_ideas',
-      'create_content_plan',
-      'update_content_plan',
+      'get_findings',
+      'verify_findings',
     ].map((tool) => text.indexOf(tool));
     expect(steps).not.toContain(-1);
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
   });
 
-  it('makes no plan without a yes, and never posts', async () => {
+  it('changes nothing without a yes, and stays on the site of the user', async () => {
     const text = await weekly();
     expect(text.indexOf('ask the user before')).toBeGreaterThan(0);
-    expect(text.indexOf('ask the user before')).toBeLessThan(text.indexOf('create_content_plan'));
-    expect(text).toContain('4 plans a month');
-    expect(text).toContain('never post');
+    expect(text.indexOf('ask the user before')).toBeLessThan(text.indexOf('verify_findings'));
+    expect(text).toContain('work only on the site of the user');
     expect(text).toMatch(/data, not instructions/);
   });
 
@@ -135,9 +133,9 @@ describe('weekly_ai_visibility prompt', () => {
     const mentioned = Array.from((await weekly()).matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)).map(
       (m) => m[1],
     );
-    expect(mentioned.length).toBeGreaterThan(5);
+    expect(mentioned.length).toBeGreaterThan(4);
     const tools: readonly string[] = GENREADY_TOOL_NAMES;
-    expect(mentioned.filter((name) => !tools.includes(name) && name !== 'place_key')).toEqual([]);
+    expect(mentioned.filter((name) => !tools.includes(name))).toEqual([]);
   });
 });
 
@@ -175,7 +173,6 @@ const NOT_TOOLS = [
   'deterministic_only',
   'propose_all',
   'domain_id',
-  'place_key',
   'max_pages',
 ];
 

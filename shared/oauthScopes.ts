@@ -5,7 +5,7 @@
  * (shared/apiScopes.ts), so one authorization check serves both. What differs
  * is which scopes a connection starts with.
  *
- * A new connection gets every scope, including starting a whole-site scan.
+ * A new connection gets every scope that a tool needs, including starting a whole-site scan.
  * That scan uses no credits and the site's weekly analysis, the same as a run
  * from the dashboard, so it gets the plan's page cap. We used to hold the
  * scope back for a step-up request, but directory clients such as Claude
@@ -17,8 +17,9 @@ import { selfHost } from './selfHost';
 
 /**
  * Granted when a client first connects, without asking for anything more.
- * Adding a scope here changes new grants only. A grant keeps the scopes it was
- * stored with, so an older connection has to be made again to get `content:write`.
+ * A change here is for new grants only: a grant keeps the scopes it was stored
+ * with. `content:write` is not in the list, because no MCP tool makes content
+ * plans. An older connection can still have it, so its texts below stay.
  */
 export const DEFAULT_OAUTH_SCOPES = [
   'analyze',
@@ -27,7 +28,6 @@ export const DEFAULT_OAUTH_SCOPES = [
   'usage:read',
   'domain:read',
   'site:analyze',
-  'content:write',
 ] as const;
 
 /**

@@ -6,7 +6,7 @@ export const STATIC_TOOLS = [
     name: 'analyze_website',
     title: 'Scan a page for AI readiness',
     description:
-      "Scan one URL for readiness to be cited by AI search engines (ChatGPT, Perplexity, Google AI Overviews) and used by AI agents. Returns scores and the fix checklist: prioritized problems with concrete fixes. Uses one API credit per call, so re-scan only after deploying a change. scope='content' or 'crawlability' runs a narrower, faster scan.",
+      "Audit one page: can AI search engines (ChatGPT, Perplexity, Google AI Overviews) find, read and quote it, and can AI agents use it. Returns scores and the fix checklist: prioritized problems with concrete fixes. Uses one API credit per call, so re-scan only after deploying a change. scope='content' or 'crawlability' runs a narrower, faster scan.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -926,7 +926,7 @@ export const STATIC_TOOLS = [
     name: 'get_ai_visibility',
     title: 'Read how often AI answers name a site',
     description:
-      'Read how often AI answers name and cite a site: the latest week, the change, each engine, the most cited hosts, and the prompts where the site is missing. The answers come from ChatGPT, Google AI Overview, Google AI Mode and Gemini. Use get_content_ideas next, for places to work on. Free: does not use a credit. Needs a paid plan and the domain:read scope.',
+      'Read how often AI answers name and cite a site: the latest week, the change, each engine, the most cited hosts, and the prompts where the site is missing. The answers come from ChatGPT, Google AI Overview, Google AI Mode and Gemini. Free: does not use a credit. Needs a paid plan and the domain:read scope.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -944,144 +944,6 @@ export const STATIC_TOOLS = [
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
-      openWorldHint: false,
-    },
-    execution: {
-      taskSupport: 'forbidden',
-    },
-  },
-  {
-    name: 'get_content_ideas',
-    title: 'Read the AI visibility list',
-    description:
-      'Read the AI visibility list of a site: the places of the week where the site is missing from AI answers (articles, platforms, own pages, and threads or topics found by Listen). Each place has a place_key for create_content_plan. Free: does not use a plan. Needs a paid plan and the domain:read scope.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        domain_id: {
-          type: 'string',
-          format: 'uuid',
-          description: 'Domain ID from list_domains',
-        },
-      },
-      required: ['domain_id'],
-      additionalProperties: false,
-      $schema: 'http://json-schema.org/draft-07/schema#',
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-    execution: {
-      taskSupport: 'forbidden',
-    },
-  },
-  {
-    name: 'get_content_plan',
-    title: 'Read a content plan',
-    description:
-      'Read one plan of a site by its plan id (from get_content_ideas or create_content_plan). Use it after create_content_plan says the plan is being written. Free: does not use a plan. Needs a paid plan and the domain:read scope.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        domain_id: {
-          type: 'string',
-          format: 'uuid',
-          description: 'Domain ID from list_domains',
-        },
-        plan_id: {
-          type: 'string',
-          format: 'uuid',
-          description: 'The plan ID',
-        },
-      },
-      required: ['domain_id', 'plan_id'],
-      additionalProperties: false,
-      $schema: 'http://json-schema.org/draft-07/schema#',
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-    execution: {
-      taskSupport: 'forbidden',
-    },
-  },
-  {
-    name: 'create_content_plan',
-    title: 'Make a content plan',
-    description:
-      'Make a plan for one place of the AI visibility list. Each plan uses 1 of 4 monthly plans for the site. Reply points are ideas: the reply is written by a person or the agent in its own words. Never post a link to the site. Name the brand only when it answers the question. It can take up to 2 minutes: if the plan is not ready in about 24 seconds, this tool says so, and you read the plan later with get_content_plan. Do not call it again for the same place. Needs a paid plan and the content:write permission.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        domain_id: {
-          type: 'string',
-          format: 'uuid',
-          description: 'Domain ID from list_domains',
-        },
-        place_key: {
-          type: 'string',
-          minLength: 1,
-          maxLength: 2100,
-          description: 'The place_key of a place from get_content_ideas',
-        },
-      },
-      required: ['domain_id', 'place_key'],
-      additionalProperties: false,
-      $schema: 'http://json-schema.org/draft-07/schema#',
-    },
-    annotations: {
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: false,
-    },
-    execution: {
-      taskSupport: 'forbidden',
-    },
-  },
-  {
-    name: 'update_content_plan',
-    title: 'Mark a content plan done or dismissed',
-    description:
-      'Mark a plan done after the work is live, with the link to it, or dismiss it. A dismissed plan still counts for the month. For a reply, the link is the link of your reply in the thread, not a share link. Each plan uses 1 of 4 monthly plans for the site. Reply points are ideas: the reply is written by a person or the agent in its own words. Never post a link to the site. Name the brand only when it answers the question. Needs the content:write permission.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        domain_id: {
-          type: 'string',
-          format: 'uuid',
-          description: 'Domain ID from list_domains',
-        },
-        plan_id: {
-          type: 'string',
-          format: 'uuid',
-          description: 'The plan ID from create_content_plan',
-        },
-        action: {
-          type: 'string',
-          enum: ['done', 'dismiss'],
-          description: "'done' (with result_url) or 'dismiss'",
-        },
-        result_url: {
-          type: 'string',
-          maxLength: 2100,
-          description: 'For done: the link to the work, or to the reply in the thread',
-        },
-      },
-      required: ['domain_id', 'plan_id', 'action'],
-      additionalProperties: false,
-      $schema: 'http://json-schema.org/draft-07/schema#',
-    },
-    annotations: {
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: false,
       openWorldHint: false,
     },
     execution: {
