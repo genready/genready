@@ -11,6 +11,7 @@ describe('sendOpsAlert', () => {
     sendMock.mockResolvedValue(undefined);
     vi.stubEnv('ALERT_EMAIL', 'ops@example.com');
     vi.stubEnv('MAIL_FROM', 'noreply@example.com');
+    vi.stubEnv('RESEND_API_KEY', 'key');
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -38,6 +39,13 @@ describe('sendOpsAlert', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(sendOpsAlert('s', 't')).resolves.toBe(false);
     expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  // The mailer only warns then, so this must not count as sent.
+  it.each(['RESEND_API_KEY', 'MAIL_FROM'])('is not sent without %s', async (name) => {
+    vi.stubEnv(name, '');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await sendOpsAlert('s', 't')).toBe(false);
   });
 
   it('never throws when the mailer fails', async () => {

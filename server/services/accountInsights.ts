@@ -96,6 +96,10 @@ export const at = (time: Date) => sql`${time.toISOString()}::timestamptz`;
 const ms = (column: SQL) => sql`(extract(epoch from ${column}) * 1000)::float8`;
 export const isPaid = (plan: SQL) => sql`${plan} not in ('free', 'internal', 'selfhost')`;
 
+/** A row of account_history at which a plan ends. `paid` says if it was a customer or a trial. */
+export const PLAN_ENDED = sql`(${isPaid(sql`from_plan`)}
+  and (kind = 'deleted' or (kind = 'plan_changed' and to_plan = 'free')))`;
+
 export async function notOurs(): Promise<(userId: SQL) => SQL> {
   const ids = await internalUserIds();
   return (userId) => sql`${userId} <> all(${sql.param(ids)}::uuid[])`;
@@ -364,8 +368,6 @@ export async function getPlansView(): Promise<PlansView> {
   const recent = at(daysAgo(PLAN_DAYS));
   const known = sql`not internal and (user_id is null or ${isCustomer(sql`user_id`)})`;
   // The plan of a deleted account is in its last row.
-  const ended = sql`${isPaid(sql`from_plan`)}
-    and (kind = 'deleted' or (kind = 'plan_changed' and to_plan = 'free'))`;
   const [[counts], reasons, rows] = await Promise.all([
     rowsOf<PlanCounts>(sql`
       with history as (select * from account_history where kind <> 'signup' and ${known}),
@@ -391,13 +393,13 @@ export async function getPlansView(): Promise<PlansView> {
         (select count(*) from accounts where is_cancelled)::int as "cancelScheduled",
         count(*) filter (where created_at >= ${recent} and kind = 'plan_changed' and from_plan = 'free')::int
           as started,
-        count(*) filter (where created_at >= ${recent} and ${ended} and paid is not true)::int
+        count(*) filter (where created_at >= ${recent} and ${PLAN_ENDED} and paid is not true)::int
           as "trialsEndedUnpaid",
-        count(*) filter (where created_at >= ${recent} and ${ended} and paid)::int as "customersEnded",
+        count(*) filter (where created_at >= ${recent} and ${PLAN_ENDED} and paid)::int as "customersEnded",
         count(*) filter (where created_at >= ${recent} and kind = 'deleted')::int as deleted,
         (count(*) filter (where created_at >= ${month} and kind = 'first_payment')
           + (select count(*) from returned))::int as "becameThisMonth",
-        count(*) filter (where created_at >= ${month} and ${ended} and paid)::int as "endedThisMonth"
+        count(*) filter (where created_at >= ${month} and ${PLAN_ENDED} and paid)::int as "endedThisMonth"
       from history`),
     rowsOf<PlansView['reasons'][number]>(sql`
       select detail as reason, count(*)::int as count from account_history

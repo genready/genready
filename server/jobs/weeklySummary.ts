@@ -73,7 +73,8 @@ const LINES: [label: string, value: (numbers: WeekNumbers) => number | string][]
   ['New trials', (n) => n.newTrials],
   ['New customers', (n) => n.newCustomers],
   ['Cancellations scheduled', (n) => n.cancelScheduled],
-  ['Plans ended', (n) => n.ended],
+  ['Trials ended without payment', (n) => n.trialsEndedUnpaid],
+  ['Customers lost', (n) => n.customersEnded],
   ['Accounts deleted', (n) => n.deleted],
   ['New error types', (n) => n.newErrorTypes],
 ];

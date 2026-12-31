@@ -1,5 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
+import { appRouteOf } from '@shared/appRoutes';
 import { db } from '../db';
+import { apiRouteName } from './apiRouteName';
 import { knownClient } from './oauth/knownClient';
 
 /**
@@ -64,6 +66,10 @@ async function firstAgent(userId: string): Promise<TimelineItem[]> {
   return found.map((item) => ({ ...item, detail: knownClient(item.detail) }));
 }
 
+/** A page that does not exist has the text that the person typed. */
+const pageName = (path: string | null) =>
+  path === null || appRouteOf(path) ? path : 'unknown page';
+
 /** The newest first. An unknown account has no items. */
 export async function getAccountTimeline(userId: string, limit = 200): Promise<TimelineItem[]> {
   const count = Math.min(limit, MAX_ITEMS);
@@ -104,10 +110,11 @@ export async function getAccountTimeline(userId: string, limit = 200): Promise<T
         select created_at as at, method as name, endpoint as detail
         from api_usage_log where user_id = ${userId}
         ${newest}`,
-    ),
+    ).then((calls) => calls.map((call) => ({ ...call, detail: apiRouteName(call.detail ?? '') }))),
   ]);
   return lists
     .flat()
+    .map((item) => (item.name === 'page_view' ? { ...item, detail: pageName(item.detail) } : item))
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, count);
 }

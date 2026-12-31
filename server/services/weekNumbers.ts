@@ -2,10 +2,10 @@ import { sql } from 'drizzle-orm';
 import { CLIENT_ERROR_EVENT, SERVER_ERROR_EVENT } from '@shared/clientErrors';
 import {
   ALL_EVENTS_DAYS,
+  PLAN_ENDED,
   activity,
   at,
   countActivation,
-  isPaid,
   notOurs,
   readAccounts,
   rowsOf,
@@ -23,7 +23,8 @@ export interface WeekNumbers {
   newTrials: number;
   newCustomers: number;
   cancelScheduled: number;
-  ended: number;
+  trialsEndedUnpaid: number;
+  customersEnded: number;
   deleted: number;
   newErrorTypes: number;
 }
@@ -31,7 +32,12 @@ export interface WeekNumbers {
 type Visitors = Pick<WeekNumbers, 'visitors' | 'scanVisitors'>;
 type Plans = Pick<
   WeekNumbers,
-  'newTrials' | 'newCustomers' | 'cancelScheduled' | 'ended' | 'deleted'
+  | 'newTrials'
+  | 'newCustomers'
+  | 'cancelScheduled'
+  | 'trialsEndedUnpaid'
+  | 'customersEnded'
+  | 'deleted'
 >;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -61,8 +67,8 @@ export async function getWeekNumbers(weekStart: Date): Promise<WeekNumbers> {
         count(*) filter (where kind = 'plan_changed' and from_plan = 'free' and trial)::int as "newTrials",
         count(*) filter (where kind = 'first_payment')::int as "newCustomers",
         count(*) filter (where kind = 'cancel_scheduled')::int as "cancelScheduled",
-        count(*) filter (where ${isPaid(sql`from_plan`)}
-          and (kind = 'deleted' or (kind = 'plan_changed' and to_plan = 'free')))::int as ended,
+        count(*) filter (where ${PLAN_ENDED} and paid is not true)::int as "trialsEndedUnpaid",
+        count(*) filter (where ${PLAN_ENDED} and paid)::int as "customersEnded",
         count(*) filter (where kind = 'deleted')::int as deleted
       from account_history
       where not internal and (user_id is null or ${isCustomer(sql`user_id`)}) and ${inWeek}`),

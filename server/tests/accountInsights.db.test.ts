@@ -96,11 +96,11 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
     query(m.sql`
       INSERT INTO app_events (user_id, session_id, event_type, event_data, traffic, created_at)
       VALUES (${id}, ${`${run}-${id}`}, ${type}, ${JSON.stringify(data)}::jsonb, ${traffic}, ${iso(at)})`);
-  const apiCall = (id: string, userAgent: string | null, at = Date.now()) =>
+  const apiCall = (id: string, userAgent: string | null, at = Date.now(), path = '/reports') =>
     query(m.sql`
       INSERT INTO api_usage_log
         (user_id, endpoint, method, status_code, response_time_ms, user_agent, created_at)
-      VALUES (${id}, '/reports', 'GET', 200, 5, ${userAgent}, ${iso(at)})`);
+      VALUES (${id}, ${path}, 'GET', 200, 5, ${userAgent}, ${iso(at)})`);
   const grant = (id: string, at: number, client: string | null = null) =>
     query(m.sql`
       INSERT INTO oauth_tokens (token_hash, kind, user_id, client_id, client_name, scopes, grant_id, expires_at, created_at)
@@ -535,10 +535,18 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
           await history(user, { kind: 'cancel_scheduled', at });
           await history(user, { kind: 'plan_changed', from: 'pro1', to: 'free', paid: true, at });
           await history(null, { kind: 'deleted', from: 'pro1', paid: true, at });
+          await history(user, { kind: 'plan_changed', from: 'pro1', to: 'free', paid: false, at });
           await history(null, { kind: 'deleted', from: 'free', at });
           await history(null, { kind: 'deleted', from: 'free', at: NEXT_WEEK });
         }),
-      ).toEqual({ newTrials: 1, newCustomers: 1, cancelScheduled: 1, ended: 2, deleted: 2 });
+      ).toEqual({
+        newTrials: 1,
+        newCustomers: 1,
+        cancelScheduled: 1,
+        trialsEndedUnpaid: 1,
+        customersEnded: 2,
+        deleted: 2,
+      });
     });
 
     it('count an error type in its first week, and none of a bot', async () => {
@@ -584,9 +592,12 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
         INSERT INTO analysis_reports (url, user_id, status, created_at)
         VALUES ('https://secret.example/page', ${user}, 'complete', ${iso(ago(2))})`);
       await apiCall(user, 'secret-agent/1.0', ago(1));
+      // A wrong address of the API is stored as the agent wrote it.
+      await apiCall(user, null, ago(0.5), '/analyze/https%3a%2f%2fsecret.example');
 
       const items = await timeline(user);
       expect(items.map(({ kind, name, detail }) => [kind, name, detail])).toEqual([
+        ['api', 'GET', '/analyze/:id'],
         ['api', 'GET', '/reports'],
         ['scan', 'page_scan', 'complete'],
         ['history', 'plan_changed', 'free to pro1'],
@@ -609,6 +620,10 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
         ['pdf_downloaded', { kind: 'site' }, 'site'],
         ['scan_started', { page: '/pricing' }, '/pricing'],
         ['checkout_started', { plan: 'pro1' }, 'pro1'],
+        ['page_view', { path: '/https://secret.example' }, 'unknown page'],
+        ['page_view', {}, null],
+        // A row from before the catalog.
+        ['scan_started', { url: 'https://secret.example', domain: 'secret.example' }, null],
         ['report_viewed', { reportId: 'r', url: 'secret' }, null],
       ];
       for (const [i, [type, data]] of events.entries()) await event(user, type, ago(20 - i), data);
