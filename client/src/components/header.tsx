@@ -282,14 +282,7 @@ export function Header() {
                   </DropdownMenu>
                 </>
               ) : (
-                <>
-                  <LoginButtons />
-                  <CloudOnly>
-                    <Button asChild variant="outline" size="sm" data-testid="header-scan-button">
-                      <a href="/#scan">Scan a page</a>
-                    </Button>
-                  </CloudOnly>
-                </>
+                <LoginButtons />
               )}
             </div>
 
@@ -374,18 +367,11 @@ export function Header() {
                       itemClassName={PHONE_ITEM}
                     />
                   ) : (
-                    <>
-                      <DropdownMenuItem asChild className={PHONE_ITEM}>
-                        <Link href="/auth/login" className="text-slate-700">
-                          Sign in
-                        </Link>
-                      </DropdownMenuItem>
-                      <CloudOnly>
-                        <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'font-semibold')}>
-                          <a href="/#scan">Scan a page</a>
-                        </DropdownMenuItem>
-                      </CloudOnly>
-                    </>
+                    <DropdownMenuItem asChild className={PHONE_ITEM}>
+                      <Link href="/auth/login" className="text-slate-700">
+                        Sign in
+                      </Link>
+                    </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>

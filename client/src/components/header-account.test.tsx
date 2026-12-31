@@ -83,7 +83,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('header for a signed-out visitor', () => {
-  it('links the product pages, the main pages, a scan and the sign-in', () => {
+  it('links the product pages, the main pages and the sign-in', () => {
     const hrefs = hrefsOf(render());
     for (const href of [
       '/site-scans',
@@ -96,11 +96,16 @@ describe('header for a signed-out visitor', () => {
       '/pricing',
       '/blog',
       '/help',
-      '/#scan',
       '/auth/login',
     ]) {
       expect(hrefs).toContain(href);
     }
+  });
+
+  // The home page and the product pages have the URL field.
+  it('has no link to a scan, in the row and in the phone menu', () => {
+    expect(hrefsOf(render())).not.toContain('/#scan');
+    expect(render()).not.toContain('Scan a page');
   });
 
   it('marks the page that is open', () => {
@@ -131,7 +136,7 @@ describe('header for a signed-out visitor', () => {
 });
 
 describe('header for a signed-in user', () => {
-  it('replaces Sign in and Scan a page with Open app', () => {
+  it('replaces Sign in with Open app', () => {
     signIn();
     const html = render();
     expect(html).not.toContain('data-testid="button-signin"');
@@ -139,7 +144,6 @@ describe('header for a signed-in user', () => {
     expect(html).toContain('Open app');
     expect(html).not.toMatch(/>Dashboard</);
     expect(hrefsOf(html)).toContain('/dashboard');
-    expect(hrefsOf(html)).not.toContain('/#scan');
   });
 
   // The other pages of the app are in its sidebar.
@@ -241,14 +245,7 @@ describe('header of a self-hosted copy', () => {
     vi.stubEnv('SELF_HOSTED', '1');
     const hrefs = hrefsOf(render());
     expect(hrefs).toContain('/docs/api');
-    for (const href of [
-      '/pricing',
-      '/blog',
-      '/for-agencies',
-      '/ai-bot-visits',
-      '/help',
-      '/#scan',
-    ]) {
+    for (const href of ['/pricing', '/blog', '/for-agencies', '/ai-bot-visits', '/help']) {
       expect(hrefs).not.toContain(href);
     }
   });

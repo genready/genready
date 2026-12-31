@@ -41,8 +41,6 @@ async function open(page: Page, path: string): Promise<void> {
   await page.waitForLoadState('networkidle');
 }
 
-const urlField = (page: Page) => page.locator('#scan input').first();
-
 test.describe('no account', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -91,22 +89,6 @@ test.describe('no account', () => {
       await expect(first).toBeHidden();
       await expect(button).toBeFocused();
     });
-
-    for (const from of ['/pricing', '/']) {
-      test(`Scan a page from ${from} leads to the URL field`, async ({ page }) => {
-        await open(page, from);
-        await page.getByRole('link', { name: 'Scan a page' }).focus();
-        await page.keyboard.press('Enter');
-        await expect(page).toHaveURL(/\/#scan$/);
-        await expect(urlField(page)).toBeInViewport({ ratio: 1 });
-        await urlField(page).evaluate((field) => (field as HTMLElement).blur());
-        for (let i = 0; i < 3; i++) {
-          if (await urlField(page).evaluate((field) => field === document.activeElement)) break;
-          await page.keyboard.press('Tab');
-        }
-        await expect(urlField(page)).toBeFocused();
-      });
-    }
   });
 
   test.describe('with a finger', () => {
@@ -122,7 +104,7 @@ test.describe('no account', () => {
           .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
       const footer = await heights('footer nav a');
       await button.click();
-      await expect(page.getByRole('menuitem', { name: 'Scan a page' })).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: 'Sign in' })).toBeVisible();
       // The menu grows into place, so its first frames are smaller.
       await expect
         .poll(async () => Math.min(...(await heights('[role=menuitem]'))))
