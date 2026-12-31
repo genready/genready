@@ -18,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useSetSiteSharing } from '@/hooks/use-domains';
 import { useToast } from '@/hooks/use-toast';
+import { trackEvent } from '@/lib/analytics';
 import type { SiteSharing } from '@/lib/api-domains';
 
 const COPIED_MS = 2000;
@@ -113,6 +114,7 @@ function CopyLink({ link }: { link: string }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
+      trackEvent('share_link_copied', { kind: 'site' });
       setCopied(true);
     } catch {
       toast({ title: 'Could not copy the link', description: 'Select the link and copy it.' });

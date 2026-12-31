@@ -13,7 +13,6 @@ import { useTurnstileSiteKey } from '@/hooks/use-turnstile-site-key';
 import { LogIn, UserPlus, Brain } from 'lucide-react';
 import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
-import { trackEvent } from '@/lib/analytics';
 import { authQueryMessage } from '@/lib/auth-query-message';
 import { MarketingConsentCheckbox } from '@/components/marketing-consent-checkbox';
 import { needsFullPageLoad, postLoginPath } from '@shared/post-login';
@@ -159,7 +158,6 @@ export default function AuthPage() {
     },
     onSuccess: (data: any) => {
       void resetCacheAfterSignIn(queryClient);
-      trackEvent('signup_completed', { method: 'password' });
       setRegisterSuccess(true);
 
       // Reset Turnstile

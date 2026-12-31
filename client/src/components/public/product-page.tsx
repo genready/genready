@@ -23,7 +23,7 @@ export function ProductPage({
   questions: readonly Question[];
   children: (scan: ReturnType<typeof useScanLauncher>) => ReactNode;
 }) {
-  const scan = useScanLauncher(`${path.slice(1)}-page`);
+  const scan = useScanLauncher();
   const meta = staticPageMeta(path)!;
 
   useEffect(() => {

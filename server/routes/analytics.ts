@@ -12,11 +12,11 @@ import {
   requireAdmin,
   type AuthenticatedRequest,
 } from '../auth';
-import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
+import { handleRateLimitViolation } from '../middleware/securityMiddleware';
 import { getClientErrorInsights, getHelpInsights, trackEvent } from '../services/analyticsService';
 import { getFunnel, getReferrers } from '../services/adminFunnel';
 import { internalUserIds } from '../services/internalAccounts';
-import { requestSignals } from '../services/traffic';
+import { visitorOf } from '../services/visitor';
 import { isBrowserEvent, pickEventData } from '@shared/analyticsEvents';
 import { checkHelpEventData } from '@shared/helpEvents';
 import { pickUtm } from '@shared/utm';
@@ -66,7 +66,6 @@ router.post(
       helpCheck.kind === 'valid' ? helpCheck.data : pickEventData(event, data),
     ) as Record<string, unknown>;
 
-    const userAgent = req.headers['user-agent'];
     // The beacon sends the tags of the page address in the body. The query
     // string is still read for direct callers.
     const utm = { ...pickUtm(req.query), ...pickUtm(req.body?.utm) };
@@ -82,9 +81,7 @@ router.post(
           : {}),
         ...(Object.keys(utm).length ? { utm } : {}),
       },
-      ipAddress: getClientIp(req),
-      userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
-      signals: requestSignals(req),
+      ...visitorOf(req),
     }).catch(() => {});
 
     return res.status(202).json({ accepted: true });

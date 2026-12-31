@@ -12,7 +12,6 @@ import {
 import { Check, X } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
-import { trackEvent } from '@/lib/analytics';
 import { PLANS, isPaidPlan, type BillingInterval, type SoldPaidPlan } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 import { detectDisplayCurrency, type DisplayCurrency } from '@/lib/currency';
@@ -189,7 +188,6 @@ export default function Pricing() {
   }, [user]);
 
   useEffect(() => {
-    trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
       title: 'Pricing - GenReady | AI Readiness Analysis for Your Website',
       description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for site scans, fix files and higher API limits.`,

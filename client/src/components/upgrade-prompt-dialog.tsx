@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Link } from 'wouter';
 import { TrendingUp, Clock } from 'lucide-react';
 import { CloudOnly } from '@/components/cloud-only';
+import { useUpgradePromptShown } from '@/hooks/use-upgrade-prompt-shown';
 
 interface UpgradePromptDialogProps {
   open: boolean;
@@ -29,6 +30,7 @@ export function UpgradePromptDialog({
   reason,
   resetAt,
 }: UpgradePromptDialogProps) {
+  useUpgradePromptShown('scan_limit', open);
   const isFree = !plan || plan === 'free';
   const isDaily = reason === 'daily_exhausted';
 

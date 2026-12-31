@@ -7,7 +7,7 @@ import { COPY } from '@/lib/ai-bots';
 import { errorText, secondaryButton } from '../ai-visibility/styles';
 
 export function ScanButton({ url, path }: { url: string; path: string }) {
-  const scan = useScanLauncher('ai-bots-section');
+  const scan = useScanLauncher();
   const { plan, reason, resetAt } = scan.upgradePromptData;
   return (
     <>

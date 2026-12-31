@@ -153,7 +153,7 @@ function JsRenderingJsonLd() {
 }
 
 export default function JsRendering() {
-  const scan = useScanLauncher('js-rendering-page');
+  const scan = useScanLauncher();
 
   useEffect(() => {
     setPageSEO({

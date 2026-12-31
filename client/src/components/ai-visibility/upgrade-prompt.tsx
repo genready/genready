@@ -1,22 +1,13 @@
-/**
- * The button to the plans on a free account. It sends
- * `ai_visibility_upgrade_prompt_seen` once per mount.
- */
-import { useEffect, useRef } from 'react';
+/** The button to the plans on a free account. */
 import { Link } from 'wouter';
-import { trackEvent } from '@/lib/analytics';
+import { useUpgradePromptShown } from '@/hooks/use-upgrade-prompt-shown';
 import { COPY } from '@/lib/ai-visibility';
 import { bodyText, strongText } from './ui';
 import { CloudOnly } from '@/components/cloud-only';
 import { Button } from '@/components/ui/button';
 
-export function UpgradePrompt({ domainId }: { domainId: string }) {
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current) return;
-    sent.current = true;
-    trackEvent('ai_visibility_upgrade_prompt_seen', { domainId });
-  }, [domainId]);
+export function UpgradePrompt() {
+  useUpgradePromptShown('ai_visibility');
 
   return (
     <CloudOnly>

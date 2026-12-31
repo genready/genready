@@ -8,7 +8,7 @@ import { checksOf, type ReportView } from './report-data';
 import { PartCards } from './report-tabs';
 
 /** The checklist, the files to put on the site, and the scans that check the result. */
-export function FixesTab({ view }: { view: ReportView }) {
+export function FixesTab({ view, isOpen }: { view: ReportView; isOpen: boolean }) {
   const { report, scores, jobId, isAuthenticated, readOnly } = view;
   const { user } = useAuth();
   const canSchedule = isAuthenticated && hasFeature(user?.plan, 'monitoring.recurring');
@@ -24,6 +24,8 @@ export function FixesTab({ view }: { view: ReportView }) {
         <ScheduleSection url={report.url} />
       ) : (
         <LockedSection
+          feature="report_fixes"
+          isOpen={isOpen}
           testId="locked-section-monitoring"
           title="Monitor this page automatically"
           teaser="Schedule daily, weekly or monthly re-scans, get an email with the new score after each one, and keep your full score history."

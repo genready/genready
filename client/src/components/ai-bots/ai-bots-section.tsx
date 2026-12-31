@@ -281,7 +281,7 @@ function UpgradeOffer({ domainId }: { domainId: string }) {
   }
   return (
     <Shell>
-      <UpgradeCard domainId={domainId} />
+      <UpgradeCard />
     </Shell>
   );
 }

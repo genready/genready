@@ -169,7 +169,7 @@ function ForAgenciesJsonLd() {
 }
 
 export default function ForAgencies() {
-  const scan = useScanLauncher('for-agencies-page');
+  const scan = useScanLauncher();
 
   useEffect(() => {
     setPageSEO({

@@ -1,3 +1,4 @@
+import type { BrowserEvent } from '@shared/analyticsEvents';
 import { campaignFromSearch } from '@shared/utm';
 
 /**
@@ -16,7 +17,7 @@ export const isAutomated = (): boolean =>
  * Campaign tags (utm_*, or a ref=<site> value) are read from the address of the current page, the
  * link the visitor followed. They are never stored on the device.
  */
-export function trackEvent(event: string, data?: Record<string, any>) {
+export function trackEvent(event: BrowserEvent, data?: Record<string, unknown>): void {
   const utm =
     typeof window === 'undefined'
       ? {}

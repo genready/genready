@@ -201,7 +201,7 @@ function WordPressJsonLd() {
 /* ─── Page ─── */
 
 export default function WordPressPlugin() {
-  const scan = useScanLauncher('wordpress-page');
+  const scan = useScanLauncher();
 
   useEffect(() => {
     setPageSEO({

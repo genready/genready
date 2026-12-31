@@ -25,7 +25,7 @@ export default function PageScansPage() {
 }
 
 function ScanForm() {
-  const scan = useScanLauncher('page-scans');
+  const scan = useScanLauncher();
   const { plan, reason, resetAt } = scan.upgradePromptData;
   return (
     <Card className="p-4 sm:p-6">

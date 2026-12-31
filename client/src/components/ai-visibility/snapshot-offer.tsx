@@ -86,7 +86,7 @@ function Content({ reportId, offer, isMain, headingId }: ContentProps) {
           {view && <SnapshotResult view={view} />}
           {site && (
             <div className={`border-t ${divider}`}>
-              <UpgradePrompt domainId={site.id} />
+              <UpgradePrompt />
             </div>
           )}
         </div>
