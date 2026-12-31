@@ -7,9 +7,10 @@ import { recordError, type ErrorEvent } from '../services/errorTracking';
 import { visitorOf } from '../services/visitor';
 import { describeServerError } from '../utils/describeServerError';
 
-/** The last error that a request wrote to the log. */
+/** What a request wrote to the log last: an error, and a line without one. */
 interface Notes {
   error?: Error;
+  line?: string;
 }
 
 const requestNotes = new AsyncLocalStorage<Notes>();
@@ -25,8 +26,12 @@ export function installErrorNotes(): void {
   const write = console.error;
   console.error = (...args: unknown[]) => {
     const notes = requestNotes.getStore();
-    const error = notes && args.find((arg): arg is Error => arg instanceof Error);
-    if (error) notes.error = error;
+    if (notes) {
+      const error = args.find((arg): arg is Error => arg instanceof Error);
+      if (error) notes.error = error;
+      // The payment routes write only the message, to keep the rest out of the log.
+      else notes.line = args.filter((arg) => typeof arg === 'string').join(' ');
+    }
     write.apply(console, args);
   };
 }
@@ -56,7 +61,7 @@ export const serverErrorMiddleware: RequestHandler = (req, res, next) => {
         // The pattern. The address itself can hold a token.
         route: req.route ? `${req.baseUrl}${String(req.route.path)}` : '(no route)',
         status: res.statusCode,
-        ...(notes.error ? describeServerError(notes.error) : { message: `HTTP ${res.statusCode}` }),
+        ...describeServerError(notes.error ?? (notes.line?.trim() || `HTTP ${res.statusCode}`)),
       },
       ...visitorOf(req),
     }));

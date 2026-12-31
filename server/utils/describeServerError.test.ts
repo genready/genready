@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { describeServerError } from './describeServerError';
 
 const all = (err: unknown) => {
@@ -85,6 +86,65 @@ describe('describeServerError', () => {
         withCause('fetch failed', new Error('getaddrinfo ENOTFOUND www.customer.example')),
       ).message,
     ).toBe('Error: fetch failed (cause: Error: getaddrinfo ENOTFOUND [address])');
+  });
+
+  it.each([
+    ['invalid hostname: shop.customer.example/private', 'invalid hostname: [address]'],
+    ['Failed to parse URL from customer.example/x?token=1', 'Failed to parse URL from [address]'],
+    ['queryA ENOTFOUND customer.example', 'queryA ENOTFOUND [address]'],
+    ["Host: www.customer.example. is not in the cert's altnames", 'Host: [address]'],
+    ['connect ECONNREFUSED 203.0.113.7:443', 'connect ECONNREFUSED [address]'],
+    ['blocked 203.0.113.7', 'blocked [address]'],
+    ['scheme and host only, got "customer-site.com/x"', 'scheme and host only, got "[address]"'],
+    ['no file /srv/customer-site.com-1.png', 'no file /srv/[address]-1.png'],
+    ['connect to postgres://admin:S3cretPw@db:5432/app', 'connect to [address]'],
+  ])('keeps no address: %s', (text, expected) => {
+    const { message } = describeServerError(new Error(text));
+    expect(message.startsWith(`Error: ${expected}`)).toBe(true);
+    expect(message).not.toMatch(/customer|203\.0|S3cret/);
+  });
+
+  it.each([
+    'res.foo is not a function',
+    'page.goto: Timeout 30000ms exceeded.',
+    "Cannot find module './storage.ts' imported from file:///app/dist/index.js",
+    'column users.site_pick does not exist',
+    "ENOENT: no such file or directory, open 'dist/index.html'",
+  ])('keeps a text about our code: %s', (text) => {
+    expect(describeServerError(new Error(text)).message).toBe(`Error: ${text}`);
+  });
+
+  it.each([
+    'Headers.append: "Bearer tok-abc123secret zz" is an invalid header value.',
+    // In two parts, so the secret scan does not take it for a real one.
+    `Incorrect API key: ${'sk-proj-'}abc123secret`,
+    'The key gr_live_abc123secret is not valid',
+    'jwt eyJhbGciOi.abc123secret.sig is malformed',
+    'Bad Request Body: {"billing_name":"abc123secret"}',
+  ])('keeps no secret and no answer of another service: %s', (text) => {
+    expect(describeServerError(new Error(text)).message).not.toContain('abc123secret');
+  });
+
+  it('keeps no part of a very long value that Postgres quotes', () => {
+    const err = Object.assign(new Error(`invalid input: "${'tok_123 '.repeat(900)}"`), {
+      code: '22P02',
+    });
+    expect(describeServerError(err).message).toBe('Error: invalid input: "…"');
+  });
+
+  it('keeps only the places and the codes of a failed check', () => {
+    const result = z.object({ url: z.string() }).strict().safeParse({ url: 7, tok_123: 'x' });
+    expect(describeServerError(result.error).message).toBe(
+      'ZodError: url: invalid_type, unrecognized_keys',
+    );
+  });
+
+  it('is fast on a hostile text', () => {
+    const start = performance.now();
+    for (const part of ['a.', 'http://', '"', 'E_', 'ETIMEDOUT ', '1.', 'eyJ.']) {
+      describeServerError(new Error(part.repeat(100_000 / part.length)));
+    }
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it('keeps no token of an invite link and no email address', () => {

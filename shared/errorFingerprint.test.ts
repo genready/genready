@@ -22,6 +22,12 @@ describe('errorFingerprint', () => {
       'No report 11111111-1111-4111-8111-1111111111AA',
     ],
     ['two long numbers', 'Timeout after 30012 ms', 'Timeout after 2999 ms'],
+    ['two durations', 'timed out after 532ms', 'timed out after 1.5 s'],
+    ['two IP addresses', 'connect ETIMEDOUT 104.18.2.35:443', 'connect ETIMEDOUT 104.18.12.9:443'],
+    ['two places in a text', 'in JSON at position 12', 'in JSON at position 431'],
+    ['two times', 'no data since 2027-01-09T10:00:00.123Z', 'no data since 2027-02-11T09:30:01Z'],
+    ['two IDs that are no UUID', 'No job rep_a8Xk2Lq9', 'No job rep_Zz81kPqZ'],
+    ['two hex IDs', 'No job a1b2c3d4e5f6', 'No job 0f9e8d7c6b5a'],
   ])('is the same for %s', (_name, a, b) => {
     expect(of(a)).toBe(of(b));
   });
@@ -38,6 +44,14 @@ describe('errorFingerprint', () => {
     expect(of('x', '/pricing')).not.toBe(of('x', '/blog'));
     expect(of('x', '/', 'render')).not.toBe(of('x', '/', 'hydration'));
     expect(of('at /assets/home-DIrwe8TD.js')).not.toBe(of('at /assets/blog-DIrwe8TD.js'));
+  });
+
+  it.each([
+    ['two status codes', 'Resend API error (429)', 'Resend API error (500)'],
+    ['two codes of Node', 'ERR_HTTP2_STREAM_ERROR', 'ERR_HTTP2_INVALID_SESSION'],
+    ['two functions', 'getReportById is not a function', 'getDomainById is not a function'],
+  ])('differs for %s', (_name, a, b) => {
+    expect(of(a)).not.toBe(of(b));
   });
 
   it('has 160 characters at most, and two long messages with another end differ', () => {

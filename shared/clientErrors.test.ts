@@ -75,3 +75,13 @@ describe('the script of a report', () => {
     },
   );
 });
+
+// The report comes in before login, with up to 100 KB.
+describe('clientErrorSchema cost', () => {
+  it.each(['http://', 'a@', 'x '])('is small on %j repeated', (seed) => {
+    const text = seed.repeat(100_000 / seed.length);
+    const start = performance.now();
+    clientErrorSchema.parse({ kind: 'error', message: text, stack: text, path: '/' });
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});

@@ -36,8 +36,15 @@ async function makeApp() {
     console.error('Error:', new Error('the reason'));
     fail(res);
   });
-  app.get('/silent', (_req, res) => {
-    console.error('Only a text');
+  app.get('/silent', (_req, res) => fail(res));
+  // As the payment routes do, to keep the error object out of the log.
+  app.get('/text', (_req, res) => {
+    console.error('[Polar] Checkout error:', 'no product for kris@x.test', { token: 'tok_123' });
+    fail(res);
+  });
+  app.get('/both', (_req, res) => {
+    console.error('x', new Error('the reason'));
+    console.error('The alert was not sent');
     fail(res);
   });
   app.get('/status/:status', (req, res) => {
@@ -104,6 +111,16 @@ describe('serverErrorMiddleware', () => {
 
   it('takes the last logged error: it is the reason of the answer', async () => {
     await request(await makeApp()).get('/two');
+    expect(events()[0].eventData.message).toBe('Error: the reason');
+  });
+
+  it('takes the text of the log line when it has no error object', async () => {
+    await request(await makeApp()).get('/text');
+    expect(events()[0].eventData.message).toBe('[Polar] Checkout error: no product for [email]');
+  });
+
+  it('prefers an error object to a text', async () => {
+    await request(await makeApp()).get('/both');
     expect(events()[0].eventData.message).toBe('Error: the reason');
   });
 

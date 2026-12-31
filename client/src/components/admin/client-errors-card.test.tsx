@@ -63,6 +63,13 @@ describe('ClientErrorsCard', () => {
     }
   });
 
+  it('names no visitors for an error without one, and says what the times are', () => {
+    const html = render([{ ...SERVER, kind: 'process', visitors: 0 }]);
+    expect(html).toContain('Server: not caught by a route');
+    expect(html).not.toContain('0 visitors');
+    expect(html).toContain('First, last and release count only this period.');
+  });
+
   it('says so when people have no errors, also when bots have one', () => {
     expect(render([])).toContain('None in the last 7 days.');
     expect(render([])).not.toContain('Errors in bots');

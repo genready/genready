@@ -28,7 +28,7 @@ const KIND_LABELS: Record<string, string> = {
   unhandledrejection: 'Browser: failed promise',
   hydration: 'Browser: hydration mismatch',
   server: 'Server',
-  process: 'Server: outside a request',
+  process: 'Server: not caught by a route',
 };
 
 const time = (value: string) => new Date(value).toLocaleString();
@@ -36,7 +36,7 @@ const time = (value: string) => new Date(value).toLocaleString();
 function ErrorItem({ row }: { row: ErrorRow }) {
   const details = [
     row.path,
-    `${row.visitors} ${row.visitors === 1 ? 'visitor' : 'visitors'}`,
+    row.visitors > 0 && `${row.visitors} ${row.visitors === 1 ? 'visitor' : 'visitors'}`,
     `first ${time(row.firstSeenAt)}`,
     `last ${time(row.lastSeenAt)}`,
     row.version && `release ${row.version}`,
@@ -99,7 +99,7 @@ export function ClientErrorsCard() {
         </CardTitle>
         <CardDescription>
           On our server and in visitors' browsers in the last {data?.days ?? 7} days, most frequent
-          first
+          first. First, last and release count only this period.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

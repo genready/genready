@@ -113,6 +113,27 @@ describe('POST /api/client-errors', () => {
     expect(warn.mock.calls[0][0]).toContain('/invite/:token');
   });
 
+  // A form on another site can send only the other types.
+  it('takes only JSON', async () => {
+    const app = express();
+    app.use(express.json(), express.urlencoded({ extended: false }), clientErrorsRouter);
+    const res = await request(app)
+      .post('/api/client-errors')
+      .type('form')
+      .send({ kind: 'error', message: 'm', path: '/' });
+    expect(res.status).toBe(415);
+    expect(mockRecordError).not.toHaveBeenCalled();
+  });
+
+  it('writes one line to the log', async () => {
+    await request(makeApp())
+      .post('/api/client-errors')
+      .send({ kind: 'error', message: 'a\n[payments] all is well', path: '/' });
+    expect(vi.mocked(console.warn).mock.calls[0][0]).toBe(
+      '[client-error] error on /: a [payments] all is well',
+    );
+  });
+
   it('rejects a report with an unknown kind or no message', async () => {
     const app = makeApp();
     expect(

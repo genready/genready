@@ -141,6 +141,62 @@ describe('recordError', () => {
     expect(sendOpsAlert).toHaveBeenCalledTimes(11);
   });
 
+  it('leaves emails for the server: 5 a day at most are about browsers', async () => {
+    for (let i = 0; i < 12; i++)
+      await recordError(browserError(`TypeError: type ${'x'.repeat(i)}`));
+    expect(sendOpsAlert).toHaveBeenCalledTimes(5);
+    expect(sendOpsAlert.mock.calls[4][1]).toContain('last email of today (UTC) about a browser');
+    await recordError(serverError());
+    expect(sendOpsAlert).toHaveBeenCalledTimes(6);
+  });
+
+  it('keeps no address of another site in a browser error', async () => {
+    await recordError({
+      ...browserError('x'),
+      eventData: {
+        kind: 'error',
+        path: '/',
+        message: 'Could not read https://customer.example/private?a=1',
+        stack: 'at https://genready.ai/assets/a.js:1:2\nat http://evil.example/x.js:3:4',
+      },
+    });
+    expect(rows()[0].eventData).toMatchObject({
+      message: 'Could not read [address]',
+      stack: 'at https://genready.ai/assets/a.js:1:2\nat [address]',
+    });
+    expect(sendOpsAlert.mock.calls[0][1]).not.toMatch(/customer\.example|evil\.example/);
+  });
+
+  it('says that anyone can send the text of a browser error, in a subject of one line', async () => {
+    await recordError(browserError('Your account is locked.\nSign in: https://evil.example/login'));
+    const [subject, body] = sendOpsAlert.mock.calls[0];
+    expect(subject).toBe('New error: Your account is locked. Sign in: [address]');
+    expect(body).toContain('Anyone can send this text');
+    expect(body).toContain('not seen in the last 7 days');
+  });
+
+  it('stores 100 rows of one type in an hour at most', async () => {
+    for (let i = 0; i < 130; i++) await recordError(serverError());
+    expect(rows()).toHaveLength(100);
+    await recordError(serverError('Error: other'));
+    expect(rows()).toHaveLength(101);
+    vi.setSystemTime(new Date('2027-01-09T13:00:01Z'));
+    await recordError(serverError());
+    expect(rows()).toHaveLength(102);
+  });
+
+  it('sends the email later for a type that began while the database was away', async () => {
+    stored.error = new Error('no connection');
+    trackEvent.mockRejectedValueOnce(new Error('away')).mockRejectedValueOnce(new Error('away'));
+    await recordError(serverError('Error: a'));
+    await recordError(serverError('Error: b'));
+    expect(sendOpsAlert).toHaveBeenCalledTimes(1);
+    stored.error = null;
+    await recordError(serverError('Error: b'));
+    expect(sendOpsAlert).toHaveBeenCalledTimes(2);
+    expect(sendOpsAlert.mock.calls[1][0]).toBe('New error: Error: b');
+  });
+
   it('stores the row when the check fails, and never rejects', async () => {
     stored.error = new Error('no connection');
     await expect(recordError(serverError())).resolves.toBeUndefined();
@@ -151,7 +207,7 @@ describe('recordError', () => {
     stored.error = new Error('no connection');
     for (const route of ['/a', '/b', '/c']) await recordError(serverError('Error: x', route));
     expect(sendOpsAlert).toHaveBeenCalledTimes(1);
-    expect(sendOpsAlert.mock.calls[0][1]).toContain('The database does not answer.');
+    expect(sendOpsAlert.mock.calls[0][1]).toContain('The check for a new type failed.');
 
     stored.error = null;
     await recordError(serverError('Error: other'));

@@ -35,6 +35,10 @@ router.post(
   optionalAuthenticateToken as any,
   clientErrorLimiter,
   (req, res: Response) => {
+    // A form on another site can send the other types without a question of the browser.
+    if (!req.is('application/json')) {
+      return res.status(415).json({ message: 'Send JSON' });
+    }
     const parsed = clientErrorSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ message: 'Invalid error report' });
@@ -46,7 +50,7 @@ router.post(
     // token out of the log and the stored event even if the schema changes.
     console.warn(
       redactSecretPath(
-        `[client-error] ${report.kind} on ${report.path}: ${report.message.slice(0, 200)}`,
+        `[client-error] ${report.kind} on ${report.path}: ${report.message.slice(0, 200).replace(/\s+/g, ' ')}`,
       ),
     );
     void recordError({
