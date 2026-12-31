@@ -30,6 +30,10 @@ import {
 } from './format';
 import { withOwnToolTexts } from './selfHostTools';
 import { AI_BOT_TOOL_NAMES, registerAiBotTools } from './aiBotTools';
+import {
+  registerVisibilityResultsTool,
+  VISIBILITY_RESULTS_TOOL_NAMES,
+} from './visibilityResultsTool';
 import { registerVisibilityTools, VISIBILITY_TOOL_NAMES } from './visibilityTools';
 
 export const GENREADY_TOOL_NAMES = [
@@ -45,6 +49,7 @@ export const GENREADY_TOOL_NAMES = [
   'get_usage',
   'list_domains',
   'get_fix_plan',
+  ...VISIBILITY_RESULTS_TOOL_NAMES,
   ...VISIBILITY_TOOL_NAMES,
   ...AI_BOT_TOOL_NAMES,
 ] as const;
@@ -771,6 +776,7 @@ export function registerGenReadyTools(
     },
   );
 
+  registerVisibilityResultsTool(server, api);
   registerVisibilityTools(server, api);
   registerAiBotTools(server, api);
 }

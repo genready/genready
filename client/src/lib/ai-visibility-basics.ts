@@ -3,7 +3,6 @@
  * Small on purpose: the home page loads it. All other texts are in ai-visibility.ts.
  */
 import { GAP_WINDOW_DAYS } from '@shared/aiGaps';
-import type { AiEngine } from '@shared/aiTracking';
 import type { WeekView } from '@shared/aiVisibilityTypes';
 import { plural } from '@shared/numberText';
 import { formatDay } from './day-text';
@@ -35,12 +34,7 @@ export const CARD_COPY = {
   briefStatus: { open: 'Plan ready', done: 'Done', dismissed: 'Dismissed', closed: 'Closed' },
 } as const;
 
-export const ENGINE_LABELS: Record<AiEngine, string> = {
-  chatgpt: 'ChatGPT',
-  aioverview: 'Google AI Overview',
-  aimode: 'Google AI Mode',
-  gemini: 'Gemini',
-};
+export { ENGINE_LABELS } from '@shared/aiEngineLabels';
 
 export function formatPct(n: number | null): string {
   return n === null ? '-' : `${Math.round(n)}%`;

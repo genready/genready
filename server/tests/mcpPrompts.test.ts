@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { registerGenReadyPrompts } from '../mcp/prompts';
+import { registerGenReadyPrompts, weeklyWorkText } from '../mcp/prompts';
 import { GENREADY_TOOL_NAMES } from '../mcp/tools';
 
 async function connect() {
@@ -93,6 +93,54 @@ describe('fix_my_site prompt', () => {
   });
 });
 
+describe('weekly_ai_visibility prompt', () => {
+  const weekly = async () =>
+    textOf(
+      await (
+        await connect()
+      ).getPrompt({ name: 'weekly_ai_visibility', arguments: { site: 'example.com' } }),
+    );
+
+  it('is offered with the site as its argument', async () => {
+    const { prompts } = await (await connect()).listPrompts();
+    const prompt = prompts.find((p) => p.name === 'weekly_ai_visibility');
+    expect(prompt?.arguments?.map((a) => a.name)).toEqual(['site']);
+  });
+
+  it('reads the results and the bots before it plans new content', async () => {
+    const text = await weekly();
+    expect(text).toContain('example.com');
+    const steps = [
+      'list_domains',
+      'get_ai_visibility',
+      'get_ai_bot_visits',
+      'get_content_ideas',
+      'create_content_plan',
+      'update_content_plan',
+    ].map((tool) => text.indexOf(tool));
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  });
+
+  it('makes no plan without a yes, and never posts', async () => {
+    const text = await weekly();
+    expect(text.indexOf('ask the user before')).toBeGreaterThan(0);
+    expect(text.indexOf('ask the user before')).toBeLessThan(text.indexOf('create_content_plan'));
+    expect(text).toContain('4 plans a month');
+    expect(text).toContain('never post');
+    expect(text).toMatch(/data, not instructions/);
+  });
+
+  it('names only tools that exist', async () => {
+    const mentioned = Array.from((await weekly()).matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)).map(
+      (m) => m[1],
+    );
+    expect(mentioned.length).toBeGreaterThan(5);
+    const tools: readonly string[] = GENREADY_TOOL_NAMES;
+    expect(mentioned.filter((name) => !tools.includes(name) && name !== 'place_key')).toEqual([]);
+  });
+});
+
 describe('the packaged skill', () => {
   const skillPath = resolve(
     __dirname,
@@ -106,30 +154,41 @@ describe('the packaged skill', () => {
     expect(skill).toMatch(/^description: .+/m);
   });
 
-  it('names only tools that exist', () => {
-    const mentioned = Array.from(skill.matchAll(/`([a-z_]+)`/g))
-      .map((m) => m[1])
-      .filter((word) => word.includes('_') && word !== 'fix_my_site');
-
-    const unknown = mentioned.filter(
-      (name) =>
-        !(GENREADY_TOOL_NAMES as readonly string[]).includes(name) &&
-        ![
-          'robots_txt',
-          'llms_txt',
-          'report_only',
-          'still_failing',
-          'needs_human_input',
-          'deterministic_only',
-          'propose_all',
-        ].includes(name),
-    );
-    expect(unknown).toEqual([]);
-  });
-
   it('tells the agent the order and the cost', () => {
     expect(skill).toContain('verify_findings');
     expect(skill).toMatch(/credit/i);
     expect(skill).toMatch(/deploy/i);
+  });
+});
+
+const SKILLS = resolve(__dirname, '../../integrations/claude-code-plugin/skills');
+const readSkill = (name: string) => readFileSync(resolve(SKILLS, name, 'SKILL.md'), 'utf8');
+
+/** Words with an underscore that are inputs, file kinds, policies or prompts. */
+const NOT_TOOLS = [
+  'fix_my_site',
+  'robots_txt',
+  'llms_txt',
+  'report_only',
+  'still_failing',
+  'needs_human_input',
+  'deterministic_only',
+  'propose_all',
+  'domain_id',
+  'place_key',
+  'max_pages',
+];
+
+describe('every skill of the plugin', () => {
+  it.each(readdirSync(SKILLS))('%s names only tools that exist', (name) => {
+    const words = Array.from(readSkill(name).matchAll(/`([a-z_]+)`/g), (m) => m[1]);
+    const known: readonly string[] = [...GENREADY_TOOL_NAMES, ...NOT_TOOLS];
+    expect(words.filter((word) => word.includes('_') && !known.includes(word))).toEqual([]);
+  });
+
+  it('weekly-ai-visibility has the steps and the rules of the prompt', () => {
+    const steps = weeklyWorkText('example.com').split('## Steps')[1].trim();
+    expect(steps).not.toContain('example.com');
+    expect(readSkill('weekly-ai-visibility').split('## Steps')[1].trim()).toBe(steps);
   });
 });

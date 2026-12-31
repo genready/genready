@@ -14,6 +14,7 @@ afterEach(() => {
 describe('the table of all endpoints', () => {
   it('shows the AI visibility and bot endpoints', () => {
     const table = text();
+    expect(table).toContain('Read how often AI answers name a site');
     expect(table).toContain('/api/v1/domains/:id/visibility/list');
     expect(table).toContain('/api/v1/domains/:id/ai-bots');
     expect(table).toContain('/api/v1/clients/:id/report');

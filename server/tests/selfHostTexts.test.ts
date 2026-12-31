@@ -101,6 +101,14 @@ const API_ANSWER = {
     },
   ],
   unconfirmed: 0,
+  nextCheck: '2027-01-01',
+  waitingFor: null,
+  latestWeek: null,
+  series: [],
+  topSources: [{ host: 'example.org', count: 2 }],
+  fixes: [],
+  promptChanges: [],
+  prompts: [],
 };
 
 /** What each tool says when it works, and when the scan it asks for is in a state. */
@@ -154,7 +162,9 @@ describe('withoutPlanSentences', () => {
   it('has only phrases that a text of the cloud still uses', async () => {
     const { readFileSync } = await import('node:fs');
     const { PLAN_PHRASES } = await import('@shared/planSentences');
-    const files = ['tools', 'visibilityTools', 'aiBotTools'].map((name) => `server/mcp/${name}.ts`);
+    const files = ['tools', 'visibilityTools', 'visibilityResultsTool', 'aiBotTools'].map(
+      (name) => `server/mcp/${name}.ts`,
+    );
     const source = [
       ...files,
       'server/openapi/generator.ts',
@@ -291,7 +301,9 @@ describe('the MCP tools', () => {
       registerPrompt: (_name: string, config: { description?: string }, run: Prompt) =>
         void prompts.push(
           config.description ?? '',
-          ...run({ url: 'https://example.com' }).messages.map(({ content }) => content.text),
+          ...run({ target: 'https://example.com', site: 'example.com' }).messages.map(
+            ({ content }) => content.text,
+          ),
         ),
     };
     registerGenReadyPrompts(server as unknown as Parameters<typeof registerGenReadyPrompts>[0]);
@@ -300,6 +312,7 @@ describe('the MCP tools', () => {
       toolErrorMessage(new McpApiError(status, 'X', 'text')),
     );
     expect([...prompts, ...errors].filter((text) => PLAN_TEXT.test(text))).toEqual([]);
+    expect(prompts.filter((text) => /plans a month/.test(text))).toEqual([]);
   });
 
   it.each(['completed', 'queued', 'failed'])(
@@ -347,7 +360,7 @@ describe('the MCP tools', () => {
   it('keep them in the cloud', async () => {
     vi.stubEnv('SELF_HOSTED', '0');
     const texts = await toolTexts();
-    expect(texts.filter(([, text]) => /paid plan/.test(text))).toHaveLength(6);
+    expect(texts.filter(([, text]) => /paid plan/.test(text))).toHaveLength(7);
     expect((await tools()).start_site_analysis.description).toContain(
       'Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run.',
     );

@@ -251,6 +251,20 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     example: 'Get the fix plan for example.com and start on the high-impact items',
   },
   {
+    name: 'get_ai_visibility',
+    description:
+      'Read how often AI answers name and cite a site: the latest week, the change, each AI engine, and the prompts where the site is missing. Free. Paid plans only. Requires domain:read.',
+    params: [
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: true,
+        description: 'Domain ID from list_domains',
+      },
+    ],
+    example: 'How often do AI answers name example.com, and what changed?',
+  },
+  {
     name: 'get_content_ideas',
     description:
       'Read the AI visibility list of a site: places where the site is missing from AI answers, with a place_key for each. Free. Paid plans only. Requires domain:read.',

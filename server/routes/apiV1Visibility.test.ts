@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   markDone: vi.fn(),
   dismiss: vi.fn(),
   createTrackingLlm: vi.fn(),
+  getOverview: vi.fn(),
+  getProfileView: vi.fn(),
 }));
 
 vi.mock('../db', () => ({
@@ -38,6 +40,11 @@ vi.mock('../services/aiGaps/briefs', async () => ({
   getBrief: h.getBrief,
   markDone: h.markDone,
   dismiss: h.dismiss,
+}));
+
+vi.mock('../services/aiTracking/views', () => ({
+  getOverview: h.getOverview,
+  getProfileView: h.getProfileView,
 }));
 
 let scopes: string[] = [];
@@ -69,6 +76,7 @@ vi.mock('../middleware/apiKeyAuth', async (importOriginal) => {
 
 import { BriefError } from '../services/aiGaps/briefs';
 import { withMemberAccount, withOwnerAccount } from '../tests/helpers/fakeAccount';
+import { DomainNotFoundError } from '../services/searchConsole/liveData';
 import router from './apiV1Visibility';
 
 const DOMAIN_ID = '11111111-1111-4111-8111-111111111111';
@@ -77,6 +85,30 @@ const PLAN_ID = '44444444-4444-4444-8444-444444444444';
 const THREAD = 'https://www.reddit.com/r/seo/comments/abc123/some_thread/';
 const LIST = { weekStart: '2026-12-14', places: [], briefsLeft: 4, monthLabel: 'December' };
 const VIEW = { id: PLAN_ID, placeKey: THREAD, status: 'open', prove: null };
+const OVERVIEW = {
+  state: 'active',
+  capacity: 'ok',
+  nextCheck: '2027-01-01',
+  latestWeek: null,
+  series: [],
+  markers: [],
+  promptChanges: [],
+  topSources: [],
+  searchConsoleAvailable: false,
+  progress: null,
+  startLimit: null,
+};
+const RESULTS = {
+  state: 'active',
+  nextCheck: '2027-01-01',
+  waitingFor: null,
+  latestWeek: null,
+  series: [],
+  topSources: [],
+  fixes: [],
+  promptChanges: [],
+  prompts: [],
+};
 const READ = ['domain:read'];
 const WRITE = ['domain:read', 'content:write'];
 
@@ -116,6 +148,13 @@ beforeEach(() => {
   h.getBrief.mockResolvedValue(VIEW);
   h.markDone.mockResolvedValue({ ...VIEW, status: 'done' });
   h.dismiss.mockResolvedValue({ ...VIEW, status: 'dismissed' });
+  h.getOverview.mockResolvedValue(OVERVIEW);
+  h.getProfileView.mockResolvedValue({
+    brandNames: [],
+    country: null,
+    language: null,
+    prompts: [],
+  });
   h.createTrackingLlm.mockReturnValue({ complete: vi.fn() });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -124,6 +163,87 @@ afterEach(() => {
   delete process.env.CLORO_API_KEY;
   delete process.env.AI_TRACKING_ENABLED;
   vi.restoreAllMocks();
+});
+
+describe('GET /domains/:id/visibility', () => {
+  const read = async (query = '') => request(await makeApp()).get(url(DOMAIN_ID, query));
+
+  it('returns the results of the last 12 weeks for a domain:read key', async () => {
+    scopes = READ;
+    const res = await read();
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual(RESULTS);
+    expect(h.getOverview).toHaveBeenCalledWith('user-1', DOMAIN_ID, '12w');
+    expect(h.getProfileView).toHaveBeenCalledWith(DOMAIN_ID, { finishedOnly: true });
+  });
+
+  it('takes the range', async () => {
+    expect((await read('?range=all')).status).toBe(200);
+    expect(h.getOverview).toHaveBeenCalledWith('user-1', DOMAIN_ID, 'all');
+  });
+
+  it('says that a site waits for its verification', async () => {
+    h.getDomain.mockResolvedValue(domain({ verificationStatus: 'pending' }));
+    expect((await read()).body.data.waitingFor).toBe('verification');
+  });
+
+  it('reads with the owner id for a key of a team member', async () => {
+    userId = 'member-1';
+    teamOwnerId = 'owner-1';
+    h.getDomain.mockResolvedValue(domain({ userId: 'owner-1' }));
+    expect((await read()).status).toBe(200);
+    expect(h.getOverview).toHaveBeenCalledWith('owner-1', DOMAIN_ID, '12w');
+  });
+
+  it('refuses a key without domain:read', async () => {
+    scopes = ['content:write'];
+    const res = await read();
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+    expect(h.getOverview).not.toHaveBeenCalled();
+  });
+
+  it('answers 403 PLAN_REQUIRED for a Free owner', async () => {
+    userPlan = 'free';
+    const res = await read();
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PLAN_REQUIRED');
+    expect(h.getOverview).not.toHaveBeenCalled();
+  });
+
+  it('answers the same 404 for a missing site, another account and a bound key', async () => {
+    h.getDomain.mockResolvedValue(null);
+    const missing = await read();
+    h.getDomain.mockResolvedValue(domain({ userId: 'someone-else' }));
+    const other = await read('?range=1y');
+    h.getDomain.mockImplementation(async (id: string) => domain({ id }));
+    boundDomainId = OTHER_ID;
+    const bound = await read();
+    for (const res of [missing, other, bound]) {
+      expect(res.status).toBe(404);
+      expect(res.body.error).toEqual(missing.body.error);
+    }
+    expect(h.getOverview).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 when the site is gone during the read', async () => {
+    h.getOverview.mockRejectedValue(new DomainNotFoundError());
+    const res = await read();
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe('No such domain.');
+  });
+
+  it('answers 400 for an unknown range', async () => {
+    const res = await read('?range=1y');
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(h.getOverview).not.toHaveBeenCalled();
+  });
+
+  it('stays open for a paused site', async () => {
+    h.getDomain.mockResolvedValue(domain({ pausedAt: new Date() }));
+    expect((await read()).status).toBe(200);
+  });
 });
 
 describe('GET /domains/:id/visibility/list', () => {

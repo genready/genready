@@ -206,6 +206,34 @@ export interface ProfileView {
   prompts: PromptRow[];
 }
 
+/** One prompt on the public API, without the ids of the dashboard. */
+export interface VisibilityPrompt {
+  text: string;
+  group: PromptGroup;
+  branded: boolean;
+  /** The newest finished answer of each engine. Null when there is none yet. */
+  latest: Record<AiEngine, { date: string; result: Exclude<RunResult, 'pending'> } | null>;
+}
+
+/** GET /api/v1/domains/:id/visibility. It names no cost, no capacity and no run. */
+export interface VisibilityResults {
+  state: AiVisibilityOverview['state'];
+  /** The next run day (UTC). Null when no run is planned. */
+  nextCheck: string | null;
+  /** Why no new answers come. Null when checks run or nothing is set up. */
+  waitingFor: 'verification' | 'start' | 'start_limit' | 'delayed' | null;
+  /** The newest week with data, also when it is older than the range. */
+  latestWeek: WeekView | null;
+  /** Ascending. A week without data has no entry. */
+  series: WeekView[];
+  topSources: { host: string; count: number }[];
+  /** The days on which a fix was verified, with the rules. */
+  fixes: { date: string; ruleIds: string[] }[];
+  /** The days (UTC) on which a prompt was added, changed or removed, ascending. */
+  promptChanges: string[];
+  prompts: VisibilityPrompt[];
+}
+
 export interface AnswerView {
   runId: string;
   engine: AiEngine;
