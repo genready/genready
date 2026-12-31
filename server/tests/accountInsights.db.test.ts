@@ -95,7 +95,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
   ) =>
     query(m.sql`
       INSERT INTO app_events (user_id, session_id, event_type, event_data, traffic, created_at)
-      VALUES (${id}, ${`${run}-s`}, ${type}, ${JSON.stringify(data)}::jsonb, ${traffic}, ${iso(at)})`);
+      VALUES (${id}, ${`${run}-${id}`}, ${type}, ${JSON.stringify(data)}::jsonb, ${traffic}, ${iso(at)})`);
   const apiCall = (id: string, userAgent: string | null, at = Date.now()) =>
     query(m.sql`
       INSERT INTO api_usage_log
@@ -488,6 +488,76 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
         userId: user,
       });
       expect(rows.some((row) => row.kind === 'signup')).toBe(false);
+    });
+  });
+
+  describe('the numbers of one week', () => {
+    const numbers = async () => {
+      const { getWeekNumbers } = await import('../services/weekNumbers');
+      const { active, ...rest } = await getWeekNumbers(new Date(monday));
+      return { ...rest, ...active } as Record<string, number>;
+    };
+    const added = async (steps: () => Promise<unknown>) => {
+      const before = await numbers();
+      await steps();
+      const after = await numbers();
+      return Object.fromEntries(
+        Object.entries(after)
+          .map(([key, value]) => [key, value - before[key]])
+          .filter(([, value]) => value !== 0),
+      );
+    };
+    const DAY_BEFORE = monday - 1;
+    const NEXT_WEEK = monday + 7 * DAY_MS;
+
+    it('count the accounts and what they do', async () => {
+      expect(
+        await added(async () => {
+          const user = await newUser();
+          await newUser({ signup: DAY_BEFORE });
+          await newUser({ signup: NEXT_WEEK });
+          await scan(user, signedUpAt);
+          await event(user, 'page_view', signedUpAt);
+          await event(user, 'scan_started', signedUpAt);
+          await event(user, 'page_view', NEXT_WEEK);
+          await apiCall(user, 'genready-mcp/1.2.0', signedUpAt);
+        }),
+      ).toEqual({ newAccounts: 1, activated: 1, visitors: 1, scanVisitors: 1, web: 1, agent: 1 });
+    });
+
+    it('count the plans, also of a deleted account', async () => {
+      const at = signedUpAt;
+      expect(
+        await added(async () => {
+          const user = await newUser({ signup: DAY_BEFORE });
+          await history(user, { kind: 'plan_changed', from: 'free', to: 'pro1', trial: true, at });
+          await history(user, { kind: 'first_payment', at });
+          await history(user, { kind: 'cancel_scheduled', at });
+          await history(user, { kind: 'plan_changed', from: 'pro1', to: 'free', paid: true, at });
+          await history(null, { kind: 'deleted', from: 'pro1', paid: true, at });
+          await history(null, { kind: 'deleted', from: 'free', at });
+          await history(null, { kind: 'deleted', from: 'free', at: NEXT_WEEK });
+        }),
+      ).toEqual({ newTrials: 1, newCustomers: 1, cancelScheduled: 1, ended: 2, deleted: 2 });
+    });
+
+    it('count an error type in its first week, and none of a bot', async () => {
+      const error = (type: string, at: number, traffic = 'person', kind = 'client_error') =>
+        query(m.sql`
+          INSERT INTO app_events (session_id, event_type, event_data, traffic, created_at)
+          VALUES (${`${run}-e`}, ${kind}, ${JSON.stringify({ fingerprint: `${run} ${type}` })}::jsonb,
+            ${traffic}, ${iso(at)})`);
+      expect(
+        await added(async () => {
+          await error('old', DAY_BEFORE);
+          await error('old', signedUpAt);
+          await error('new', signedUpAt);
+          await error('new', signedUpAt + 1000);
+          await error('server', signedUpAt, 'bot', 'server_error');
+          await error('bot', signedUpAt, 'bot');
+          await error('later', NEXT_WEEK);
+        }),
+      ).toEqual({ newErrorTypes: 2 });
     });
   });
 

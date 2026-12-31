@@ -23,6 +23,9 @@ vi.mock('./jobs/verificationRecheck', () => ({
 vi.mock('./jobs/unclaimedAccountCleanup', () => ({
   startUnclaimedAccountCleanupSchedule: job('startUnclaimedAccountCleanupSchedule'),
 }));
+vi.mock('./jobs/weeklySummary', () => ({
+  startWeeklySummarySchedule: job('startWeeklySummarySchedule'),
+}));
 vi.mock('./jobs/scheduledScans', () => ({ startScheduledScansJob: job('startScheduledScansJob') }));
 vi.mock('./jobs/searchConsoleSync', () => ({
   startSearchConsoleSyncJob: job('startSearchConsoleSyncJob'),
@@ -43,6 +46,7 @@ const ALL = [
   'startCleanupScheduler',
   'startVerificationRecheckSchedule',
   'startUnclaimedAccountCleanupSchedule',
+  'startWeeklySummarySchedule',
   'startScheduledScansJob',
   'startSearchConsoleSyncJob',
   'startCloudflareSyncJob',
@@ -75,6 +79,12 @@ describe('the jobs of a server start', () => {
     vi.stubEnv('PRERENDER_SERVER', undefined);
     await startJobs(false);
     expect(calls).toEqual(ALL.slice(1));
+  });
+
+  it('send no summary of the week from a self-hosted copy', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    await startJobs(true);
+    expect(calls).toEqual(ALL.filter((name) => name !== 'startWeeklySummarySchedule'));
   });
 
   // It uses the same database as the live server, which runs these jobs already.

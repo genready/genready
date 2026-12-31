@@ -79,24 +79,24 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 /** Longer than the 12 months that an event stays. */
-const ALL_EVENTS_DAYS = 400;
+export const ALL_EVENTS_DAYS = 400;
 
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+export const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** The Monday of the week of a time, UTC. 1970-01-05 was a Monday. */
 export const weekStart = (ms: number): number =>
   Math.floor((ms - 4 * DAY_MS) / WEEK_MS) * WEEK_MS + 4 * DAY_MS;
 
-async function rowsOf<T>(query: SQL): Promise<T[]> {
+export async function rowsOf<T>(query: SQL): Promise<T[]> {
   return (await db.execute(query)).rows as unknown as T[];
 }
 
-const at = (time: Date) => sql`${time.toISOString()}::timestamptz`;
+export const at = (time: Date) => sql`${time.toISOString()}::timestamptz`;
 const ms = (column: SQL) => sql`(extract(epoch from ${column}) * 1000)::float8`;
-const isPaid = (plan: SQL) => sql`${plan} not in ('free', 'internal', 'selfhost')`;
+export const isPaid = (plan: SQL) => sql`${plan} not in ('free', 'internal', 'selfhost')`;
 
-async function notOurs(): Promise<(userId: SQL) => SQL> {
+export async function notOurs(): Promise<(userId: SQL) => SQL> {
   const ids = await internalUserIds();
   return (userId) => sql`${userId} <> all(${sql.param(ids)}::uuid[])`;
 }
@@ -130,7 +130,7 @@ const firstAgents = () => sql`
   ) connections group by user_id`;
 
 /** What an account does by itself. Never `api_request` and never a scheduled scan. */
-const activity = (since: Date) => sql`
+export const activity = (since: Date) => sql`
   select user_id, created_at as at, 'web' as channel from app_events
   where event_type = 'page_view' and (traffic = 'person' or traffic is null)
     and user_id is not null and created_at >= ${at(since)}
@@ -151,12 +151,12 @@ interface Account {
 }
 
 /** The sign-ups from `since` on. The row of a deleted account has no user. */
-const signups = (since: Date) => sql`
+export const signups = (since: Date) => sql`
   select id, user_id, created_at from account_history
   where kind = 'signup' and not internal and created_at >= ${at(since)}`;
 
 /** `starts` has id, user_id and created_at. The newest first. A deleted account has no ID. */
-async function readAccounts(starts: SQL): Promise<Account[]> {
+export async function readAccounts(starts: SQL): Promise<Account[]> {
   const isCustomer = await notOurs();
   return rowsOf<Account>(sql`
     with starts as (${starts}),
@@ -192,7 +192,7 @@ function median(values: number[]): number | null {
   return Math.round(value * 10) / 10;
 }
 
-const countActivation = (accounts: Account[]): Activation => ({
+export const countActivation = (accounts: Account[]): Activation => ({
   accounts: accounts.length,
   activated: accounts.filter(isActivated).length,
 });

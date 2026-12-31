@@ -63,6 +63,7 @@ export const SERVER_EVENTS = [
   'ai_tracking_prompts_edited',
   'ai_snapshot_seen',
   'ai_snapshot_started',
+  'weekly_summary_sent',
 ] as const;
 export type ServerEvent = (typeof SERVER_EVENTS)[number];
 export type EventName = BrowserEvent | ServerEvent;

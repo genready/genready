@@ -18,7 +18,7 @@ describe('sendOpsAlert', () => {
   });
 
   it('sends to ALERT_EMAIL with the subject prefix and escaped html', async () => {
-    await sendOpsAlert('Spend at 85%', 'Line <b>1</b> & "two"\nLine 3');
+    expect(await sendOpsAlert('Spend at 85%', 'Line <b>1</b> & "two"\nLine 3')).toBe(true);
     expect(sendMock).toHaveBeenCalledTimes(1);
     const payload = sendMock.mock.calls[0][0];
     expect(payload.to).toBe('ops@example.com');
@@ -36,14 +36,14 @@ describe('sendOpsAlert', () => {
     sendMock.mockClear();
     vi.stubEnv('MAIL_FROM', '');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await expect(sendOpsAlert('s', 't')).resolves.toBeUndefined();
+    await expect(sendOpsAlert('s', 't')).resolves.toBe(false);
     expect(sendMock).not.toHaveBeenCalled();
   });
 
   it('never throws when the mailer fails', async () => {
     sendMock.mockRejectedValue(new Error('resend down: secret-token'));
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await expect(sendOpsAlert('s', 't')).resolves.toBeUndefined();
+    await expect(sendOpsAlert('s', 't')).resolves.toBe(false);
     expect(err).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(err.mock.calls)).not.toContain('secret-token');
   });
