@@ -67,6 +67,9 @@ export const SERVER_EVENTS = [
 export type ServerEvent = (typeof SERVER_EVENTS)[number];
 export type EventName = BrowserEvent | ServerEvent;
 
+/** A view shows a percentage only from this number of accounts on. Below it, one account moves it too much. */
+export const MIN_FOR_PERCENT = 20;
+
 const FORMS: Record<Extract<FieldKind, string>, (value: unknown) => boolean> = {
   uuid: matches(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i),
   bool: (value) => typeof value === 'boolean',

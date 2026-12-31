@@ -121,7 +121,7 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
   });
 
   describe('the funnel of people', () => {
-    type Totals = Record<'visitors' | 'scans' | 'reports' | 'signups' | 'paid', number>;
+    type Totals = Record<'visitors' | 'scans' | 'reports' | 'gate' | 'signups' | 'paid', number>;
     interface Row {
       type: string;
       traffic: string | null;
@@ -148,7 +148,7 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       const after = await funnel();
       const minus = (a: Totals, b: Totals) =>
         Object.fromEntries(
-          (['visitors', 'scans', 'reports', 'signups', 'paid'] as const).map((key) => [
+          (['visitors', 'scans', 'reports', 'gate', 'signups', 'paid'] as const).map((key) => [
             key,
             a[key] - b[key],
           ]),
@@ -157,7 +157,7 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       expect(minus(after.totals, before.totals)).toEqual(today);
       return today;
     };
-    const none = { visitors: 0, scans: 0, reports: 0, signups: 0, paid: 0 };
+    const none = { visitors: 0, scans: 0, reports: 0, gate: 0, signups: 0, paid: 0 };
 
     it('has 30 days in order, the last one is today (UTC)', async () => {
       const { days } = await funnel();
@@ -192,6 +192,14 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       ).toEqual({ ...none, scans: 1, reports: 1 });
     });
 
+    it('counts the visitors who see the sign-up prompt', async () => {
+      const gate = (traffic: string) => ({ type: 'signup_gate_shown', traffic, session: 'v3' });
+      expect(await added(gate('bot'), gate('person'), gate('person'))).toEqual({
+        ...none,
+        gate: 1,
+      });
+    });
+
     // A sign-up can come from the WordPress plugin or from an agent.
     it('counts each sign-up and paid plan that is not internal', async () => {
       expect(
@@ -205,32 +213,69 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       ).toEqual({ ...none, signups: 2, paid: 1 });
     });
 
-    it('lists the sites that people come from', async () => {
+    describe('the sources', () => {
       const site = `news-${run}.example`;
-      const view = (referrer: string, traffic: string) => ({
+      const from = (referrer: string, session: string, traffic = 'person') => ({
         type: 'page_view',
         traffic,
+        session,
         data: { path: '/', referrer },
       });
-      await insert(
-        view(`https://${site}/x`, 'person'),
-        view(`https://${site}/y`, 'bot'),
-        view('https://genready.ai/blog', 'person'),
-        view('https://www.genready.ai/blog', 'person'),
-        { type: 'page_view', traffic: 'person', data: { utm: { utm_source: `mail-${run}` } } },
-        { type: 'page_view', traffic: 'bot', data: { utm: { utm_source: `spam-${run}` } } },
-      );
-      const res = await request(m.app).get('/api/admin/analytics/referrers');
-      expect(res.status).toBe(200);
-      const own = res.body.filter(({ source }: { source: string }) => source.includes(run));
-      expect(own).toEqual(
-        expect.arrayContaining([
-          { source: site, count: 1 },
-          { source: `utm:mail-${run}`, count: 1 },
-        ]),
-      );
-      expect(own).toHaveLength(2);
-      expect(JSON.stringify(res.body)).not.toContain('genready.ai');
+      const sources = async () => {
+        const res = await request(m.app).get('/api/admin/analytics/sources');
+        expect(res.status).toBe(200);
+        expect(JSON.stringify(res.body)).not.toMatch(/genready\.ai|accounts\.google/);
+        return res.body.filter(({ source }: { source: string }) => source.includes(run));
+      };
+
+      it('have the visitors, their scans and the sign-ups', async () => {
+        await insert(
+          from(`https://www.${site}/x`, 's1'),
+          from(`https://${site}/y`, 's1'),
+          from(`https://${site}/y`, 's2'),
+          from(`https://${site}/y`, 's3', 'bot'),
+          from(`https://www2.${site}/y`, 's5'),
+          from('https://genready.ai/blog', 's1'),
+          from('https://www.genready.ai/blog', 's4'),
+          // The way back from the sign-in with Google.
+          from('https://accounts.google.com/', `google-${run}`),
+          { type: 'scan_started', traffic: 'person', session: 's1' },
+          { type: 'scan_started', traffic: 'person', session: 's1' },
+          { type: 'scan_started', traffic: 'person', session: 's4' },
+          { type: 'signup', traffic: 'person', data: { source: site } },
+          { type: 'signup', traffic: 'internal', data: { source: site } },
+        );
+        expect(await sources()).toEqual([
+          { source: site, visitors: 2, scans: 1, signups: 1 },
+          { source: `www2.${site}`, visitors: 1, scans: 0, signups: 0 },
+        ]);
+      });
+
+      it('take the campaign before the site', async () => {
+        const mail = { utm_source: `mail-${run}` };
+        await insert(
+          {
+            type: 'page_view',
+            traffic: 'person',
+            session: 'u1',
+            data: { utm: mail, referrer: `https://other-${run}.example/` },
+          },
+          {
+            type: 'page_view',
+            traffic: 'bot',
+            session: 'u2',
+            data: { utm: { utm_source: `spam-${run}` } },
+          },
+          { type: 'signup', traffic: null, data: { utm: mail, source: `other-${run}.example` } },
+        );
+        expect(await sources()).toContainEqual({
+          source: `utm:mail-${run}`,
+          visitors: 1,
+          scans: 0,
+          signups: 1,
+        });
+        expect(JSON.stringify(await sources())).not.toMatch(/spam|other/);
+      });
     });
   });
 
