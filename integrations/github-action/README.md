@@ -63,7 +63,7 @@ jobs:
   genready:
     runs-on: ubuntu-latest
     steps:
-      - uses: odb366/genready-verify-action@v1
+      - uses: genready/genready-verify-action@v1
         with:
           api-key: ${{ secrets.GENREADY_API_KEY }}
           url: https://your-site.com
