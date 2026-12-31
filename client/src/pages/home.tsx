@@ -12,11 +12,11 @@ import { classifyScanError } from '@/lib/scan-error';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { setPageSEO } from '@/lib/seo';
-import { trackEvent } from '@/lib/analytics';
 import { HomeBelowFold } from '@/components/home-below-fold';
 import { HOME_QUESTIONS } from '@/components/home/questions';
 import { faqPage } from '@/components/public/questions';
 import { deferHydration } from '@/lib/defer-hydration';
+import { COMPANY_PAGES, PRODUCT_PAGES } from '@/lib/official-pages';
 import { JsonLd } from '@/components/json-ld';
 import { BASE_URL } from '@shared/pageMeta';
 import { selfHost } from '@/lib/self-host';
@@ -41,7 +41,7 @@ function HomeJsonLd() {
       name: 'GenReady',
       url: BASE_URL,
       logo: `${BASE_URL}/favicon.png`,
-      sameAs: ['https://x.com/HDRobots'],
+      sameAs: COMPANY_PAGES,
     },
     {
       '@type': 'SoftwareApplication',
@@ -49,6 +49,7 @@ function HomeJsonLd() {
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
       url: BASE_URL,
+      sameAs: PRODUCT_PAGES,
       description:
         'Analyze your website for AI search engine readiness. Get actionable recommendations to improve visibility in ChatGPT, Perplexity, and Google AI Overviews.',
       offers: {
@@ -90,10 +91,6 @@ function CloudHome() {
   }>({});
 
   useEffect(() => {
-    trackEvent('page_view', {
-      referrer: document.referrer || null,
-      path: window.location.pathname,
-    });
     setPageSEO({
       title: "GenReady - AI Readiness Analyzer | Check Your Website's AI Visibility",
       description:
@@ -115,11 +112,6 @@ function CloudHome() {
     setAnalyzeError(null);
 
     try {
-      let domain = '';
-      try {
-        domain = new URL(url.startsWith('http') ? url : `https://${url}`).hostname;
-      } catch {}
-      trackEvent('scan_started', { url, domain });
       const response = await analyzeUrl(url);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
       setLocation(reportPathFor(response.jobId, isAuthenticated));

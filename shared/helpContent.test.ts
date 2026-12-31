@@ -18,7 +18,7 @@ import { join, relative } from 'path';
 import { allArticles } from '../scripts/seed-data/help-articles';
 import { metricHelpContent } from '../client/src/lib/metric-help';
 import { COPY as BOT_COPY, GROUP_TITLES } from '../client/src/lib/ai-bots';
-import { COPY } from '../client/src/lib/ai-visibility';
+import { COPY, OFFER_COPY } from '../client/src/lib/ai-visibility';
 import { IP_LIST_URLS } from '../server/services/aiBots/ipLists';
 import { AI_BOT_CATALOG } from './aiBots';
 import { isHelpCategoryId } from './helpCategories';
@@ -160,6 +160,12 @@ describe('Track your AI visibility article', () => {
     ]) {
       expect(text).toContain(label);
     }
+  });
+
+  it('explains how to start the free snapshot on a page report', () => {
+    const part = text.slice(text.indexOf('<h2>The free snapshot</h2>'));
+    expect(part).toContain(OFFER_COPY.start);
+    expect(part).toContain('We send you an email');
   });
 
   it('says what to do when an old answer has no text and no next check comes', () => {

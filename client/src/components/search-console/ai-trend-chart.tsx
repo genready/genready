@@ -206,7 +206,7 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
   const markers = useMemo(() => data?.markers ?? [], [data]);
   const byDate = useMemo(() => new Map(markers.map((m) => [m.date, m])), [markers]);
 
-  if (isPlanRequired(error)) return <SearchConsoleUpgradeCard domainId={domainId} />;
+  if (isPlanRequired(error)) return <SearchConsoleUpgradeCard />;
 
   const span = RANGES.find((r) => r.value === range)?.span ?? '';
   const series = data?.series ?? [];

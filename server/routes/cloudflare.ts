@@ -18,6 +18,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import type { ServerEvent } from '@shared/analyticsEvents';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { requireOwner } from '../ee/account';
 import { loadNewCloudflareHistory } from '../jobs/cloudflareSync';
@@ -152,7 +153,7 @@ function hasNeededScopes(scope: string | null): boolean {
   return NEEDED_SCOPES.every((s) => granted.includes(s));
 }
 
-function track(userId: string, eventType: string, eventData: Record<string, number>): void {
+function track(userId: string, eventType: ServerEvent, eventData: Record<string, number>): void {
   trackEvent({ userId, eventType, eventData }).catch((err) =>
     log.warn({ userId, err: errorLabel(err) }, 'tracking a Cloudflare event failed'),
   );

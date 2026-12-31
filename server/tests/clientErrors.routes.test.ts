@@ -55,6 +55,15 @@ beforeEach(() => {
 });
 
 describe('POST /api/client-errors', () => {
+  it('passes the signal of an automated browser on and does not store it', async () => {
+    await request(makeApp())
+      .post('/api/client-errors')
+      .send({ kind: 'error', message: 'Boom', path: '/', automated: true });
+    const call = mockTrackEvent.mock.calls[0][0];
+    expect(call.signals.automated).toBe(true);
+    expect(call.eventData).not.toHaveProperty('automated');
+  });
+
   it('stores a scrubbed report as a client_error event', async () => {
     authState.user = { id: 'user-1', role: 'user' };
     const res = await request(makeApp()).post('/api/client-errors').send({

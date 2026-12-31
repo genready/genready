@@ -258,7 +258,7 @@ sitemapRouter.get('/llms.txt', (_req, res) => {
 - [Agency guide](${BASE_URL}/help/agency-team-clients-and-client-reports): How to add team members, set up clients and download a client report
 - [WordPress plugin](${BASE_URL}/wordpress): Free AI readiness score inside WordPress, plus robots.txt, llms.txt and JSON-LD fixes
 - [How the score works](${BASE_URL}/how-the-score-works): The points of each access check, the weight of each content group, what is known about them, and which numbers are our own choice
-- [Help center](${BASE_URL}/help): Guides for every metric in a report
+- [Docs and help](${BASE_URL}/help): Guides for every metric in a report
 
 ## For developers and agents
 - [REST API docs](${BASE_URL}/docs/api): Endpoints, auth, scopes and response shapes

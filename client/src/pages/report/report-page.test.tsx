@@ -104,6 +104,19 @@ describe('the tabs of a page report', () => {
     expect(window.history.length).toBe(entries);
   });
 
+  // The address changed and the page did not: only the tab that was open first had this.
+  it.each([
+    ['Summary', ''],
+    ['Content', '?tab=content'],
+  ])('open %s again, when the report opened with it', async (first, at) => {
+    await openReport({ at });
+    for (const next of ['Fixes', first, 'Crawlability', first]) {
+      await click(tabByName(next));
+      expect(openTab()).toBe(next);
+      expect(shownParts()).toEqual([next]);
+    }
+  });
+
   it('open Summary for a tab that does not exist', async () => {
     await openReport({ at: '?tab=nope' });
     expect(openTab()).toBe('Summary');
@@ -154,6 +167,23 @@ describe('the tabs of a page report', () => {
     }
     expect(mainButtons(part('Summary'))).toEqual(['See how to fix this']);
   });
+
+  it('gives the main button to the free AI snapshot, but not before an urgent problem', async () => {
+    const offer = (state: string) => ({
+      [`/api/report/${REPORT}/ai-snapshot`]: {
+        body: { success: true, data: { state, hostname: 'example.com', site: null, view: null } },
+      },
+    });
+    await openReport({ user: person('free'), inApp: true, routes: offer('available') });
+    expect(mainButtons(part('Summary'))).toEqual(['Ask the AI engines']);
+    cleanup();
+    await openReport({
+      report: { ownerPaid: false, locked: ['fixFiles'] },
+      routes: offer('sign_up'),
+    });
+    expect(mainButtons(part('Summary'))).toEqual(['See how to fix this']);
+    expect(byTestId('snapshot-offer')?.textContent).toContain('Create a free account');
+  });
 });
 
 describe('Summary', () => {
@@ -199,6 +229,59 @@ describe('Summary', () => {
     await click(tabByName('Content'));
     await click(tabByName('Summary'));
     expect(shown()).toBe(1);
+  });
+});
+
+describe('what a person does with a report', () => {
+  const sent = (event: string) =>
+    vi
+      .mocked(trackEvent)
+      .mock.calls.filter(([name]) => name === event)
+      .map(([, data]) => data);
+  const stubClipboard = (writeText: () => Promise<void>) =>
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+  it('counts each tab that opens, but not Summary, which is always first', async () => {
+    await openReport({ user: pro });
+    expect(sent('report_tab_viewed')).toEqual([]);
+    await click(tabByName('Fixes'));
+    await click(tabByName('Summary'));
+    await click(tabByName('Content'));
+    expect(sent('report_tab_viewed')).toEqual([{ tab: 'fixes' }, { tab: 'content' }]);
+  });
+
+  it('counts a copied fix list and a copied link', async () => {
+    stubClipboard(async () => undefined);
+    await openReport({ user: pro, at: '?tab=fixes' });
+    await click(buttonByName(/^Copy$/));
+    expect(sent('fix_taken')).toEqual([{ kind: 'list_copied' }]);
+    await click(byTestId('button-share-report'));
+    expect(sent('share_link_copied')).toEqual([{ kind: 'page' }]);
+  });
+
+  it('counts the locked part of Fixes only when a person can see it', async () => {
+    await openReport({ report: { ownerPaid: false } });
+    expect(byTestId('locked-section-monitoring')).toBeDefined();
+    expect(sent('upgrade_prompt_shown')).toEqual([]);
+    await click(tabByName('Fixes'));
+    expect(sent('upgrade_prompt_shown')).toEqual([{ feature: 'report_fixes' }]);
+  });
+
+  it('counts a PDF, and the upgrade message in its place', async () => {
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
+    const save = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
+    await openReport({ user: pro, routes: { [`/api/report/${REPORT}/pdf`]: { body: {} } } });
+    await click(byTestId('button-download-pdf'));
+    expect(save).toHaveBeenCalledTimes(1);
+    save.mockRestore();
+    expect(sent('pdf_downloaded')).toEqual([{ kind: 'page' }]);
+    expect(sent('upgrade_prompt_shown')).toEqual([]);
+    cleanup();
+
+    await openReport({ user: person('free') });
+    await click(byTestId('button-download-pdf'));
+    expect(sent('pdf_downloaded')).toEqual([]);
+    expect(sent('upgrade_prompt_shown')).toEqual([{ feature: 'pdf' }]);
   });
 });
 

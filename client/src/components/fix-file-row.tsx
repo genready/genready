@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
+import { trackEvent } from '@/lib/analytics';
 import { downloadFixFile, type FixFilesViewer } from '@/lib/api-fix-files';
 import type { FixFileRow } from '@shared/fixFiles';
 
@@ -28,6 +29,7 @@ export function FixFileRowView({ row, viewer }: { row: FixFileRow; viewer: FixFi
     if (content === null) return;
     try {
       await navigator.clipboard.writeText(content);
+      trackEvent('fix_taken', { kind: 'file_copied' });
       toast({ title: `Copied ${row.filename}` });
     } catch {
       toast({
@@ -94,9 +96,10 @@ export function FixFileRowView({ row, viewer }: { row: FixFileRow; viewer: FixFi
               size="sm"
               variant="outline"
               aria-label={`Download ${row.filename}`}
-              onClick={() =>
-                downloadFixFile({ filename: row.filename, contentType: row.contentType, content })
-              }
+              onClick={() => {
+                downloadFixFile({ filename: row.filename, contentType: row.contentType, content });
+                trackEvent('fix_taken', { kind: 'file_downloaded' });
+              }}
             >
               Download
             </Button>

@@ -108,14 +108,14 @@ describe('POST /api/events help events', () => {
     expect(mockTrackEvent).not.toHaveBeenCalled();
   });
 
-  it('leaves other events free-form', async () => {
+  it('gives other events to the catalog of events', async () => {
     const res = await request(makeApp())
       .post('/api/events')
       .send({ event: 'page_view', data: { path: '/pricing', anything: 1 } });
 
     expect(res.status).toBe(202);
     expect(mockTrackEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ eventData: { path: '/pricing', anything: 1 } }),
+      expect.objectContaining({ eventData: { path: '/pricing' } }),
     );
   });
 });

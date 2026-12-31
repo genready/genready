@@ -1,6 +1,6 @@
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
-import { ChevronRight } from 'lucide-react';
+import { TextPageMain } from '@/components/text-page-main';
 import { Link } from 'wouter';
 
 const CHECK_UA = 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)';
@@ -9,7 +9,7 @@ const RESEARCH_UA = 'GenReadyBot/1.0 (+https://genready.ai/bot)';
 const VERIFIER_UA = 'GenReady-Verifier/1.0 (+https://genready.ai/docs/api)';
 // A copy sends the version it has (server/utils/crawlerIdentity.ts).
 const SELF_HOSTED_UA =
-  'Mozilla/5.0 (compatible; GenReadyBot-SelfHosted/0.1.3; +https://genready.ai/bot)';
+  'Mozilla/5.0 (compatible; GenReadyBot-SelfHosted/0.1.4; +https://genready.ai/bot)';
 // The same string as BROWSER_USER_AGENT in server/utils/crawlerIdentity.ts.
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -19,21 +19,7 @@ export default function Bot() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
 
-      <div className="bg-white border-b border-slate-200">
-        <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
-            <Link href="/" className="hover:text-slate-700 transition-colors">
-              Home
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-            <span className="text-slate-800 font-medium">GenReadyBot</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">GenReadyBot</h1>
-          <p className="text-slate-600 text-sm">Last updated: December 28, 2026</p>
-        </div>
-      </div>
-
-      <main className="max-w-read mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full">
+      <TextPageMain title="GenReadyBot" updated="December 28, 2026">
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 sm:p-10">
           <div className="prose prose-slate max-w-none prose-headings:font-semibold prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-3 prose-h3:text-base prose-h3:mt-6 prose-p:leading-relaxed prose-li:leading-relaxed prose-a:text-blue-700 prose-a:no-underline hover:prose-a:underline">
             <p>
@@ -227,7 +213,7 @@ export default function Bot() {
             </p>
           </div>
         </div>
-      </main>
+      </TextPageMain>
 
       <Footer />
     </div>

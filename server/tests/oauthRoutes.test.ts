@@ -14,6 +14,7 @@ const {
   mockConsumeRefresh,
   mockRevokeByToken,
   mockEnsureDomain,
+  mockTrackEvent,
   membershipRows,
 } = vi.hoisted(() => ({
   mockFetchClientMetadata: vi.fn(),
@@ -25,6 +26,7 @@ const {
   mockConsumeRefresh: vi.fn(),
   mockRevokeByToken: vi.fn(),
   mockEnsureDomain: vi.fn(),
+  mockTrackEvent: vi.fn(),
   /** The account_members rows that the real resolveAccount finds. Empty: everyone owns an account. */
   membershipRows: [] as Record<string, unknown>[],
 }));
@@ -53,6 +55,7 @@ vi.mock('../services/oauth/tokens', () => ({
   revokeByToken: mockRevokeByToken,
   issueGrant: mockIssueGrant,
 }));
+vi.mock('../services/analyticsService', () => ({ trackEvent: mockTrackEvent }));
 vi.mock('../services/domainService', () => ({ ensureDomainForUser: mockEnsureDomain }));
 vi.mock('../middleware/csrf', () => ({
   csrfProtection: { generateCsrfToken: () => 'csrf-test-token' },
@@ -98,6 +101,7 @@ function signedIn() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mockTrackEvent.mockResolvedValue(undefined);
   membershipRows.length = 0;
   mockGetSession.mockResolvedValue(null);
   mockFetchClientMetadata.mockResolvedValue({
@@ -325,6 +329,82 @@ describe('POST /oauth/token', () => {
   it('never caches a token response', async () => {
     const res = await request(app()).post('/oauth/token').send({ grant_type: 'password' });
     expect(res.headers['cache-control']).toContain('no-store');
+  });
+});
+
+describe('agent_connected', () => {
+  const verifier = 'a'.repeat(43);
+
+  async function exchange(clientName: string, row: Record<string, unknown> = {}) {
+    const { deriveChallenge } = await import('../services/oauth/pkce');
+    mockConsumeCode.mockResolvedValue({
+      ok: true,
+      row: {
+        userId: 'user-1',
+        clientId: CLIENT_ID,
+        clientName,
+        redirectUri: REDIRECT,
+        codeChallenge: deriveChallenge(verifier),
+        resource: null,
+        scopes: ['analyze'],
+        domainId: null,
+        ...row,
+      },
+    });
+    mockIssueGrant.mockResolvedValue({
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      scopes: ['analyze'],
+    });
+    return request(app()).post('/oauth/token').send({
+      grant_type: 'authorization_code',
+      code: 'abc',
+      code_verifier: verifier,
+      client_id: CLIENT_ID,
+    });
+  }
+
+  it.each([
+    ['Claude', 'claude'],
+    ['Claude Code (genready)', 'claude'],
+    ['ChatGPT', 'chatgpt'],
+    ['cursor-vscode', 'cursor'],
+    ['My own <b>tool</b>', 'other'],
+  ])('records the client %s as %s', async (clientName, client) => {
+    const res = await exchange(clientName);
+
+    expect(res.status).toBe(200);
+    expect(mockTrackEvent.mock.calls).toEqual([
+      [{ eventType: 'agent_connected', userId: 'user-1', eventData: { client } }],
+    ]);
+  });
+
+  it('is not recorded for the WordPress plugin or a refused code', async () => {
+    expect((await exchange('GenReady for WordPress', { domainId: 'd1' })).status).toBe(200);
+    expect((await exchange('Claude', { clientId: 'https://other.example/c.json' })).status).toBe(
+      400,
+    );
+    expect(mockTrackEvent).not.toHaveBeenCalled();
+  });
+
+  it('is not recorded for a refresh', async () => {
+    mockConsumeRefresh.mockResolvedValue({
+      ok: true,
+      row: { userId: 'u1', clientId: CLIENT_ID, clientName: 'Claude', scopes: [], domainId: null },
+    });
+    mockIssueGrant.mockResolvedValue({ accessToken: 'a', refreshToken: 'r', scopes: [] });
+    const res = await request(app())
+      .post('/oauth/token')
+      .send({ grant_type: 'refresh_token', refresh_token: 'r', client_id: CLIENT_ID });
+
+    expect(res.status).toBe(200);
+    expect(mockTrackEvent).not.toHaveBeenCalled();
+  });
+
+  it('never fails the connection', async () => {
+    mockTrackEvent.mockRejectedValue(new Error('db down'));
+    const res = await exchange('Claude');
+    expect(res.body).toMatchObject({ access_token: 'access', refresh_token: 'refresh' });
   });
 });
 

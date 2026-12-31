@@ -11,9 +11,7 @@ import type { Domain } from '@/lib/api-domains';
 
 export function useSitePdf(domain: Domain, siteAnalysisId: string | undefined) {
   const { user } = useAuth();
-  const pdf = usePdfDownload(`/api/site-analyses/${siteAnalysisId}/pdf`, {
-    siteAnalysisId: siteAnalysisId ?? '',
-  });
+  const pdf = usePdfDownload(`/api/site-analyses/${siteAnalysisId}/pdf`, 'site');
   const [dialogOpen, setDialogOpen] = useState(false);
 
   async function download() {

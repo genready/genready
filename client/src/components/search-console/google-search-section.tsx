@@ -176,11 +176,7 @@ export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionP
     <Shell>
       {noData ? <Message>{COPY.noData}</Message> : <Totals summary={summary} hostname={hostname} />}
       <div className="px-5 py-5 sm:px-6">
-        {paid ? (
-          <AiTrendChart domainId={domainId} />
-        ) : (
-          <SearchConsoleUpgradeCard domainId={domainId} />
-        )}
+        {paid ? <AiTrendChart domainId={domainId} /> : <SearchConsoleUpgradeCard />}
       </div>
       {!noData && (
         <div className="border-t border-slate-100 px-5 py-5 sm:px-6">

@@ -219,8 +219,8 @@ describe('GoogleSearchSection plans', () => {
     expect(document.querySelector('[data-testid="gsc-upgrade"]')).not.toBeNull();
     expect(requestedPaths(fetchMock).some((p) => p.startsWith(DAILY))).toBe(false);
     expect(trackEvent).toHaveBeenCalledTimes(1);
-    expect(trackEvent).toHaveBeenCalledWith('search_console_upgrade_prompt_seen', {
-      domainId: DOMAIN,
+    expect(trackEvent).toHaveBeenCalledWith('upgrade_prompt_shown', {
+      feature: 'search_console',
     });
   });
 

@@ -1,10 +1,15 @@
 import type { ReactNode } from 'react';
+import type { UpgradeFeature } from '@shared/analyticsEvents';
 import { Lock } from 'lucide-react';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { CloudOnly } from '@/components/cloud-only';
+import { useUpgradePromptShown } from '@/hooks/use-upgrade-prompt-shown';
 
 interface LockedSectionProps {
+  feature: UpgradeFeature;
+  /** False while the part is closed: it stays in the page, but nobody sees it. */
+  isOpen: boolean;
   title: string;
   /** What the user gets by upgrading, one sentence. */
   teaser: string;
@@ -25,6 +30,8 @@ interface LockedSectionProps {
  * account does not open these parts.
  */
 export function LockedSection({
+  feature,
+  isOpen,
   title,
   teaser,
   isAuthenticated,
@@ -32,6 +39,7 @@ export function LockedSection({
   testId,
   buttonVariant,
 }: LockedSectionProps) {
+  useUpgradePromptShown(feature, isOpen);
   return (
     <CloudOnly>
       <div

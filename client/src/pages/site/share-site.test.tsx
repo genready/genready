@@ -2,12 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buttonByName, cleanup, click, pageText } from '@/components/search-console/test-utils';
 import { DOMAIN } from '@/components/ai-visibility/test-fixtures';
+import { trackEvent } from '@/lib/analytics';
 import { openSite, siteAnswer, type RunStatus } from './test-utils';
 
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ user: { plan: 'pro', role: 'user' }, isAdmin: false, account: null }),
 }));
+vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 
 const SHARING = `/api/domains/${DOMAIN}/sharing`;
@@ -69,8 +71,12 @@ describe('Share on a site', () => {
     await click(buttonByName('Create link'));
     expect(sent()).toEqual([['PUT', { on: true }]]);
     expect(linkField()?.value).toBe(LINK);
+    const shared = () =>
+      vi.mocked(trackEvent).mock.calls.filter(([name]) => name === 'share_link_copied');
+    expect(shared()).toEqual([]);
     await click(buttonByName('Copy link'));
     expect(copy).toHaveBeenCalledWith(LINK);
+    expect(shared()).toEqual([['share_link_copied', { kind: 'site' }]]);
     expect(pageText()).toContain('Link copied');
   });
 

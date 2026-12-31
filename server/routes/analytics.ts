@@ -1,7 +1,7 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { and, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
-import { PLAN_NAMES, countUsersByPlan, isPaidPlan } from '@shared/plans';
+import { and, gte, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { countUsersByPlan } from '@shared/plans';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
 import { users } from '@shared/schemas/auth';
@@ -12,42 +12,28 @@ import {
   requireAdmin,
   type AuthenticatedRequest,
 } from '../auth';
-import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
-import { getClientErrorInsights, getHelpInsights, trackEvent } from '../services/analyticsService';
+import { handleRateLimitViolation } from '../middleware/securityMiddleware';
 import {
-  HELP_FEEDBACK_EVENT,
-  HELP_SEARCH_CLICK_EVENT,
-  HELP_SEARCH_EVENT,
-  checkHelpEventData,
-} from '@shared/helpEvents';
+  getClientErrorInsights,
+  getHelpInsights,
+  getMcpToolInsights,
+  trackEvent,
+} from '../services/analyticsService';
+import { getFunnel, getReferrers } from '../services/adminFunnel';
+import { internalUserIds } from '../services/internalAccounts';
+import { visitorOf } from '../services/visitor';
+import { isBrowserEvent, pickEventData } from '@shared/analyticsEvents';
+import { checkHelpEventData } from '@shared/helpEvents';
 import { pickUtm } from '@shared/utm';
-import { recordedAddress } from '@shared/pageAddress';
+import { recordedAddress, recordedPath } from '@shared/pageAddress';
 import { redactSecretPathsDeep } from '@shared/redactSecretPath';
 import { getClientIpKey } from '../utils/clientIpKey';
 
 const router = Router();
 
-const ALLOWED_EVENTS = new Set([
-  'page_view',
-  'report_viewed',
-  'pricing_viewed',
-  'scan_started',
-  'scan_completed',
-  'signup_completed',
-  'report_shared',
-  'plan_viewed',
-  'recommendation_clicked',
-  'search_console_upgrade_prompt_seen',
-  'ai_visibility_upgrade_prompt_seen',
-  'ai_bots_upgrade_prompt_seen',
-  'ai_bots_refused_shown',
-  'ai_bots_block_marked_intentional',
-  'urgency_panel_shown',
-  'urgency_panel_clicked',
-  HELP_SEARCH_EVENT,
-  HELP_SEARCH_CLICK_EVENT,
-  HELP_FEEDBACK_EVENT,
-]);
+/** The window of the funnel and of the sources, in days. */
+const FUNNEL_DAYS = 30;
+const MCP_TOOL_DAYS = 30;
 
 const eventsLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -61,14 +47,6 @@ const eventsLimiter = rateLimit({
   },
 });
 
-// The beacon is anonymous and rows stay 12 months, so free-form data is kept
-// only up to 2 KB (security audit run-3). Real events send a URL or a path.
-const MAX_EVENT_DATA_BYTES = 2048;
-const capEventData = (data: unknown): unknown => {
-  if (typeof data !== 'object' || data === null) return data;
-  return Buffer.byteLength(JSON.stringify(data)) > MAX_EVENT_DATA_BYTES ? {} : data;
-};
-
 router.post(
   '/api/events',
   optionalAuthenticateToken as any,
@@ -78,24 +56,22 @@ router.post(
     const event = typeof req.body?.event === 'string' ? req.body.event.trim() : '';
     const data = req.body?.data;
 
-    if (!event || !ALLOWED_EVENTS.has(event)) {
+    if (!isBrowserEvent(event)) {
       return res.status(400).json({ message: 'Invalid event type' });
     }
 
     // Help events feed an admin report, so their data is schema-checked and
-    // the search text redacted; every other event keeps its free-form data.
+    // the search text redacted. Of every other event only the fields of the
+    // catalog stay: the beacon is anonymous and rows stay 12 months.
     const helpCheck = checkHelpEventData(event, data);
     if (helpCheck.kind === 'invalid') {
       return res.status(400).json({ message: 'Invalid event data' });
     }
     // A page path or URL in the data can hold the token of an invite link.
-    const eventData = redactSecretPathsDeep(
-      helpCheck.kind === 'valid' ? helpCheck.data : capEventData(data),
-    );
-    const stored: Record<string, unknown> =
-      typeof eventData === 'object' && eventData ? { ...eventData } : {};
+    const stored = redactSecretPathsDeep(
+      helpCheck.kind === 'valid' ? helpCheck.data : pickEventData(event, data),
+    ) as Record<string, unknown>;
 
-    const userAgent = req.headers['user-agent'];
     // The beacon sends the tags of the page address in the body. The query
     // string is still read for direct callers.
     const utm = { ...pickUtm(req.query), ...pickUtm(req.body?.utm) };
@@ -105,14 +81,15 @@ router.post(
       eventType: event,
       eventData: {
         ...stored,
+        // The browser sends the route already. This is for a request made by hand.
+        ...(typeof stored.path === 'string' ? { path: recordedPath(stored.path) } : {}),
         // The page before this one: its address can hold a token too.
         ...(typeof stored.referrer === 'string'
           ? { referrer: recordedAddress(stored.referrer, req.headers.host ?? '') }
           : {}),
         ...(Object.keys(utm).length ? { utm } : {}),
       },
-      ipAddress: getClientIp(req),
-      userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
+      ...visitorOf(req),
     }).catch(() => {});
 
     return res.status(202).json({ accepted: true });
@@ -125,6 +102,7 @@ router.get(
   requireAdmin as any,
   async (_req, res: Response) => {
     try {
+      const internalIds = await internalUserIds();
       const [
         totalUsersRow,
         totalReportsRow,
@@ -139,8 +117,7 @@ router.get(
         planRows,
         topDomainRows,
         authMethodRows,
-        scansCompletedRow,
-        scansStartedRow,
+        scanResultRow,
         usersYesterdayRow,
         reportsYesterdayRow,
       ] = await Promise.all([
@@ -211,13 +188,23 @@ router.get(
           .from(users)
           .groupBy(sql`case when ${users.googleId} is not null then 'google' else 'password' end`),
         db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(appEvents)
-          .where(eq(appEvents.eventType, 'scan_completed')),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(appEvents)
-          .where(eq(appEvents.eventType, 'scan_started')),
+          .select({
+            complete: sql<number>`count(*) filter (where ${analysisReports.status} = 'complete')::int`,
+            failed: sql<number>`count(*) filter (where ${analysisReports.status} = 'failed')::int`,
+          })
+          .from(analysisReports)
+          .where(
+            and(
+              sql`${analysisReports.createdAt} >= now() - interval '30 days'`,
+              // A scan without an account counts.
+              internalIds.length
+                ? or(
+                    isNull(analysisReports.userId),
+                    notInArray(analysisReports.userId, internalIds),
+                  )
+                : undefined,
+            ),
+          ),
         db
           .select({ count: sql<number>`count(*)::int` })
           .from(users)
@@ -246,8 +233,8 @@ router.get(
         if (row.method === 'password') authMethodSplit.password = row.count;
       }
 
-      const scanStarted = scansStartedRow[0]?.count || 0;
-      const scanCompleted = scansCompletedRow[0]?.count || 0;
+      const { complete = 0, failed = 0 } = scanResultRow[0] ?? {};
+      const finished = complete + failed;
 
       return res.json({
         totalUsers: totalUsersRow[0]?.count || 0,
@@ -265,8 +252,7 @@ router.get(
         planDistribution,
         topDomains: topDomainRows,
         authMethodSplit,
-        scanSuccessRate:
-          scanStarted > 0 ? Number(((scanCompleted / scanStarted) * 100).toFixed(2)) : 0,
+        scanSuccessRate: finished > 0 ? Number(((complete / finished) * 100).toFixed(1)) : null,
       });
     } catch (error) {
       console.error('Error fetching analytics overview:', error);
@@ -338,34 +324,7 @@ router.get(
   requireAdmin as any,
   async (_req, res: Response) => {
     try {
-      const [visitorsRow, signupsRow, firstScanRow, repeatScanRow, paidUsersRow] =
-        await Promise.all([
-          db
-            .select({
-              count: sql<number>`count(distinct coalesce(${appEvents.sessionId}, ${appEvents.userId}::text))::int`,
-            })
-            .from(appEvents),
-          db.select({ count: sql<number>`count(*)::int` }).from(users),
-          db
-            .select({ count: sql<number>`count(distinct ${analysisReports.userId})::int` })
-            .from(analysisReports)
-            .where(isNotNull(analysisReports.userId)),
-          db.execute(
-            sql`select count(*)::int as count from (select user_id from analysis_reports where user_id is not null group by user_id having count(*) >= 2) t`,
-          ),
-          db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(users)
-            .where(inArray(users.plan, PLAN_NAMES.filter(isPaidPlan))),
-        ]);
-
-      return res.json({
-        visitors: visitorsRow[0]?.count || 0,
-        signups: signupsRow[0]?.count || 0,
-        firstScan: firstScanRow[0]?.count || 0,
-        repeatScan: Number((repeatScanRow as any).rows?.[0]?.count ?? 0),
-        paidUsers: paidUsersRow[0]?.count || 0,
-      });
+      return res.json(await getFunnel(FUNNEL_DAYS));
     } catch (error) {
       console.error('Error fetching analytics funnel:', error);
       return res.status(500).json({ message: 'Failed to fetch analytics funnel' });
@@ -459,28 +418,7 @@ router.get(
   requireAdmin as any,
   async (_req, res: Response) => {
     try {
-      const rows = await db.execute(sql`
-      with sources as (
-        select nullif(trim(event_data->>'referer'), '') as source
-        from app_events
-        where event_type = 'api_request'
-          and nullif(trim(event_data->>'referer'), '') is not null
-          and event_data->>'referer' not like '%genready.ai%'
-          and event_data->>'referer' not like '%127.0.0.1%'
-          and event_data->>'referer' not like '%localhost%'
-        union all
-        select 'utm:' || nullif(trim(event_data->'utm'->>'utm_source'), '') as source
-        from app_events
-        where nullif(trim(event_data->'utm'->>'utm_source'), '') is not null
-      )
-      select source, count(*)::int as count
-      from sources
-      where source is not null
-      group by source
-      order by count desc
-      limit 20
-    `);
-      return res.json((rows as any).rows || []);
+      return res.json(await getReferrers(FUNNEL_DAYS));
     } catch (error) {
       console.error('Error fetching analytics referrers:', error);
       return res.status(500).json({ message: 'Failed to fetch analytics referrers' });
@@ -533,13 +471,18 @@ router.get(
         ar.id,
         ar.url,
         ar.status,
-        (ar.final_scores->'overall'->>'score')::int as "overallScore",
+        case when ar.status = 'complete' and jsonb_typeof(score.value) = 'number'
+          then round(score.value::numeric)::int end as "overallScore",
         u.email as "userEmail",
         ar.user_id as "userId",
         ar.session_id as "sessionId",
         ar.created_at as "createdAt"
       from analysis_reports ar
       left join users u on u.id = ar.user_id
+      -- An old report has the second name.
+      cross join lateral (
+        select coalesce(ar.final_scores->'overall', ar.final_scores->'overall_score') as value
+      ) score
       order by ar.created_at desc
       limit ${limit}
     `);
@@ -565,6 +508,20 @@ router.get(
     } catch (error) {
       console.error('Error fetching help analytics:', error);
       return res.status(500).json({ message: 'Failed to fetch help analytics' });
+    }
+  },
+);
+
+router.get(
+  '/api/admin/analytics/mcp-tools',
+  authenticateToken as any,
+  requireAdmin as any,
+  async (_req, res: Response) => {
+    try {
+      return res.json({ days: MCP_TOOL_DAYS, tools: await getMcpToolInsights(MCP_TOOL_DAYS) });
+    } catch (error) {
+      console.error('Error fetching MCP tool analytics:', error);
+      return res.status(500).json({ message: 'Failed to fetch MCP tool analytics' });
     }
   },
 );

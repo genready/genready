@@ -444,13 +444,14 @@ describe('the end of the sidebar', () => {
 
   const accountLink = () => document.querySelector('[data-testid="sidebar-user-profile"]')!;
 
-  it('names the person, the plan and the email address', async () => {
+  it('names the person and the plan on one line, without the email address', async () => {
     await open('/dashboard/scans', { '/api/auth/user': user({ username: 'ada99' }) });
-    expect(spoken(accountLink())).toBe('Account: ada99 Pro ada@example.com');
+    expect(spoken(accountLink())).toBe('Account: ada99 Pro');
+    expect(accountLink().outerHTML).not.toContain('ada@example.com');
     cleanup();
     // An account without a username has a name.
     await open('/dashboard/scans');
-    expect(spoken(accountLink())).toBe('Account: Ada Pro ada@example.com');
+    expect(spoken(accountLink())).toBe('Account: Ada Pro');
   });
 
   it('shows the plan of the account that a member works in, and none in a self-hosted copy', async () => {
@@ -460,7 +461,7 @@ describe('the end of the sidebar', () => {
     cleanup();
     vi.mocked(selfHost).mockReturnValue({ address: 'http://localhost', turnstileSiteKey: null });
     await open('/dashboard/scans');
-    expect(spoken(accountLink())).toBe('Account: Ada ada@example.com');
+    expect(spoken(accountLink())).toBe('Account: Ada');
   });
 
   it('opens the account, and the account menu ends with Sign out', async () => {

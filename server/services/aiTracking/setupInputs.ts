@@ -71,6 +71,23 @@ async function readLatestReport(userId: string, hostname: string): Promise<Dated
   return rows;
 }
 
+/** One complete page report on the host that belongs to the user or to nobody (a visitor's scan). */
+async function readNamedReport(
+  userId: string,
+  reportId: string,
+  hostname: string,
+): Promise<DatedPage[]> {
+  const { rows } = await pool.query<DatedPage>(
+    `SELECT r.url, left(r.markdown_content, $4) AS excerpt,
+            (r.created_at AT TIME ZONE 'UTC')::date::text AS day
+     FROM analysis_reports r
+     WHERE r.id = $1 AND (r.user_id = $2 OR r.user_id IS NULL) AND r.url ~* $3
+       AND r.status = 'complete' AND r.markdown_content <> ''`,
+    [reportId, userId, hostUrlPattern(hostname), EXCERPT_CHARS],
+  );
+  return rows;
+}
+
 type SearchConsoleInputs = Pick<SetupInputs, 'queries' | 'topCountry'>;
 
 async function readSearchConsole(userId: string, domainId: string): Promise<SearchConsoleInputs> {
@@ -147,16 +164,19 @@ export async function describeSetupSource(userId: string, domainId: string): Pro
  * Throws DomainNotFoundError when the domain is not a live domain of the user.
  * Search Console is read only when the caller asks for it AND the profile holds
  * the consent, and not without page text: then no draft is made. A Google error
- * gives no queries and never fails the setup.
+ * gives no queries and never fails the setup. With `reportId`, the pages are only
+ * the page of that report, or the usual pages when the report is gone.
  */
 export async function collectSetupInputs(
   userId: string,
   domainId: string,
-  opts: { useSearchConsole: boolean },
+  opts: { useSearchConsole: boolean; reportId?: string },
 ): Promise<SetupInputs> {
   const domain = await readDomain(userId, domainId);
-  const read = await readPages(userId, domainId, domain.hostname);
-  const pages = read.pages.map(({ url, excerpt }) => ({ url, excerpt }));
+  const named = opts.reportId ? await readNamedReport(userId, opts.reportId, domain.hostname) : [];
+  const dated =
+    named.length > 0 ? named : (await readPages(userId, domainId, domain.hostname)).pages;
+  const pages = dated.map(({ url, excerpt }) => ({ url, excerpt }));
   const searchConsole =
     opts.useSearchConsole && domain.consent && pages.length > 0
       ? await readSearchConsole(userId, domainId)

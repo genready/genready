@@ -40,6 +40,8 @@ function database(o: {
   consent?: boolean;
   site?: unknown[];
   report?: unknown[];
+  /** The one report that the caller names. */
+  named?: unknown[];
 }) {
   h.query.mockImplementation(async (text: string) => {
     if (text.includes('FROM domains')) {
@@ -47,6 +49,7 @@ function database(o: {
       return { rows: o.domain === false ? [] : [row] };
     }
     if (text.includes('FROM site_analysis_pages')) return { rows: o.site ?? [PAGE] };
+    if (text.includes('WHERE r.id =')) return { rows: o.named ?? [] };
     if (text.includes('FROM analysis_reports')) return { rows: o.report ?? [REPORT] };
     throw new Error(`unexpected query: ${text}`);
   });
@@ -173,6 +176,29 @@ describe('collectSetupInputs', () => {
     ]) {
       expect(url).not.toMatch(pattern);
     }
+  });
+
+  it('with a report id it reads that page and no other', async () => {
+    database({
+      named: [{ url: 'https://example.com/named', excerpt: 'Named', day: '2026-12-30' }],
+    });
+    const inputs = await collectSetupInputs('u1', 'd1', {
+      useSearchConsole: false,
+      reportId: 'r1',
+    });
+    expect(inputs.pages).toEqual([{ url: 'https://example.com/named', excerpt: 'Named' }]);
+    expect(
+      h.query.mock.calls.find(([text]) => text.includes('WHERE r.id ='))![1].slice(0, 2),
+    ).toEqual(['r1', 'u1']);
+  });
+
+  it('when the named report is gone it reads the pages of the site', async () => {
+    database({ named: [] });
+    const inputs = await collectSetupInputs('u1', 'd1', {
+      useSearchConsole: false,
+      reportId: 'r1',
+    });
+    expect(inputs.pages).toEqual([PAGE]);
   });
 
   it('reads no Search Console data when there is no page', async () => {

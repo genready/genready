@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { AiPageDescription } from '@/components/ai-page-description';
+import { SnapshotOfferCard } from '@/components/ai-visibility/snapshot-offer';
 import { JsGapWarning } from '@/components/js-visibility-gap';
 import { ReportScreenshotPanel } from '@/components/report-screenshot-panel';
 import { ScoreRingCluster } from '@/components/score-ring-cluster';
@@ -9,10 +10,12 @@ import { SeverityBadge } from '@/components/ui/severity-badge';
 import { UrgencyPanel } from '@/components/urgency-panel';
 import { UrlInputForm } from '@/components/url-input-form';
 import { useAuth } from '@/hooks/use-auth';
+import { useSnapshotOffer } from '@/hooks/use-snapshot-offer';
 import type { LazyScreenshot } from '@/hooks/use-lazy-screenshot';
 import { trackEvent } from '@/lib/analytics';
 import type { ReportTab } from '@/lib/report-tabs';
 import { cn } from '@/lib/utils';
+import type { SnapshotOfferState } from '@shared/aiVisibilityTypes';
 import { generateFixChecklist, type ChecklistItem } from '@shared/fixChecklist';
 import { urgencyTriggers, type UrgencyTrigger } from '@shared/urgencyTriggers';
 import { checksOf, type ReportView } from './report-data';
@@ -20,6 +23,8 @@ import { PartCards } from './report-tabs';
 import type { ReportActions } from './use-report-actions';
 
 const TOP_FIXES = 3;
+/** In these states the AI snapshot has the main button, so the scan field has a quiet one. */
+const STATES_WITH_BUTTON: readonly SnapshotOfferState[] = ['sign_up', 'available', 'done'];
 
 interface SummaryTabProps {
   view: ReportView;
@@ -44,6 +49,8 @@ export function SummaryTab({ view, screenshot, scan, isOpen, goTo }: SummaryTabP
   );
   const urgency = useUrgency(view, fixes, isOpen);
   const hasProblems = urgency.length > 0;
+  const { data: offer } = useSnapshotOffer(view.jobId);
+  const offerHasButton = !!offer && STATES_WITH_BUTTON.includes(offer.state);
   return (
     <PartCards>
       <JsGapWarning
@@ -52,6 +59,12 @@ export function SummaryTab({ view, screenshot, scan, isOpen, goTo }: SummaryTabP
         onOpenDetails={() => goTo('crawlability')}
       />
       <ScoreCard view={view} screenshot={screenshot} goTo={goTo} />
+      <SnapshotOfferCard
+        reportId={view.jobId}
+        offer={offer}
+        isMain={!hasProblems}
+        isOpen={isOpen}
+      />
       {hasProblems && (
         <UrgencyPanel
           triggers={urgency}
@@ -62,7 +75,9 @@ export function SummaryTab({ view, screenshot, scan, isOpen, goTo }: SummaryTabP
         />
       )}
       <TopFixes fixes={fixes} onSeeAll={() => goTo('fixes')} />
-      {!readOnly && <ScanCard url={report.url} scan={scan} isMain={!hasProblems} />}
+      {!readOnly && (
+        <ScanCard url={report.url} scan={scan} isMain={!hasProblems && !offerHasButton} />
+      )}
     </PartCards>
   );
 }

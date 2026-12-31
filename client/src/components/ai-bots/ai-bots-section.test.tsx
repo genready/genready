@@ -96,7 +96,7 @@ afterEach(() => {
 });
 
 describe('AiBotsSection: who sees it', () => {
-  const seen = () => events('ai_bots_upgrade_prompt_seen');
+  const seen = () => events('upgrade_prompt_shown');
 
   it('shows a free account the upgrade card, and asks only if Cloudflare is on', async () => {
     auth.user = { plan: 'free' };
@@ -105,7 +105,7 @@ describe('AiBotsSection: who sees it', () => {
     expect(pageText()).toContain('Included in the Pro and Agency plans.');
     expect(document.querySelector('a[href="/pricing"]')?.textContent).toBe('See plans');
     expect(requestedPaths(mock)).toEqual([CONNECTIONS]);
-    expect(seen()).toEqual([['ai_bots_upgrade_prompt_seen', { domainId: DOMAIN }]]);
+    expect(seen()).toEqual([['upgrade_prompt_shown', { feature: 'ai_bots' }]]);
   });
 
   it.each([

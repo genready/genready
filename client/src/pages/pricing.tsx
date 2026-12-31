@@ -12,7 +12,6 @@ import {
 import { Check, X } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
-import { trackEvent } from '@/lib/analytics';
 import { PLANS, isPaidPlan, type BillingInterval, type SoldPaidPlan } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 import { detectDisplayCurrency, type DisplayCurrency } from '@/lib/currency';
@@ -189,7 +188,6 @@ export default function Pricing() {
   }, [user]);
 
   useEffect(() => {
-    trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
       title: 'Pricing - GenReady | AI Readiness Analysis for Your Website',
       description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for site scans, fix files and higher API limits.`,
@@ -205,23 +203,23 @@ export default function Pricing() {
       <PricingJsonLd />
       <FaqJsonLd />
 
-      {/* ── Page header / Hero ── */}
-      <div className="bg-gradient-to-b from-white via-slate-50/50 to-slate-50 border-b border-slate-200">
-        <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 text-center">
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 mb-4 tracking-tight">
-            Fix your pages before AI search leaves you behind
-          </h1>
-          <p className="text-lg text-slate-500 max-w-2xl mx-auto">
-            Scanning and scores are free, forever: up to {PLANS.free.scansPerDayPerUser} scans a day
-            on Free, with no limit on paid plans. Paid plans cover {SMALLEST_PAID_SITES} to{' '}
-            {LARGEST_PAID_SITES} sites, and each site gets one site scan per week and
-            ready-to-commit fix files. Add GenReady to your AI agent. It runs the analysis and the
-            fixes.
-          </p>
-        </div>
-      </div>
-
       <main className="flex-1 w-full">
+        {/* ── Page header / Hero ── */}
+        <div className="bg-gradient-to-b from-white via-slate-50/50 to-slate-50 border-b border-slate-200">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 text-center">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 mb-4 tracking-tight">
+              Fix your pages before AI search leaves you behind
+            </h1>
+            <p className="text-lg text-slate-500 max-w-2xl mx-auto">
+              Scanning and scores are free, forever: up to {PLANS.free.scansPerDayPerUser} scans a
+              day on Free, with no limit on paid plans. Paid plans cover {SMALLEST_PAID_SITES} to{' '}
+              {LARGEST_PAID_SITES} sites, and each site gets one site scan per week and
+              ready-to-commit fix files. Add GenReady to your AI agent. It runs the analysis and the
+              fixes.
+            </p>
+          </div>
+        </div>
+
         {/* ── One billing switch for the page ── */}
         <div className="text-center pt-10 pb-10">
           <ChoiceSwitch

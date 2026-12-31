@@ -94,7 +94,7 @@ export function SidebarFooter({ inAccount }: { inAccount: boolean }) {
       <Link
         href="/profile"
         data-button=""
-        className={cn(rowClass, 'h-14 md:h-14', inAccount && 'bg-slate-100')}
+        className={cn(rowClass, inAccount && 'bg-slate-100')}
         data-testid="sidebar-user-profile"
       >
         <Avatar className="-ml-1 h-7 w-7">
@@ -104,13 +104,10 @@ export function SidebarFooter({ inAccount }: { inAccount: boolean }) {
           </AvatarFallback>
         </Avatar>{' '}
         {user ? (
-          <span className="min-w-0 flex-1 leading-tight" title={user.email}>
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={name}>
             <span className="sr-only">Account: </span>
-            <span className="flex items-baseline gap-1.5">
-              <span className="truncate font-semibold text-slate-900">{name}</span>{' '}
-              {plan && <span className="shrink-0 text-[13px] text-slate-600">{plan}</span>}
-            </span>{' '}
-            <span className="block truncate text-[13px] text-slate-600">{user.email}</span>
+            <span className="truncate font-semibold text-slate-900">{name}</span>{' '}
+            {plan && <span className="shrink-0 text-[13px] text-slate-600">{plan}</span>}
           </span>
         ) : (
           'Account'

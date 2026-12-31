@@ -79,11 +79,26 @@ pm2 monit
 gh workflow run deploy.yml --ref main
 ```
 
+## How a deploy works
+
+`deploy/release.sh` does the work on the server:
+
+1. It installs and builds in a stage folder, `/home/petko/genready-stage`. The live site does not change.
+2. It updates the database schema.
+3. It exchanges `node_modules` and `dist` of the stage and of the live folder. The stage then holds the old release.
+4. It restarts the app and checks `/health`. If the new release does not answer, the script exchanges the folders again, restarts, and the workflow fails.
+
+It needs `mv --exchange` (GNU coreutils 9.5 or later) and 3 GB of free disk.
+
 ## Rollback
 
 ```bash
-git log --oneline -10          # Find commit to rollback to
-git checkout <commit>           # Checkout that commit
-npm run build                   # Rebuild
-pm2 reload genready             # Restart
+bash deploy/release.sh rollback
 ```
+
+This starts the release before the present one, without a build. The same command again returns to the newer one.
+
+- The stage holds one release. You cannot go back two releases.
+- No rollback is possible during a build, or after a deploy that failed or was stopped.
+- A rollback restores `node_modules` and `dist`. It does not restore the source files, `.env` or the database schema.
+- Revert the commit on `main` too, or the next deploy brings it back.

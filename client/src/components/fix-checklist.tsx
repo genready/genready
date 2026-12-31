@@ -9,6 +9,7 @@ import {
   type ChecklistItem,
 } from '@shared/fixChecklist';
 import { Button } from '@/components/ui/button';
+import { trackEvent } from '@/lib/analytics';
 
 // Re-exported so downstream imports (print-fix-checklist-page.tsx) don't
 // need to change - the generation logic itself now lives in shared/, this
@@ -164,6 +165,7 @@ export function FixChecklist({ report, contentScoreData, crawlabilityReport }: F
     const md = generateMarkdown(items, domain, report?.url);
     try {
       await navigator.clipboard.writeText(md);
+      trackEvent('fix_taken', { kind: 'list_copied' });
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -172,7 +174,7 @@ export function FixChecklist({ report, contentScoreData, crawlabilityReport }: F
       ta.value = md;
       document.body.appendChild(ta);
       ta.select();
-      document.execCommand('copy');
+      if (document.execCommand('copy')) trackEvent('fix_taken', { kind: 'list_copied' });
       document.body.removeChild(ta);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);

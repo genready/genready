@@ -2,6 +2,7 @@ import { type NextFunction, type Response } from 'express';
 import type { AuthenticatedRequest } from '../auth';
 import { getClientIp } from './securityMiddleware';
 import { trackEvent } from '../services/analyticsService';
+import { requestSignals } from '../services/traffic';
 import { recordedAddress } from '@shared/pageAddress';
 import { redactSecretPath } from '@shared/redactSecretPath';
 import { isPublicFile } from './publicFile';
@@ -31,13 +32,18 @@ export function analyticsRequestMiddleware(
   res: Response,
   next: NextFunction,
 ) {
-  if (shouldSkipPath(req.path)) {
+  // Read now: inside a mounted router, req.path loses the first part.
+  const path = req.path;
+  if (shouldSkipPath(path)) {
     return next();
   }
 
   const startedAt = Date.now();
 
   res.on('finish', () => {
+    // page_view and scan_started count a visitor. Of their requests only the
+    // refused and the failed ones say something new.
+    if (!req.account && res.statusCode < 400) return;
     const responseTimeMs = Date.now() - startedAt;
     const userAgent = req.headers['user-agent'];
     // A page address can hold a token.
@@ -52,13 +58,14 @@ export function analyticsRequestMiddleware(
       eventData: {
         method: req.method,
         // The token of an invite link is in the path.
-        path: redactSecretPath(req.path),
+        path: redactSecretPath(path),
         statusCode: res.statusCode,
         responseTimeMs,
         referer: redactSecretPath(referer) || undefined,
       },
       ipAddress: getClientIp(req),
       userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
+      signals: requestSignals(req),
     }).catch(() => {});
   });
 

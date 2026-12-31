@@ -447,10 +447,10 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <h2>The free snapshot</h2>
 <p>A Free account gets 1 snapshot. GenReady asks ${SNAPSHOT_PROMPTS} prompts one time in the 4 engines and shows how many answers name your brand. The prompts do not contain your brand name, and they never use Search Console data. The engines answer as if the person is in the United States.</p>
 <ol>
-<li>Click <a href="/dashboard/domains">Sites</a> in the sidebar, then <strong>Add a site</strong>. You do not need to verify it.</li>
-<li>Click <strong>Page scans</strong> and scan a page of the site.</li>
-<li>Open the site and click <strong>AI visibility</strong>. The snapshot starts by itself.</li>
+<li>Scan a page of your site and open the report.</li>
+<li>On the <strong>Summary</strong> tab, click <strong>Ask the AI engines</strong>. If the site is not in your account yet, this adds it. You do not need to verify it.</li>
 </ol>
+<p>We send you an email when the result is ready. You find it on the report and in the <strong>AI visibility</strong> part of the site. If you added the site first, the snapshot also starts when you open that part, as soon as the site has a finished page scan.</p>
 <p>The card says "Your AI snapshot is in the queue" until the result is ready. GenReady starts a limited number of snapshots each day, so this can take more than 1 day. If another account had a snapshot of the same site in the last 30 days, you see that result. In the same way, another account that adds your site can see yours: the prompts and the counts, not who you are.</p>
 
 <h2>Messages you can see</h2>

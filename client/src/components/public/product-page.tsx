@@ -6,7 +6,6 @@ import { JsonLd } from '@/components/json-ld';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
-import { trackEvent } from '@/lib/analytics';
 import { scrollToHash } from '@/lib/scroll-to-hash';
 import { setPageSEO } from '@/lib/seo';
 import { faqPage, type Question } from './questions';
@@ -24,14 +23,10 @@ export function ProductPage({
   questions: readonly Question[];
   children: (scan: ReturnType<typeof useScanLauncher>) => ReactNode;
 }) {
-  const scan = useScanLauncher(`${path.slice(1)}-page`);
+  const scan = useScanLauncher();
   const meta = staticPageMeta(path)!;
 
   useEffect(() => {
-    trackEvent('page_view', {
-      referrer: document.referrer || null,
-      path: window.location.pathname,
-    });
     const { title, description } = staticPageMeta(path)!;
     setPageSEO({ title, description, path });
   }, [path]);

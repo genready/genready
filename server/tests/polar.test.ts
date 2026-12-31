@@ -122,6 +122,12 @@ const { mockApplySeatLimit } = vi.hoisted(() => ({
 }));
 vi.mock('../ee/seats', () => ({ applySeatLimit: mockApplySeatLimit }));
 
+const { mockTrackEvent } = vi.hoisted(() => ({
+  mockTrackEvent: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../services/analyticsService', () => ({ trackEvent: mockTrackEvent }));
+
 const { mockLinkCloudflareSoon } = vi.hoisted(() => ({ mockLinkCloudflareSoon: vi.fn() }));
 vi.mock('../services/aiBots/linkSoon', () => ({ linkCloudflareSoon: mockLinkCloudflareSoon }));
 
@@ -603,6 +609,59 @@ describe('polar routes', () => {
       );
     });
 
+    describe('checkout_started', () => {
+      const started = () =>
+        mockTrackEvent.mock.calls
+          .map(([event]) => event)
+          .filter((event) => event.eventType === 'checkout_started');
+
+      beforeEach(() => {
+        mockTrackEvent.mockClear();
+        mockGetStateExternal.mockResolvedValue({ activeSubscriptions: [] });
+      });
+
+      it.each([
+        [null, true],
+        [new Date('2026-01-08T00:00:00Z'), false],
+      ])('names the plan, the interval and the trial (trial ended: %s)', async (ended, trial) => {
+        authFree(ended);
+        app = await buildApp();
+        await request(app)
+          .post('/api/polar/checkout')
+          .set('User-Agent', 'Firefox')
+          .send({ planName: 'pro1', interval: 'year' });
+
+        expect(started()).toEqual([
+          expect.objectContaining({
+            userId: 'user-1',
+            eventData: { plan: 'pro1', interval: 'year', trial },
+            userAgent: 'Firefox',
+          }),
+        ]);
+      });
+
+      it('is not recorded for a customer who already pays', async () => {
+        mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+          withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'pro' });
+          next();
+        });
+        app = await buildApp();
+        const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
+
+        expect(res.status).toBe(409);
+        expect(started()).toEqual([]);
+      });
+
+      it('never fails the checkout', async () => {
+        mockTrackEvent.mockRejectedValueOnce(new Error('db down'));
+        authFree(null);
+        app = await buildApp();
+        const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
+
+        expect(res.body.checkoutUrl).toBe('https://polar.sh/checkout/test-session');
+      });
+    });
+
     it('refuses an unsold plan', async () => {
       authFree(null);
       app = await buildApp();
@@ -749,6 +808,63 @@ describe('polar routes', () => {
 
       expect(res.status).toBe(200);
       expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro1' });
+    });
+
+    describe('the event plan_started', () => {
+      const becomes = async (from: string, productId: string | null) => {
+        storedPlan(from);
+        holds(...(productId ? [{ productId, status: 'active' }] : []));
+        const res = await send('subscription.updated', customer);
+        expect(res.status).toBe(200);
+      };
+
+      beforeEach(() => {
+        mockTrackEvent.mockReset().mockResolvedValue(undefined);
+      });
+
+      it('is recorded when a free account gets a paid plan', async () => {
+        await becomes('free', 'prod_pro1_month');
+        expect(mockTrackEvent.mock.calls).toEqual([
+          [{ userId: 'user-1', eventType: 'plan_started', eventData: { plan: 'pro1' } }],
+        ]);
+      });
+
+      it.each([
+        ['pro1', 'prod_pro3_month'],
+        ['pro1', null],
+        ['pro1', 'prod_pro1_month'],
+      ])('is not recorded from %s to %s', async (from, productId) => {
+        await becomes(from, productId);
+        expect(mockTrackEvent).not.toHaveBeenCalled();
+      });
+
+      it('does not fail the webhook when it cannot be stored', async () => {
+        mockTrackEvent.mockRejectedValue(new Error('down'));
+        await becomes('free', 'prod_pro1_month');
+        expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro1' });
+      });
+
+      // Polar sends subscription.created, subscription.active and order.paid
+      // within milliseconds, and the browser asks /sync after the checkout.
+      it('is recorded once when webhooks come at the same time', async () => {
+        let plan = 'free';
+        vi.mocked(storage.getUser).mockImplementation(async () => ({ id: 'user-1', plan }) as any);
+        mockUpdateUser.mockImplementation(async (_id: string, patch: { plan: string }) => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          plan = patch.plan;
+        });
+        holds({ productId: 'prod_pro1_month', status: 'active' });
+
+        const answers = await Promise.all(
+          ['subscription.created', 'subscription.active', 'order.paid'].map((type) =>
+            send(type, customer),
+          ),
+        );
+
+        expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
+        expect(mockTrackEvent).toHaveBeenCalledTimes(1);
+        expect(mockUpdateUser).toHaveBeenCalledTimes(1);
+      });
     });
 
     describe('trials and site limits', () => {
@@ -1197,6 +1313,21 @@ describe('polar routes', () => {
       expect(res.body).toEqual({ plan: 'pro', changed: true });
       expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro' });
       expect(mockLinkCloudflareSoon.mock.calls).toEqual([['user-1']]);
+    });
+
+    // The webhook can store the plan between the sign-in check and this request.
+    it('answers the new plan when a webhook was faster', async () => {
+      authAs('free');
+      vi.mocked(storage.getUser).mockResolvedValueOnce({ id: 'user-1', plan: 'pro' } as any);
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [{ productId: 'prod_pro_123', status: 'active' }],
+      });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.body).toEqual({ plan: 'pro', changed: true });
+      expect(mockUpdateUser).not.toHaveBeenCalled();
     });
 
     it('writes nothing when the plan already matches', async () => {

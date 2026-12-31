@@ -1,11 +1,9 @@
 /**
  * Shown in place of the daily chart on the free plan, and whenever the
- * server answers PLAN_REQUIRED. Fires `search_console_upgrade_prompt_seen`
- * once per mount.
+ * server answers PLAN_REQUIRED.
  */
-import { useEffect, useRef } from 'react';
 import { Link } from 'wouter';
-import { trackEvent } from '@/lib/analytics';
+import { useUpgradePromptShown } from '@/hooks/use-upgrade-prompt-shown';
 import { CloudOnly } from '@/components/cloud-only';
 import { Button } from '@/components/ui/button';
 
@@ -45,13 +43,8 @@ function ChartSketch() {
   );
 }
 
-export function SearchConsoleUpgradeCard({ domainId }: { domainId: string }) {
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current) return;
-    sent.current = true;
-    trackEvent('search_console_upgrade_prompt_seen', { domainId });
-  }, [domainId]);
+export function SearchConsoleUpgradeCard() {
+  useUpgradePromptShown('search_console');
 
   return (
     <CloudOnly>

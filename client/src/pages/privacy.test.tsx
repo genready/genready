@@ -19,6 +19,29 @@ const thirdParties = html.slice(
 );
 
 describe('Privacy policy', () => {
+  it('names the mark of our own browsers, the MCP calls and the server errors', () => {
+    expect(html).toContain('gr_internal');
+    expect(html).toContain('over MCP');
+    expect(html).toContain('Errors on our server');
+  });
+
+  it('says that a call of an agent is stored with the account and its user agent', () => {
+    const text = html.replace(/\s+/g, ' ');
+    expect(text).toContain('the user agent string of your browser or AI agent');
+    expect(text).toContain(
+      'Your account ID, if you are signed in or use an API key or a connected AI agent',
+    );
+  });
+
+  // The events of shared/analyticsEvents.ts, and what recordSignup adds.
+  it('names what the product analytics record', () => {
+    const text = html.replace(/\s+/g, ' ');
+    expect(text).toContain('the parts of a report you open');
+    expect(text).toContain('upgrade prompts you see');
+    expect(text).toContain('the first page of that visit and the name of the site you came from');
+    expect(text).toContain('We sometimes look at the events of one account');
+  });
+
   // Every outside service the server sends personal data to. When code starts
   // calling a new one, add it here and to section 5 in the same change.
   it.each([
@@ -128,7 +151,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 28, 2026');
+    expect(html).toContain('Last updated: December 31, 2026');
   });
 });
 

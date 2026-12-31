@@ -41,7 +41,9 @@ const MIN_ENGINE_CREDITS = Math.min(...Object.values(ENGINE_CREDITS));
 /** A whole snapshot: every prompt on every engine. */
 const SNAPSHOT_CREDITS =
   SNAPSHOT_PROMPTS * Object.values(ENGINE_CREDITS).reduce((sum, credits) => sum + credits, 0);
-const ALERT_LEVELS = { high: 85, capped: 100 } as const;
+/** Percent of the cap. 70 leaves time to buy a larger plan before snapshots stop at 85. */
+const ALERT_LEVELS = [70, 85, 100] as const;
+type AlertLevel = (typeof ALERT_LEVELS)[number];
 
 export function creditsToUsd(credits: number, usdPer1k: number): number {
   return (credits * usdPer1k) / 1000;
@@ -248,18 +250,38 @@ async function claimAlert(billingMonth: string, level: number): Promise<boolean>
   return rows.length > 0;
 }
 
-function alertText(
-  level: 'high' | 'capped',
-  usedUsd: number | null,
-  capUsd: number,
-  month: string,
-): string {
+const ALERT_STATE: Record<AlertLevel, string> = {
+  70: 'The spend has passed 70% of the cap. AI snapshots stop at 85% and all AI tracking stops at 100%.',
+  85: 'The spend has passed 85% of the cap. AI snapshots stop now.',
+  100: 'The cap is reached. AI tracking is paused until next billing month or until you raise the cap.',
+};
+
+/** Only a larger plan adds credits: a higher cap alone does not. */
+const NEXT_STEP = `To continue before the next billing month:
+1. In your cloro account, buy a larger cloro plan.
+2. In .env, set CLORO_MONTHLY_CAP_USD and CLORO_USD_PER_1K_CREDITS to the price of that plan, and raise AI_SNAPSHOT_MONTHLY_CAP_USD.
+3. Restart the app.`;
+
+/** What the mail says about the month. Null: the number cannot be read. */
+interface AlertFacts {
+  usedUsd: number | null;
+  waitingSnapshots: number | null;
+}
+
+function alertText(level: AlertLevel, facts: AlertFacts, limits: SpendLimits, month: string) {
+  const { usedUsd, waitingSnapshots } = facts;
   const used = usedUsd === null ? 'an unknown amount' : `$${usedUsd.toFixed(2)}`;
-  const state =
-    level === 'capped'
-      ? 'The cap is reached. AI tracking is paused until next billing month or until you raise the cap.'
-      : 'The spend has passed 85% of the cap. AI snapshots stop now.';
-  return `AI tracking spend for the billing month from ${month}: ${used} of the $${capUsd.toFixed(2)} cap.\n${state}\nRaise CLORO_MONTHLY_CAP_USD in .env to continue.`;
+  const left =
+    usedUsd === null
+      ? 'an unknown number of'
+      : creditsUnder(Math.max(0, limits.capUsd - usedUsd), limits.usdPer1k).toLocaleString('en-US');
+  return [
+    `AI tracking spend for the billing month from ${month}: ${used} of the $${limits.capUsd.toFixed(2)} cap, so ${left} credits are left.`,
+    ALERT_STATE[level],
+    `Free snapshots in the queue: ${waitingSnapshots ?? 'unknown'}.`,
+    '',
+    NEXT_STEP,
+  ].join('\n');
 }
 
 /** The used amount in dollars, or null when it cannot be read. Never throws. */
@@ -271,52 +293,65 @@ async function readUsedUsd(now: Date): Promise<number | null> {
   }
 }
 
+/** Snapshots that wait for a free place, or null when they cannot be read. Never throws. */
+async function readWaitingSnapshots(): Promise<number | null> {
+  try {
+    const { rows } = await pool.query(
+      `SELECT COUNT(*) AS waiting FROM ai_snapshots WHERE status = 'queued'`,
+    );
+    return toCount(rows[0]?.waiting, 'waiting');
+  } catch {
+    return null;
+  }
+}
+
 /**
- * After the cap was raised in the middle of a month, the next 85% and 100% of
- * the new cap must send a mail again. Remove the alert rows of this month that
+ * After the cap was raised in the middle of a month, the next 70%, 85% and 100%
+ * of the new cap must send a mail again. Remove the alert rows of this month that
  * are more than 5 points above the used percentage. The gap stops repeated
  * mails when a released reservation moves the total a little.
  */
 async function resetStaleAlerts(month: string, usedPercent: number): Promise<void> {
   await pool.query(
     `DELETE FROM ai_spend_alerts
-     WHERE billing_month = $1 AND ((level = 100 AND $2::float8 < 95) OR (level = 85 AND $2::float8 < 80))`,
+     WHERE billing_month = $1
+       AND ((level = 100 AND $2::float8 < 95) OR (level = 85 AND $2::float8 < 80)
+         OR (level = 70 AND $2::float8 < 65))`,
     [month, usedPercent],
   );
 }
 
+/** The mails that are due. A later level brings the earlier ones that are missing. */
+function dueAlerts(level: SpendLevel, usedPercent: number | null): readonly AlertLevel[] {
+  if (level === 'capped') return ALERT_LEVELS;
+  if (level === 'high') return [70, 85];
+  return usedPercent !== null && usedPercent >= 70 - EPSILON ? [70] : [];
+}
+
 /**
- * One mail per billing month and level. Insert first, send second. A capped
- * call also sends the 85 alert when it is missing. Any call except capped
- * first clears alert rows that a raised cap made stale. Never throws.
+ * One mail per billing month and level. Insert first, send second. Any call
+ * except capped first clears alert rows that a raised cap made stale. Never throws.
  */
 export async function maybeSendSpendAlert(level: SpendLevel, now: Date): Promise<void> {
   const limits = spendLimits();
   const month = billingMonthStart(now, limits.billingDay).toISOString().slice(0, 10);
-  let usedUsd: number | null = null;
-  if (level !== 'capped') {
-    usedUsd = await readUsedUsd(now);
-    if (usedUsd !== null) {
-      try {
-        await resetStaleAlerts(month, (usedUsd / limits.capUsd) * 100);
-      } catch (err) {
-        console.error(
-          '[ai-tracking] spend alert reset failed:',
-          err instanceof Error ? err.name : 'unknown',
-        );
-      }
+  const usedUsd = await readUsedUsd(now);
+  const usedPercent = usedUsd === null ? null : (usedUsd / limits.capUsd) * 100;
+  if (level !== 'capped' && usedPercent !== null) {
+    try {
+      await resetStaleAlerts(month, usedPercent);
+    } catch (err) {
+      console.error(
+        '[ai-tracking] spend alert reset failed:',
+        err instanceof Error ? err.name : 'unknown',
+      );
     }
   }
-  if (level === 'ok') return;
-  const levels: ('high' | 'capped')[] = level === 'capped' ? ['high', 'capped'] : ['high'];
-  for (const l of levels) {
+  for (const due of dueAlerts(level, usedPercent)) {
     try {
-      if (!(await claimAlert(month, ALERT_LEVELS[l]))) continue;
-      usedUsd ??= await readUsedUsd(now);
-      await sendOpsAlert(
-        `AI tracking spend ${ALERT_LEVELS[l]}%`,
-        alertText(l, usedUsd, limits.capUsd, month),
-      );
+      if (!(await claimAlert(month, due))) continue;
+      const facts = { usedUsd, waitingSnapshots: await readWaitingSnapshots() };
+      await sendOpsAlert(`AI tracking spend ${due}%`, alertText(due, facts, limits, month));
     } catch (err) {
       console.error(
         '[ai-tracking] spend alert failed:',

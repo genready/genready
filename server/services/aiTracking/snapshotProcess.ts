@@ -18,6 +18,7 @@ import { createRunsForDay, errorLabel, hasTracking } from './queue';
 import { schedulePatternFor, todayUtc } from './schedule';
 import { collectSetupInputs } from './setupInputs';
 import { reusableSince } from './snapshot';
+import { notifyFinished } from './snapshotEmail';
 import { canStartSnapshot, lockSpend, recordSnapshotStart } from './spend';
 import { inTransaction } from './transaction';
 
@@ -30,6 +31,7 @@ interface QueuedSnapshot {
   user_id: string;
   domain_id: string;
   hostname: string;
+  report_id: string | null;
   plan: string | null;
   role: string;
 }
@@ -98,7 +100,7 @@ async function reuseResults(now: Date): Promise<void> {
  */
 async function listDue(now: Date): Promise<QueuedSnapshot[]> {
   const { rows } = await pool.query<QueuedSnapshot & { host_runs: boolean }>(
-    `SELECT s.user_id, s.domain_id, s.hostname, u.plan, u.role,
+    `SELECT s.user_id, s.domain_id, s.hostname, s.report_id, u.plan, u.role,
             EXISTS (SELECT 1 FROM ai_snapshots o
                     WHERE o.hostname = s.hostname AND o.status = 'running') AS host_runs
      FROM ai_snapshots s
@@ -265,6 +267,7 @@ async function startSnapshot(
   try {
     const inputs = await collectSetupInputs(row.user_id, row.domain_id, {
       useSearchConsole: false,
+      ...(row.report_id ? { reportId: row.report_id } : {}),
     });
     if (inputs.pages.length === 0) {
       await dropWithoutText(row);
@@ -305,11 +308,13 @@ async function startWaiting(llm: TrackingLlm, now: Date): Promise<void> {
 
 /**
  * Ends the finished snapshots, gives waiting rows the recent result of their
- * hostname, then starts the oldest waiting ones while the spend allows it.
+ * hostname, mails the results, then starts the oldest waiting ones while the spend allows it.
  */
 export async function processSnapshots(now: Date): Promise<void> {
   await endFinished(now);
   await reuseResults(now);
+  // Before the starts: a draft can take minutes, and a person waits for this mail.
+  await notifyFinished(now);
   const llm = createTrackingLlm();
   if (llm) await startWaiting(llm, now);
 }

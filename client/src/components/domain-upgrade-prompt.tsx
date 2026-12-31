@@ -10,6 +10,7 @@ import { Link } from 'wouter';
 import { Globe } from 'lucide-react';
 import { describeAddDomainError } from '@/lib/add-domain-errors';
 import { useFocusReturn } from '@/hooks/use-focus-return';
+import { useUpgradePromptShown } from '@/hooks/use-upgrade-prompt-shown';
 import { CloudOnly } from '@/components/cloud-only';
 
 interface Props {
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export function DomainUpgradePrompt({ open, onOpenChange, plan, trialEndsAt }: Props) {
+  useUpgradePromptShown('site_limit', open);
   const view = describeAddDomainError('domain_limit_reached', plan ?? 'free', { trialEndsAt });
   const focusReturn = useFocusReturn();
   return (

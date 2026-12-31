@@ -5,9 +5,11 @@
  */
 import { BRIEFS_PER_MONTH, GAP_WINDOW_DAYS } from '@shared/aiGaps';
 import {
+  AI_ENGINES,
   ANSWER_TEXT_RETENTION_DAYS,
   MAX_BRANDED_PROMPTS,
   MAX_TRACK_PROMPTS,
+  SNAPSHOT_PROMPTS,
   type AiEngine,
   type PromptGroup,
 } from '@shared/aiTracking';
@@ -109,7 +111,7 @@ export const COPY = {
     'GenReady will ask 4 AI engines about your site. The result shows here when it is ready.',
   noSnapshot: 'This site has no AI snapshot',
   noSnapshotText:
-    'GenReady makes one snapshot for each account, for the first site that has a finished page scan. If you have no snapshot yet, scan a page of this site and come back.',
+    'Each account gets one snapshot. If you have not used yours, scan a page of this site and start the snapshot on the report.',
   upgradeTitle: 'Track your brand in AI answers',
   upgradeText: `Paid plans ask up to ${MAX_TRACK_PROMPTS} prompts 3 times a week and show how often AI names and cites your site.`,
   seePlans: 'See plans',
@@ -220,9 +222,39 @@ export const RESULT_LABELS: Record<RunResult, string> = {
   pending: 'Waiting',
 };
 
+/** The free snapshot on a page report. */
+export const OFFER_COPY = {
+  title: 'See if AI answers name your brand',
+  text: (hostname: string) =>
+    `We ask ${AI_ENGINES.length} AI engines ${SNAPSHOT_PROMPTS} questions about the topics of ${hostname} and count the answers that name you. Each account gets this check once, for free.`,
+  signUp: 'Create a free account',
+  haveAccount: 'Do you have an account?',
+  signIn: 'Sign in',
+  start: 'Ask the AI engines',
+  addsSite: (hostname: string) =>
+    `This adds ${hostname} to your account. A free account has one site.`,
+  startError: 'The check did not start. Try again.',
+  running: (hostname: string) => `We are asking ${AI_ENGINES.length} AI engines about ${hostname}`,
+  // Measured: steps of 2 minutes, and most answers come in 2 minutes.
+  wait: 'This usually takes 5 to 10 minutes. We email you when the result is ready, so you can close this page.',
+  usedTitle: 'Your free AI snapshot is for another site',
+  oneSite: 'A free account has one site and one AI snapshot.',
+  openSite: (hostname: string) => `Open ${hostname}`,
+  usedOnRemovedSite: 'You used it for a site that you removed.',
+  takenTitle: 'No AI snapshot for this site',
+  taken: (hostname: string) =>
+    `Another account has verified ${hostname}, so you cannot add it to yours.`,
+};
+
 // --- Numbers ------------------------------------------------------------------------
 
 export function snapshotLine(mentioned: number, answers: number): string {
+  if (answers > 1 && mentioned === 0) {
+    return `None of the ${formatCount(answers)} AI answers names your brand`;
+  }
+  if (answers > 1 && mentioned === answers) {
+    return `Your brand appears in all ${formatCount(answers)} AI answers`;
+  }
   return `Your brand appears in ${formatCount(mentioned)} of ${formatCount(answers)} AI answers`;
 }
 

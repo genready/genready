@@ -24,6 +24,7 @@ const PLACEHOLDER = 'an example of an address, not a link';
 /** The number of texts in the file, and why a self-hosted copy does not show them. */
 const OTHER_FILES: Record<string, [number, string]> = {
   'App.tsx': [32, 'the routes: isHiddenPage() stands before all of them'],
+  'components/admin/funnel-card.tsx': [1, 'the step is shown through <CloudOnly>'],
   'components/ai-bots/ai-bots-section.tsx': [1, 'a key of the code'],
   'components/ai-bots/test-fixtures.ts': [1, PLACEHOLDER],
   'components/app-sidebar/sidebar-footer.tsx': [2, 'shown through <CloudPageLink>'],
@@ -44,8 +45,8 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'lib/add-domain-errors.ts': [5, NOT_FOR_SELFHOST],
   'lib/ai-bots.ts': [3, 'used through cloudPage() and in the upgrade card'],
   'lib/ai-visibility.ts': [
-    4,
-    'the upgrade card, a limit that a copy does not have, and a content plan',
+    7,
+    'the upgrade card, a limit that a copy does not have, a content plan, and the snapshot card of a report in <CloudOnly>',
   ],
   'lib/plan-texts.ts': [1, 'only the public pages and the plan cards of the cloud use it'],
   'layouts/dashboard-layout.tsx': [

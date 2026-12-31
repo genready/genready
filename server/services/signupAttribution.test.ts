@@ -1,14 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Request } from 'express';
 
 // A signup carries the campaign of the visit that led to it. The link between
 // the visit and the signup is the daily visitor hash, never a browser-stored
 // identifier, so attribution needs no cookie consent.
 
-const { insertedValues } = vi.hoisted(() => ({ insertedValues: [] as Record<string, any>[] }));
+const { insertedValues, firstViews } = vi.hoisted(() => ({
+  insertedValues: [] as Record<string, any>[],
+  /** What the database gives for the oldest page view. */
+  firstViews: [] as { path: unknown; referrer: unknown }[],
+}));
 
 vi.mock('../db', () => ({
   pool: {},
   db: {
+    select: () => ({
+      from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => firstViews }) }) }),
+    }),
     insert: () => ({
       values: (v: Record<string, any>) => {
         insertedValues.push(v);
@@ -18,10 +26,11 @@ vi.mock('../db', () => ({
   },
 }));
 
-import { recordSignup, signupRequest } from './signupAttribution';
+import { firstPageOfVisitor, recordSignup, signupRequest } from './signupAttribution';
 
 beforeEach(() => {
   insertedValues.length = 0;
+  firstViews.length = 0;
 });
 
 const visitor = { ipAddress: '203.0.113.77', userAgent: 'Firefox' };
@@ -101,9 +110,85 @@ describe('recordSignup', () => {
   });
 });
 
+describe('the first page of the visit', () => {
+  const noCampaign = async () => null;
+  const signUp = (host: string, firstPage: Parameters<typeof recordSignup>[3]) =>
+    recordSignup(
+      { userId: 'u1', method: 'password', ...visitor, host },
+      noCampaign,
+      undefined,
+      firstPage,
+    );
+
+  it('is stored with the sign-up, with the site before it', async () => {
+    const lookup = vi.fn(async () => ({ source: 'news.example', landing: '/wordpress' }));
+    await signUp('genready.ai', lookup);
+
+    expect(insertedValues[0].eventData).toEqual({
+      method: 'password',
+      source: 'news.example',
+      landing: '/wordpress',
+    });
+    expect(lookup).toHaveBeenCalledWith(insertedValues[0].sessionId);
+  });
+
+  it.each([
+    ['genready.ai', 'genready.ai'],
+    ['genready.ai', 'www.genready.ai'],
+    ['localhost:5000', 'localhost'],
+  ])('leaves out our own site as a source (%s, %s)', async (host, source) => {
+    await signUp(host, async () => ({ source, landing: '/' }));
+    expect(insertedValues[0].eventData).toEqual({ method: 'password', landing: '/' });
+  });
+
+  it('does not stop the event when the lookup fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await signUp('genready.ai', async () => {
+      throw new Error('db down');
+    });
+    expect(insertedValues[0].eventData).toEqual({ method: 'password' });
+  });
+
+  it('is not looked up for a sign-up without a visitor', async () => {
+    const lookup = vi.fn();
+    await recordSignup({ userId: 'u1', method: 'wordpress' }, noCampaign, undefined, lookup);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['https://news.example/post', { source: 'news.example', landing: '/wordpress' }],
+    ['', { landing: '/wordpress' }],
+    [null, { landing: '/wordpress' }],
+    ['nonsense', { landing: '/wordpress' }],
+  ])('comes from the oldest page view (referrer: %s)', async (referrer, expected) => {
+    firstViews.push({ path: '/wordpress', referrer });
+    expect(await firstPageOfVisitor('hash')).toEqual(expected);
+  });
+
+  it('is empty without a page view', async () => {
+    expect(await firstPageOfVisitor('hash')).toEqual({});
+  });
+});
+
 describe('signupRequest', () => {
+  it('passes on the host of the request', () => {
+    const req = { headers: { host: 'genready.ai' } } as unknown as Request;
+    expect(signupRequest(req).host).toBe('genready.ai');
+  });
+
+  it('passes the internal mark of the browser on to the event', async () => {
+    const req = { headers: {}, cookies: { gr_internal: '1' } } as unknown as Request;
+    const track = vi.fn().mockResolvedValue(undefined);
+    await recordSignup(
+      { userId: 'u1', method: 'password', ...signupRequest(req) },
+      async () => null,
+      track,
+    );
+    expect(track.mock.calls[0][0].signals.internalBrowser).toBe(true);
+  });
+
   it('reads the address and user agent the way the events route does', () => {
     const req = { ip: '::ffff:203.0.113.77', headers: { 'user-agent': 'Firefox' } } as any;
-    expect(signupRequest(req)).toEqual({ ipAddress: '203.0.113.77', userAgent: 'Firefox' });
+    expect(signupRequest(req)).toMatchObject({ ipAddress: '203.0.113.77', userAgent: 'Firefox' });
   });
 });

@@ -10,6 +10,9 @@ const { selectCalls, insertedValues } = vi.hoisted(() => ({
   insertedValues: [] as Record<string, unknown>[],
 }));
 
+const { internalUserIds } = vi.hoisted(() => ({ internalUserIds: vi.fn() }));
+vi.mock('./internalAccounts', () => ({ internalUserIds }));
+
 vi.mock('../db', () => {
   const results = [
     [
@@ -62,6 +65,30 @@ import {
 beforeEach(() => {
   selectCalls.length = 0;
   insertedValues.length = 0;
+  internalUserIds.mockReset().mockResolvedValue(['team-1']);
+});
+
+describe('the label of an event', () => {
+  const PLAYWRIGHT =
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36';
+
+  it('comes from the user agent, and an event without an account makes no lookup', async () => {
+    await trackEvent({ eventType: 'page_view', userAgent: PLAYWRIGHT });
+    expect(insertedValues[0].traffic).toBe('bot');
+    expect(internalUserIds).not.toHaveBeenCalled();
+  });
+
+  it('is internal for an account of the team, person for another account', async () => {
+    await trackEvent({ eventType: 'page_view', userId: 'team-1' });
+    await trackEvent({ eventType: 'page_view', userId: 'customer-1' });
+    expect(insertedValues.map((v) => v.traffic)).toEqual(['internal', 'person']);
+  });
+
+  it('uses the signals of the request and does not store them', async () => {
+    await trackEvent({ eventType: 'page_view', signals: { internalBrowser: true } });
+    expect(insertedValues[0].traffic).toBe('internal');
+    expect(insertedValues[0]).not.toHaveProperty('signals');
+  });
 });
 
 // No cookie banner means analytics must not identify a device. trackEvent is
@@ -115,7 +142,7 @@ describe('getHelpInsights', () => {
 });
 
 describe('trackEventOnce', () => {
-  const event = { userId: 'u1', eventType: 'seen' };
+  const event = { userId: 'u1', eventType: 'ai_snapshot_seen' as const };
   beforeEach(() => {
     resetEventsSentOnce();
     // Skips the canned results, so the lookup finds no event.

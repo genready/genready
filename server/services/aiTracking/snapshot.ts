@@ -125,18 +125,35 @@ async function hasReportOn(userId: string, hostname: string): Promise<boolean> {
   return rows.some(({ url }) => isOnHost(url, hostname));
 }
 
-/** Adds the row: done when a recent result of the host exists, else queued. Null: there is a row already. */
+/** The report is complete, has text, is on the host, and belongs to the user or to nobody (a visitor's scan). */
+async function isUsableReport(
+  userId: string,
+  reportId: string,
+  hostname: string,
+): Promise<boolean> {
+  const { rows } = await pool.query<{ url: string }>(
+    `SELECT url FROM analysis_reports WHERE id = $1 AND (user_id = $2 OR user_id IS NULL)
+       AND status = 'complete' AND markdown_content <> ''`,
+    [reportId, userId],
+  );
+  return rows.some(({ url }) => isOnHost(url, hostname));
+}
+
+/** Adds the row: done when a recent result of the host exists (no mail is due then), else queued. Null: there is a row already. */
 async function insertSnapshot(
   userId: string,
   domainId: string,
   hostname: string,
   now: Date,
+  reportId: string | null,
 ): Promise<SnapshotStatus | null> {
   const { rows } = await pool.query<{ status: SnapshotStatus }>(
     `INSERT INTO ai_snapshots
-       (user_id, domain_id, hostname, status, reused_from_user_id, requested_at, completed_at)
+       (user_id, domain_id, hostname, status, reused_from_user_id, requested_at, completed_at,
+        report_id, notified_at)
      SELECT $1, $2, $3, CASE WHEN src.user_id IS NULL THEN 'queued' ELSE 'done' END, src.user_id,
-            $4::timestamptz, CASE WHEN src.user_id IS NULL THEN NULL ELSE $4::timestamptz END
+            $4::timestamptz, CASE WHEN src.user_id IS NULL THEN NULL ELSE $4::timestamptz END,
+            $6::uuid, CASE WHEN src.user_id IS NULL THEN NULL ELSE $4::timestamptz END
      FROM (SELECT 1) one LEFT JOIN (
        SELECT user_id FROM ai_snapshots
        WHERE hostname = $3 AND status = 'done' AND reused_from_user_id IS NULL
@@ -144,7 +161,7 @@ async function insertSnapshot(
        ORDER BY completed_at DESC LIMIT 1) src ON TRUE
      ON CONFLICT (user_id) DO NOTHING
      RETURNING status`,
-    [userId, domainId, hostname, now, reusableSince(now)],
+    [userId, domainId, hostname, now, reusableSince(now), reportId],
   );
   return rows[0]?.status ?? null;
 }
@@ -152,7 +169,8 @@ async function insertSnapshot(
 /** Puts a reused snapshot back in the queue when the snapshot of its source account is gone. */
 async function requeueWithoutSource(userId: string): Promise<void> {
   await pool.query(
-    `UPDATE ai_snapshots s SET status = 'queued', reused_from_user_id = NULL, completed_at = NULL
+    `UPDATE ai_snapshots s SET status = 'queued', reused_from_user_id = NULL, completed_at = NULL,
+       notified_at = NULL
      WHERE s.user_id = $1 AND s.status = 'done' AND s.reused_from_user_id IS NOT NULL
        AND NOT EXISTS (
          SELECT 1 FROM ai_snapshots src
@@ -177,11 +195,13 @@ async function dropAbandoned(userId: string): Promise<void> {
  * for an account that has one only reads it. 'not_eligible': the domain is not a
  * live domain of the user, the plan has the tracking, there is no complete page
  * report with text on the hostname, or the one snapshot was for another hostname.
+ * With `reportId`, only that report counts, and its page gives the prompts.
  */
 export async function requestSnapshot(
   userId: string,
   domainId: string,
   now: Date = new Date(),
+  reportId?: string,
 ): Promise<SnapshotStatus> {
   const state = await readState(userId, domainId, true);
   if (!state) return 'not_eligible';
@@ -191,8 +211,12 @@ export async function requestSnapshot(
     if (state.status === 'done' && status === 'queued') await requeueWithoutSource(userId);
     return status;
   }
-  if (hasTracking(state) || !(await hasReportOn(userId, state.hostname))) return 'not_eligible';
-  const inserted = await insertSnapshot(userId, domainId, state.hostname, now);
+  if (hasTracking(state)) return 'not_eligible';
+  const hasPage = reportId
+    ? await isUsableReport(userId, reportId, state.hostname)
+    : await hasReportOn(userId, state.hostname);
+  if (!hasPage) return 'not_eligible';
+  const inserted = await insertSnapshot(userId, domainId, state.hostname, now, reportId ?? null);
   // Null: another request was first, so its row is the answer.
   return inserted ?? statusOf(await readState(userId, domainId, true));
 }

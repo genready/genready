@@ -4,13 +4,12 @@ import { buttonByName, cleanup, click, render } from '../components/search-conso
 
 const auth = vi.hoisted(() => ({ isAuthenticated: false }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
-vi.mock('@/lib/analytics', () => ({ trackEvent: () => {} }));
 vi.mock('@/lib/api', () => ({ analyzeUrl: async () => ({ jobId: 'j1' }) }));
 
 import { useScanLauncher } from './use-scan-launcher';
 
 function Start() {
-  const { handleAnalyze } = useScanLauncher('test');
+  const { handleAnalyze } = useScanLauncher();
   return <button onClick={() => void handleAnalyze('https://example.com/')}>Scan</button>;
 }
 

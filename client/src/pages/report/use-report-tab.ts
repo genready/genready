@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useLocation, useSearch } from 'wouter';
+import { trackEvent } from '@/lib/analytics';
 import { reportTabFrom, withReportTab, type ReportTab } from '@/lib/report-tabs';
 
 export interface ReportTabState {
@@ -27,12 +28,15 @@ export function useReportTab(available: readonly ReportTab[]): ReportTabState {
 
   const [open, setOpen] = useState<ReadonlySet<ReportTab>>(() => new Set([tab]));
   const [target, setTarget] = useState<ReportTabState['target']>(null);
-  const [lastTab, setLastTab] = useState(tab);
-  // During the render: with an effect, one frame would show the new tab closed.
-  if (tab !== lastTab) {
-    setLastTab(tab);
-    setOpen(new Set([...open, tab]));
-  }
+  // Before the paint, so no frame shows the new tab closed. Not during the render:
+  // in React 18, useSearch() above then keeps the address of the first render as the
+  // last one it saw, and a return to that address does not update the page.
+  useLayoutEffect(() => setOpen((now) => (now.has(tab) ? now : new Set([...now, tab]))), [tab]);
+
+  // Summary opens with each report, so report_viewed counts it.
+  useEffect(() => {
+    if (tab !== 'summary') trackEvent('report_tab_viewed', { tab });
+  }, [tab]);
 
   function select(next: ReportTab): void {
     const { pathname, search, hash } = window.location;

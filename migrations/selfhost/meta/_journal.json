@@ -15,6 +15,20 @@
       "when": 1798491121222,
       "tag": "0001_site_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798589121293,
+      "tag": "0002_ai_snapshot_report",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798665252623,
+      "tag": "0003_event_traffic",
+      "breakpoints": true
     }
   ]
 }

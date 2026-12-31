@@ -1,21 +1,27 @@
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
+import type { EventName } from '@shared/analyticsEvents';
 import {
   HELP_FEEDBACK_EVENT,
   HELP_SEARCH_CLICK_EVENT,
   HELP_SEARCH_EVENT,
 } from '@shared/helpEvents';
 import { CLIENT_ERROR_EVENT } from '@shared/clientErrors';
+import { MCP_TOOL_EVENT } from '../mcp/trackTools';
 import { dailyVisitorId, truncateIp } from './analyticsPrivacy';
+import { internalUserIds } from './internalAccounts';
+import { classifyTraffic, type TrafficSignals } from './traffic';
 
 export type TrackEventParams = {
   userId?: string;
-  eventType: string;
+  eventType: EventName;
   eventData?: Record<string, any>;
   /** Full client IP. Stored truncated; see ./analyticsPrivacy. */
   ipAddress?: string;
   userAgent?: string;
+  /** What the request says about its sender (requestSignals). Only the label is stored. */
+  signals?: TrafficSignals;
 };
 
 /**
@@ -24,18 +30,20 @@ export type TrackEventParams = {
  * consent. Unique visitors come from a daily-rotating hash instead, stored in
  * the session_id column so existing unique-visitor queries keep working.
  */
-export function trackEvent(params: TrackEventParams): Promise<void> {
-  return db
-    .insert(appEvents)
-    .values({
-      userId: params.userId,
-      sessionId: visitorIdFor(params.ipAddress, params.userAgent),
-      eventType: params.eventType,
-      eventData: params.eventData,
-      ipAddress: truncateIp(params.ipAddress),
-      userAgent: params.userAgent,
-    })
-    .then(() => undefined);
+export async function trackEvent(params: TrackEventParams): Promise<void> {
+  const { userId, userAgent } = params;
+  // Taken now: the visitor hash changes at midnight.
+  const sessionId = visitorIdFor(params.ipAddress, userAgent);
+  const internalAccount = userId ? (await internalUserIds()).includes(userId) : false;
+  await db.insert(appEvents).values({
+    userId,
+    sessionId,
+    eventType: params.eventType,
+    eventData: params.eventData,
+    ipAddress: truncateIp(params.ipAddress),
+    userAgent,
+    traffic: classifyTraffic({ ...params.signals, userAgent, internalAccount }),
+  });
 }
 
 /** The (user, event) pairs that are stored for sure. Only saves lookups: it is safe to lose. */
@@ -187,4 +195,39 @@ export async function getClientErrorInsights(days: number): Promise<ClientErrorI
     .groupBy(kind, message)
     .orderBy(sql`${count} desc`)
     .limit(50);
+}
+
+export interface McpToolInsight {
+  tool: string;
+  calls: number;
+  /** Calls that gave the agent an error. */
+  errors: number;
+  accounts: number;
+  medianMs: number;
+}
+
+/** The tools that agents called over MCP, most calls first. Our own accounts do not count. */
+export async function getMcpToolInsights(days: number): Promise<McpToolInsight[]> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const tool = sql<string>`${appEvents.eventData}->>'tool'`;
+  const calls = sql<number>`count(*)::int`;
+  const ms = sql`(${appEvents.eventData}->>'ms')::numeric`;
+  return db
+    .select({
+      tool,
+      calls,
+      errors: sql<number>`count(*) filter (where ${appEvents.eventData}->>'ok' = 'false')::int`,
+      accounts: sql<number>`count(distinct ${appEvents.userId})::int`,
+      medianMs: sql<number>`round(percentile_cont(0.5) within group (order by ${ms}))::int`,
+    })
+    .from(appEvents)
+    .where(
+      and(
+        eq(appEvents.eventType, MCP_TOOL_EVENT),
+        gte(appEvents.createdAt, since),
+        sql`${appEvents.traffic} is distinct from 'internal'`,
+      ),
+    )
+    .groupBy(tool)
+    .orderBy(sql`${calls} desc`, tool);
 }

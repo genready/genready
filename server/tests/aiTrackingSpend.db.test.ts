@@ -327,36 +327,39 @@ describe.skipIf(!RUN)('ai tracking spend on a real database', { timeout: TIMEOUT
       m.spend.maybeSendSpendAlert('high', now),
       m.spend.maybeSendSpendAlert('high', now),
     ]);
-    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
-    expect(sendOpsAlertMock.mock.calls[0][1]).toMatch(
-      /Raise CLORO_MONTHLY_CAP_USD in \.env to continue\.$/,
-    );
+    // The 70 alert was missing, so it comes with the 85 one.
+    expect(sendOpsAlertMock.mock.calls.map(([subject]) => subject).sort()).toEqual([
+      'AI tracking spend 70%',
+      'AI tracking spend 85%',
+    ]);
+    const warning = sendOpsAlertMock.mock.calls.find(([subject]) => subject.endsWith('70%'))!;
+    expect(warning[1]).toMatch(/Free snapshots in the queue: \d+/);
 
-    // Capped: the 85 alert exists, so only the 100 alert is new, once.
+    // Capped: the 2 earlier alerts exist, so only the 100 alert is new, once.
     await Promise.all([
       m.spend.maybeSendSpendAlert('capped', now),
       m.spend.maybeSendSpendAlert('capped', now),
     ]);
-    expect(sendOpsAlertMock).toHaveBeenCalledTimes(2);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(3);
     await m.spend.maybeSendSpendAlert('capped', now);
     await m.spend.maybeSendSpendAlert('high', now);
-    expect(sendOpsAlertMock).toHaveBeenCalledTimes(2);
-    expect(await alertLevels(alertYears[0])).toEqual([85, 100]);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(3);
+    expect(await alertLevels(alertYears[0])).toEqual([70, 85, 100]);
 
     // Another billing month starts again.
     await m.spend.maybeSendSpendAlert('high', new Date(Date.UTC(alertYears[1], 5, 15)));
-    expect(sendOpsAlertMock).toHaveBeenCalledTimes(3);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(5);
   });
 
-  it('a capped call on a fresh month sends the 85 and the 100 alert', async () => {
+  it('a capped call on a fresh month sends all 3 alerts', async () => {
     sendOpsAlertMock.mockClear();
     await m.spend.maybeSendSpendAlert('capped', new Date(Date.UTC(alertYears[2], 5, 20, 10)));
-    expect(sendOpsAlertMock).toHaveBeenCalledTimes(2);
-    expect(await alertLevels(alertYears[2])).toEqual([85, 100]);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(3);
+    expect(await alertLevels(alertYears[2])).toEqual([70, 85, 100]);
   });
 
-  it('after a raised cap, an ok call clears the rows and the next 85 alert is sent again', async () => {
-    // alertYears[2] holds the 85 and 100 rows of the test above. One credit makes the used
+  it('after a raised cap, an ok call clears the rows and the next alerts are sent again', async () => {
+    // alertYears[2] holds the 3 rows of the test above. One credit makes the used
     // percentage a fraction (0.0004), as it almost always is in production.
     await m.pool.query(`INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'track', 1)`, [
       `${alertYears[2]}-06-10`,
@@ -367,7 +370,7 @@ describe.skipIf(!RUN)('ai tracking spend on a real database', { timeout: TIMEOUT
     expect(sendOpsAlertMock).not.toHaveBeenCalled();
     expect(await alertLevels(alertYears[2])).toEqual([]);
     await m.spend.maybeSendSpendAlert('high', now);
-    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(2);
   });
 
   it('a listen row does not change the cloro month credits', async () => {
@@ -423,18 +426,18 @@ describe.skipIf(!RUN)('ai tracking spend on a real database', { timeout: TIMEOUT
     expect(sendOpsAlertMock.mock.calls[0][1]).toContain('BRIGHTDATA_MONTHLY_CAP_USD');
     expect(await alertLevels(year)).toEqual([1085]);
 
-    // The cloro 85 claim is still free.
+    // The cloro claims are still free.
     sendOpsAlertMock.mockClear();
     await m.spend.maybeSendSpendAlert('high', now);
-    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
-    expect(await alertLevels(year)).toEqual([85, 1085]);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(2);
+    expect(await alertLevels(year)).toEqual([70, 85, 1085]);
 
     // Capped: only the 100 level is new.
     sendOpsAlertMock.mockClear();
     await m.listen.maybeSendListenAlert('capped', now);
     expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
     expect(sendOpsAlertMock.mock.calls[0][0]).toBe('Listen spend 100%');
-    expect(await alertLevels(year)).toEqual([85, 1085, 1100]);
+    expect(await alertLevels(year)).toEqual([70, 85, 1085, 1100]);
   });
 
   it('getSpendStatus reads the live month and releases its connection', async () => {

@@ -14,10 +14,10 @@ import path from 'node:path';
 import { parse } from 'yaml';
 
 // A push to main IS a production deploy, and its last step runs
-// `npm ci && npm run build` over SSH on the server. Cancelling that job closes
-// the SSH session and kills the build halfway, which leaves dist/ half
-// written (the 2026-09-03 failure). So a second merge must wait for the
-// running deploy, never cancel it. Pull request runs are safe to cancel.
+// deploy/release.sh over SSH on the server. Cancelling that job closes the SSH
+// session and stops the script, maybe between the exchange of the folders and
+// the restart. So a second merge must wait for the running deploy, never
+// cancel it. Pull request runs are safe to cancel.
 
 const workflow = parse(
   readFileSync(path.resolve(process.cwd(), '.github/workflows/deploy.yml'), 'utf8'),
@@ -76,21 +76,21 @@ describe('deploy schema push', () => {
     expect(tests).toEqual([]);
   });
 
-  it('stops the deploy before the restart when the schema push prints an error', () => {
-    expect(deployScript).toBeDefined();
+  // An install or a build in the live checkout takes the site down when it
+  // fails or stops (2026-09-21). deploy/release.sh does both in a stage folder.
+  // releaseScript.test.ts runs that script and checks the order of its steps.
+  it('the server only updates the checkout and runs deploy/release.sh', () => {
     const script = deployScript as string;
-    const push = script.indexOf('npx drizzle-kit push');
-    const guard = script.search(/grep .*\/tmp\/drizzle-push\.log/);
-    const restart = script.indexOf('pm2 startOrRestart');
-    expect(push).toBeGreaterThan(-1);
-    expect(guard).toBeGreaterThan(push);
-    expect(restart).toBeGreaterThan(guard);
-    expect(script.slice(guard, restart)).toContain('exit 1');
+    expect(script).not.toMatch(/\bnpm\b|\bnpx\b|\bpm2\b/);
+    expect(script.trimEnd().split('\n').at(-1)).toBe('bash deploy/release.sh deploy');
+    expect(script.indexOf('Refusing to deploy')).toBeGreaterThan(-1);
+    expect(script.indexOf('git merge --ff-only origin/main')).toBeGreaterThan(
+      script.indexOf('Refusing to deploy'),
+    );
   });
 
-  // Runs the lines of the file, not a copy of them. `npx` is a fake, and the
-  // log goes to a temporary folder: on the server the real path belongs to
-  // the deploy.
+  // Runs the function of the file, not a copy of it. `npx` is a fake, and the
+  // stage is a temporary folder.
   // SPINNER, the two good outputs and the SQL error are what drizzle-kit
   // printed on a real database (2026-12-24).
   const SPINNER =
@@ -112,13 +112,9 @@ describe('deploy schema push', () => {
     ['stops at an error in colour', 0, '\u001b[1m \u001b[31mERROR\u001b[39m no schema', false],
     ['stops at an error after the spinner', 0, '\u001b[2K\u001b[1Gerror: no schema', false],
   ])('%s', (_name, exitCode, output, restarts) => {
-    const script = deployScript as string;
-    const guard = script.search(/grep .*\/tmp\/drizzle-push\.log/);
-    const end = script.indexOf('\nfi\n', guard) + '\nfi\n'.length;
-    const start =
-      script.indexOf('npm run build\n', script.indexOf('npm ci')) + 'npm run build\n'.length;
-    const lines = script.slice(start, end);
-    expect(lines).toContain('npx drizzle-kit push');
+    const script = readFileSync(path.resolve(process.cwd(), 'deploy/release.sh'), 'utf8');
+    const pushSchema = /^push_schema\(\) \($[^]*?^\)$/m.exec(script)?.[0];
+    expect(pushSchema).toContain('npx drizzle-kit push');
 
     const folder = mkdtempSync(path.join(tmpdir(), 'genready-deploy-'));
     try {
@@ -126,11 +122,10 @@ describe('deploy schema push', () => {
       writeFileSync(path.join(folder, 'output'), `${output}\n`);
       writeFileSync(npx, `#!/bin/sh\ncat output >&2\nexit ${exitCode}\n`);
       chmodSync(npx, 0o755);
-      const log = path.join(folder, 'push.log');
       const result = spawnSync(
         'bash',
-        ['-c', `set -e\n${lines.replaceAll('/tmp/drizzle-push.log', log)}\necho RESTART`],
-        { cwd: folder, env: { PATH: `${folder}:${process.env.PATH}` }, encoding: 'utf8' },
+        ['-c', `set -euo pipefail\n${pushSchema}\npush_schema\necho RESTART`],
+        { env: { PATH: `${folder}:${process.env.PATH}`, STAGE_DIR: folder }, encoding: 'utf8' },
       );
       expect(result.stdout).toContain(output);
       expect(result.stdout.includes('RESTART')).toBe(restarts);

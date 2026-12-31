@@ -1,28 +1,13 @@
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
-import { ChevronRight } from 'lucide-react';
-import { Link } from 'wouter';
+import { TextPageMain } from '@/components/text-page-main';
 
 export default function Privacy() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
 
-      <div className="bg-white border-b border-slate-200">
-        <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
-            <Link href="/" className="hover:text-slate-700 transition-colors">
-              Home
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-            <span className="text-slate-800 font-medium">Privacy Policy</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: December 28, 2026</p>
-        </div>
-      </div>
-
-      <main className="max-w-read mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full">
+      <TextPageMain title="Privacy Policy" updated="December 31, 2026">
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 sm:p-10">
           <div className="prose prose-slate max-w-none prose-headings:font-semibold prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-3 prose-h3:text-base prose-h3:mt-6 prose-p:leading-relaxed prose-li:leading-relaxed prose-a:text-blue-700 prose-a:no-underline hover:prose-a:underline">
             <p>
@@ -150,7 +135,9 @@ export default function Privacy() {
             <ul>
               <li>
                 The pages and features you use, such as page views, scans started, reports viewed,
-                PDF downloads and requests to our API
+                the parts of a report you open, fixes you copy or download, report links you copy,
+                PDF downloads, AI agents you connect, upgrade prompts you see, checkouts you start
+                and requests to our API
               </li>
               <li>
                 Help center activity: what you type into the help search, which result you open, and
@@ -162,24 +149,40 @@ export default function Privacy() {
                 numbers before we store them.
               </li>
               <li>
+                Errors on our server while it answers you: the technical message, the trace and the
+                address pattern
+              </li>
+              <li>
+                Calls from AI agents over MCP: the name of the tool, whether it worked and how long
+                it took. We do not record what the agent asked for or what it got back.
+              </li>
+              <li>
                 Campaign tags in the link you followed to GenReady (the <code>utm_source</code>,{' '}
                 <code>utm_medium</code>, <code>utm_campaign</code>, <code>utm_content</code> and{' '}
                 <code>utm_term</code> parameters, or a <code>ref</code> parameter that names a known
                 launch site when the link has no <code>utm_source</code>), for example the name of
                 the site that had the link. When you create an account, we add the tags of your
                 visit on the same day to the sign-up record, so we can see which channels bring new
-                users. We read the tags from the address of the page and do not store them on your
+                users. We also add the first page of that visit and the name of the site you came
+                from. We read the tags from the address of the page and do not store them on your
                 device.
               </li>
             </ul>
             <p>With each of these events we store:</p>
             <ul>
-              <li>The time, and your browser's user agent string</li>
+              <li>The time, and the user agent string of your browser or AI agent</li>
               <li>
                 Your IP address with the last part removed (for example <code>203.0.113.0</code>),
                 so it no longer points to a single connection
               </li>
-              <li>Your account ID, if you are signed in</li>
+              <li>
+                Your account ID, if you are signed in or use an API key or a connected AI agent
+              </li>
+              <li>
+                The kind of visitor: a person, an AI agent, a bot or our own team. We tell them
+                apart by the account, the name your browser sends, and whether software controls the
+                browser.
+              </li>
               <li>
                 A visitor code made from a one-way hash of your IP address and browser, using a
                 secret that changes every day. It lets us count visitors without recognising the
@@ -190,6 +193,11 @@ export default function Privacy() {
               Nothing is stored on or read from your device for this: no cookies and no local
               storage. For help searches we remove email addresses and long numbers and keep at most
               100 characters, but please do not type personal information into the search box.
+            </p>
+            <p>
+              We sometimes look at the events of one account, for example to find the cause of a
+              problem or to see where a feature is hard to use. We do not give accounts a score, and
+              we make no automatic decisions from these events.
             </p>
             <p>
               We keep these records for 12 months and then delete them automatically. If you delete
@@ -868,6 +876,11 @@ export default function Privacy() {
               </li>
             </ul>
             <p>
+              One more cookie, <code>gr_internal</code>, marks the browsers of our own team, so we
+              do not count our own visits. It is set only when someone opens the page made for it,
+              together with an entry in local storage that turns Umami off. It expires after 1 year.
+            </p>
+            <p>
               We also keep a small amount of data in your browser's local storage, only to make
               features you use work: a random identifier that lets you return to a report you ran
               without an account, and an API key you choose to enter in the API playground. Neither
@@ -920,7 +933,7 @@ export default function Privacy() {
             </ul>
           </div>
         </div>
-      </main>
+      </TextPageMain>
 
       <Footer />
     </div>

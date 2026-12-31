@@ -22,9 +22,12 @@ import { ADVERTISED_SCOPES } from '@shared/oauthScopes';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { createLoopbackApi, resolveLoopbackApiUrl } from './apiClient';
 import { registerGenReadyTools } from './tools';
+import { MCP_TOOL_EVENT, withToolTracking, type ToolCall } from './trackTools';
 import { registerGenReadyPrompts } from './prompts';
 import { MCP_SERVER_VERSION } from './version';
 import { getClientIpKey } from '../utils/clientIpKey';
+import { trackEvent } from '../services/analyticsService';
+import { visitorOf } from '../services/visitor';
 
 const mcpRouter = Router();
 const LOOPBACK_API_URL = resolveLoopbackApiUrl();
@@ -66,25 +69,48 @@ const BOUND_CREDENTIAL_MESSAGE =
   'This credential is limited to one WordPress site and cannot use MCP.';
 
 /**
- * Resolve a presented credential. `domainId` is set for a one-site WordPress
- * credential: those are for the plugin's API calls only, because MCP tools can
- * list and read every site in the account.
+ * The account of a presented credential, or null when it is not valid.
+ * `domainId` is set for a one-site WordPress credential: those are for the
+ * plugin's API calls only, because MCP tools can list and read every site in
+ * the account.
  */
 async function resolveCredential(
   credential: string,
   ip: string,
-): Promise<{ valid: boolean; domainId: string | null }> {
+): Promise<{ userId: string; domainId: string | null } | null> {
   if (credential.startsWith('gr_live_')) {
     const key = await validateApiKey(credential, ip);
-    return { valid: Boolean(key), domainId: key?.domainId ?? null };
+    return key && { userId: key.userId, domainId: key.domainId ?? null };
   }
   const checked = await validateAccessToken(credential, mcpResourceUri());
-  return { valid: checked.ok, domainId: checked.ok ? (checked.token.domainId ?? null) : null };
+  return checked.ok
+    ? { userId: checked.token.userId, domainId: checked.token.domainId ?? null }
+    : null;
 }
 
-function createMcpServer(apiKey: string): McpServer {
+/** Stores the tool calls of one account. The tools never wait for it. */
+function callRecorder(req: Request, userId: string): (call: ToolCall) => void {
+  const { ipAddress, userAgent } = visitorOf(req);
+  return (call) => {
+    trackEvent({
+      userId,
+      eventType: MCP_TOOL_EVENT,
+      eventData: { ...call },
+      ipAddress,
+      userAgent,
+      signals: { viaMcp: true },
+    }).catch((err: unknown) => {
+      console.error('[MCP] Could not store a tool call:', (err as Error)?.message);
+    });
+  };
+}
+
+function createMcpServer(apiKey: string, record: (call: ToolCall) => void): McpServer {
   const server = new McpServer({ name: 'genready', version: MCP_SERVER_VERSION });
-  registerGenReadyTools(server, createLoopbackApi(apiKey, LOOPBACK_API_URL));
+  registerGenReadyTools(
+    withToolTracking(server, record),
+    createLoopbackApi(apiKey, LOOPBACK_API_URL),
+  );
   registerGenReadyPrompts(server);
   return server;
 }
@@ -140,7 +166,7 @@ mcpRouter.post('/', perKeyLimiter(bearerKey), async (req: Request, res: Response
   // token this account authorized, or not a credential at all.
   const credential = await resolveCredential(apiKey, getClientIp(req));
 
-  if (!credential.valid) {
+  if (!credential) {
     challenge(res);
     jsonRpcError(res, 401, -32001, 'That credential is not valid for this server.');
     return;
@@ -152,7 +178,7 @@ mcpRouter.post('/', perKeyLimiter(bearerKey), async (req: Request, res: Response
 
   // The tools forward this same credential to /api/v1 over loopback, where
   // apiKeyAuth accepts either kind, so scopes and metering apply unchanged.
-  const server = createMcpServer(apiKey);
+  const server = createMcpServer(apiKey, callRecorder(req, credential.userId));
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -218,7 +244,7 @@ mcpRouter.get('/sse', async (req: Request, res: Response) => {
   sseConnectionsPerKey.set(apiKey, currentConnections + 1);
 
   const sessionKey: string = apiKey;
-  const mcpServer = createMcpServer(sessionKey);
+  const mcpServer = createMcpServer(sessionKey, callRecorder(req, validated.userId));
   const transport = new SSEServerTransport('/mcp/messages', res);
   transports.set(transport.sessionId, { transport, apiKey: sessionKey });
 

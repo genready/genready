@@ -95,6 +95,6 @@ The fix list of a page is included on every plan. The table says which tools nee
 
 ## Support and contributing
 
-- Found a bug or a wrong tool description? [Open an issue](https://github.com/odb366/genready-mcp-server/issues/new). Include the tool name, what you asked, and the error text.
+- Found a bug or a wrong tool description? [Open an issue](https://github.com/genready/genready-mcp-server/issues/new). Include the tool name, what you asked, and the error text.
 - Questions about your account or plan: [genready.ai/support](https://genready.ai/support).
-- This repository is a published copy of the MCP server that lives in the GenReady monorepo. See [CONTRIBUTING.md](https://github.com/odb366/genready-mcp-server/blob/main/CONTRIBUTING.md) before you open a pull request.
+- This repository is a published copy of the MCP server that lives in the GenReady monorepo. See [CONTRIBUTING.md](https://github.com/genready/genready-mcp-server/blob/main/CONTRIBUTING.md) before you open a pull request.
