@@ -35,7 +35,7 @@ describe('describeAddDomainError', () => {
 
   it('does not offer an upgrade on the top plan', () => {
     expect(describeAddDomainError('domain_limit_reached', 'agency50')).toEqual({
-      text: 'Your Agency 50 sites plan is full. Delete a site to add this one, or email kris@genready.ai to talk about more.',
+      text: 'Your Agency 50 sites plan is full. Delete a site to add this one, or email support@genready.ai to talk about more.',
       upgrade: false,
     });
   });
@@ -98,7 +98,7 @@ describe('describeAddDomainError', () => {
 
   it('tells the user another account has verified the site', () => {
     expect(describeAddDomainError('verified_elsewhere', 'pro')).toEqual({
-      text: 'Another GenReady account has already verified this site. If it is yours, contact kris@genready.ai.',
+      text: 'Another GenReady account has already verified this site. If it is yours, contact support@genready.ai.',
       upgrade: false,
     });
   });

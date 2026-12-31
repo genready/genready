@@ -290,8 +290,8 @@ export default function Terms() {
             </p>
             <p>
               Before filing a formal dispute, we encourage you to contact us at{' '}
-              <a href="mailto:kris@genready.ai">kris@genready.ai</a> so we can try to resolve the
-              matter informally.
+              <a href="mailto:support@genready.ai">support@genready.ai</a> so we can try to resolve
+              the matter informally.
             </p>
 
             <h2>16. Severability</h2>
@@ -312,7 +312,7 @@ export default function Terms() {
             <p>Questions about these Terms? Reach out:</p>
             <ul>
               <li>
-                <strong>Email:</strong> <a href="mailto:kris@genready.ai">kris@genready.ai</a>
+                <strong>Email:</strong> <a href="mailto:support@genready.ai">support@genready.ai</a>
               </li>
               <li>
                 <strong>Support page:</strong> <a href="/support">genready.ai/support</a>

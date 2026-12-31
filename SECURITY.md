@@ -6,7 +6,7 @@ Please do not open a public issue for a security problem.
 
 - Preferred: use **Report a vulnerability** on the repository's Security tab
   (GitHub private vulnerability reporting).
-- Or email **kris@genready.ai** with the subject "Security".
+- Or email **support@genready.ai** with the subject "Security".
 
 Include what you found, the steps to reproduce it, and the impact you
 expect. A proof of concept helps. We reply within 3 business days and keep

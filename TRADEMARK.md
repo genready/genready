@@ -31,4 +31,4 @@ If you publish a fork, give it a different name and remove the logo files
 from `attached_assets/` and `client/public/`. Keep the copyright and
 license notices.
 
-Questions: kris@genready.ai.
+Questions: support@genready.ai.

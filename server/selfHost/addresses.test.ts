@@ -176,7 +176,7 @@ describe('links and messages', () => {
   it('do not send people to a pricing page for the agency features', async () => {
     const { agencyPlanText } = await import('../ee/errors');
     expect(agencyPlanText()).toBe(
-      'Teams and clients are part of GenReady Cloud. Contact kris@genready.ai.',
+      'Teams and clients are part of GenReady Cloud. Contact support@genready.ai.',
     );
     vi.stubEnv('SELF_HOSTED', '0');
     expect(agencyPlanText()).toBe(

@@ -81,14 +81,14 @@ describe('POST /api/support', () => {
     const payloads = fetchMock.mock.calls.map(([, init]) =>
       JSON.parse((init as RequestInit).body as string),
     );
-    const adminPayload = payloads.find((p) => p.to.includes('kris@genready.ai'));
+    const adminPayload = payloads.find((p) => p.to.includes('support@genready.ai'));
     const confirmationPayload = payloads.find((p) => p.to.includes(validBody.email));
 
     expect(adminPayload).toBeDefined();
     expect(adminPayload.reply_to).toBe(validBody.email);
 
     expect(confirmationPayload).toBeDefined();
-    expect(confirmationPayload.reply_to).toBe('kris@genready.ai');
+    expect(confirmationPayload.reply_to).toBe('support@genready.ai');
 
     // Same thread headers on both so mail clients group them into one conversation.
     // The confirmation subject is fixed text: it goes to an address nobody verified
@@ -126,7 +126,7 @@ describe('POST /api/support', () => {
   it('still returns success when only the user confirmation fails', async () => {
     const fetchMock = vi.fn().mockImplementation((_url: string, init: RequestInit) => {
       const body = JSON.parse(init.body as string);
-      const isAdmin = body.to.includes('kris@genready.ai');
+      const isAdmin = body.to.includes('support@genready.ai');
       return Promise.resolve(jsonResponse(isAdmin));
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -178,7 +178,7 @@ describe('POST /api/support', () => {
       expect(sent).not.toContain('Account team');
 
       // The operator still gets the full ticket.
-      const admin = payloads.find((p) => p.to.includes('kris@genready.ai'));
+      const admin = payloads.find((p) => p.to.includes('support@genready.ai'));
       expect(admin.text).toContain('evil.example');
     });
 

@@ -101,7 +101,7 @@ To work on the code, read [CONTRIBUTING.md](./CONTRIBUTING.md) first. [Developme
 
 - The app: [GNU AGPL-3.0](./LICENSE), version 3 only. If you run a changed version as a network service, you must offer its source code to the users of that service.
 - The clients in `mcp-server/` and `integrations/`: MIT.
-- The agency features in `server/ee/`, `client/src/ee/` and `shared/ee/` (team seats, clients, client logins and client reports): [GenReady Agency Features License](./server/ee/LICENSE). You can read, change and test that code, but it is not open source. Production use needs a written agreement with us: kris@genready.ai.
+- The agency features in `server/ee/`, `client/src/ee/` and `shared/ee/` (team seats, clients, client logins and client reports): [GenReady Agency Features License](./server/ee/LICENSE). You can read, change and test that code, but it is not open source. Production use needs a written agreement with us: support@genready.ai.
 
 The agency features are off in your own copy. With them off, you may always change and run GenReady, also in production and also commercially. [LICENSING.md](./LICENSING.md) has the details.
 

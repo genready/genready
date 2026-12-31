@@ -26,7 +26,7 @@ const supportLimiter = rateLimit({
   skip: (req) => isLoopback(supportClientKey(req)),
   validate: { ip: false, keyGeneratorIpFallback: false },
   message: {
-    message: 'Too many support requests. Please try again later or email kris@genready.ai.',
+    message: 'Too many support requests. Please try again later or email support@genready.ai.',
   },
 });
 
@@ -53,7 +53,7 @@ const supportSchema = z.object({
     .max(5000, 'Message is too long (5000 characters at most).'),
 });
 
-const SUPPORT_EMAIL = 'kris@genready.ai';
+const SUPPORT_EMAIL = 'support@genready.ai';
 
 function escapeHtml(value: string): string {
   return value
@@ -108,7 +108,7 @@ router.post('/api/support', supportLimiter, async (req, res) => {
     if (!resendApiKey) {
       console.error('Support ticket: RESEND_API_KEY not configured');
       return res.status(500).json({
-        message: 'Email service is not configured. Please email kris@genready.ai directly.',
+        message: 'Email service is not configured. Please email support@genready.ai directly.',
       });
     }
 
@@ -182,7 +182,7 @@ router.post('/api/support', supportLimiter, async (req, res) => {
       console.error('Support ticket: admin notification failed:', adminResult.reason);
       return res.status(500).json({
         message:
-          'Failed to send your message. Please try again or email kris@genready.ai directly.',
+          'Failed to send your message. Please try again or email support@genready.ai directly.',
       });
     }
 
@@ -193,9 +193,9 @@ router.post('/api/support', supportLimiter, async (req, res) => {
     res.json({ message: "Your support ticket has been submitted. We'll get back to you shortly!" });
   } catch (error) {
     console.error('Support ticket error:', error);
-    res
-      .status(500)
-      .json({ message: 'An unexpected error occurred. Please email kris@genready.ai directly.' });
+    res.status(500).json({
+      message: 'An unexpected error occurred. Please email support@genready.ai directly.',
+    });
   }
 });
 

@@ -45,7 +45,7 @@ describe('DomainUpgradePrompt', () => {
     expect(hrefsOf(agency)).toEqual(['/pricing']);
     const top = text('agency50');
     expect(top).toContain('Your Agency 50 sites plan is full.');
-    expect(top).toContain('kris@genready.ai');
+    expect(top).toContain('support@genready.ai');
     expect(top).not.toContain('upgrade');
     expect(hrefsOf(top)).toEqual([]);
   });

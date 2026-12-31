@@ -38,7 +38,7 @@ describe('the texts about the page limit of an analysis', () => {
 
   it('sends nobody to us because of a site of another account of the copy', () => {
     const text = () => describeAddDomainError('verified_elsewhere', 'selfhost').text;
-    expect(text()).toContain('kris@genready.ai');
+    expect(text()).toContain('support@genready.ai');
     vi.stubEnv('SELF_HOSTED', '1');
     expect(text()).toBe('Another account on this server already has this site.');
   });

@@ -19,7 +19,7 @@ export function describeScheduleError(err: unknown): string {
       const next = nextPlanUp(plan);
       // The top plan: there is nothing to upgrade to.
       if (!next) {
-        return `Your ${planDisplayName(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or email kris@genready.ai to talk about more.`;
+        return `Your ${planDisplayName(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or email support@genready.ai to talk about more.`;
       }
       return `Your ${planDisplayName(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or upgrade to ${planDisplayName(next)} for ${getPlanLimits(next).scheduledScans}.`;
     }
