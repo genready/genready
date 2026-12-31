@@ -31,7 +31,7 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.2.3). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.3.0). */
 
 const FREE_FEATURES = [
   {
@@ -49,6 +49,10 @@ const FREE_FEATURES = [
   {
     title: '3 scans a day for each site',
     body: 'Without an account, the plugin can show a result for 30 days.',
+  },
+  {
+    title: 'Which AI bots does your site refuse?',
+    body: 'A security plugin or a rule on your server can refuse ChatGPT, Claude or Google without telling you. The "AI bots" tab shows which bots your site refuses and what you can change. When the plugin can tell, it also names what refuses them.',
   },
 ] as const;
 
@@ -95,7 +99,7 @@ const DATA_SENT = [
   },
   {
     when: 'Fix previews',
-    what: 'For robots.txt, your current robots.txt. For llms.txt, your current llms.txt and the titles, addresses and types of your public pages and posts. For JSON-LD, the title, author display name, dates and type of that one post or page.',
+    what: 'For robots.txt, your current robots.txt. For llms.txt, your current llms.txt, your site title and tagline, and the titles, addresses and types of your public pages and posts. If you change the site summary in the plugin, it sends your text in place of the tagline. For JSON-LD, the ID of your GenReady report, and the title, author display name and dates of that one post or page. If your home page shows your latest posts, it sends your site title and no post details.',
   },
   {
     when: '"Check the live file"',
@@ -105,13 +109,21 @@ const DATA_SENT = [
     when: '"Use an API key"',
     what: 'The API key you paste.',
   },
+  {
+    when: '"Disconnect", if you used "Connect to GenReady"',
+    what: 'A request to end the connection, with its token. The plugin sends the same request when you delete it.',
+  },
+  {
+    when: '"Turn on" in the "AI bots" tab',
+    what: 'The plugin downloads the public address lists of the bots from GenReady. It does this soon after the click, after an activation or an update of the plugin, and then once a week while the check is on. GenReady receives the IP address of your server and the plugin version. It does not receive your site address, your counts or any data about your visitors.',
+  },
 ] as const;
 
 const REQUIREMENTS = [
-  { label: 'WordPress', value: '6.5 or newer, tested up to 7.1' },
+  { label: 'WordPress', value: '6.5 or newer, tested up to 7.2' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.2.3' },
+  { label: 'Version', value: '1.3.0' },
 ] as const;
 
 const FAQS = [
@@ -125,11 +137,11 @@ const FAQS = [
   },
   {
     q: 'What happens if I deactivate the plugin?',
-    a: 'Nothing is deleted. Fixes that the plugin serves stop, because the plugin is off. A robots.txt or llms.txt file that the plugin wrote to your site root stays, because it holds your own rules plus the AI rules that GenReady checked. Delete the plugin to restore your original files.',
+    a: 'Your settings, results and bot counts stay. Fixes that the plugin serves stop, because the plugin is off. A robots.txt or llms.txt file that the plugin wrote to your site root stays, because it holds your own rules plus the AI rules that GenReady checked. Delete the plugin to restore your original files. The "AI bots" check stops too. The plugin removes its file from the mu-plugins folder and ends the weekly download. If the check was on, it starts again when you activate the plugin.',
   },
   {
     q: 'What happens if I delete the plugin?',
-    a: 'The plugin removes its options, post meta and transients. It restores your original robots.txt or llms.txt only when nobody edited the file after the plugin wrote it. If you are connected, it also revokes the connection at GenReady.',
+    a: 'The plugin removes its options, post meta and transients. It also removes the table with the bot counts and its file in the mu-plugins folder. It restores your original robots.txt or llms.txt only when nobody edited the file after the plugin wrote it. If you are connected, it also revokes the connection at GenReady.',
   },
   {
     q: 'What happens if my plan ends?',
@@ -300,6 +312,14 @@ export default function WordPressPlugin() {
                 </div>
               ))}
             </div>
+            <p className="mt-6 text-sm text-slate-600 leading-relaxed max-w-2xl">
+              The &quot;AI bots&quot; check is off until an administrator turns it on. It then
+              counts the visits of 17 known AI and search bots, and the counts stay in your
+              WordPress database. The check has limits. It does not work on a multisite network. It
+              does not count a visit that a page cache answers before WordPress starts. It cannot
+              see a refusal by your host or by Cloudflare, because that visit never reaches
+              WordPress.
+            </p>
           </div>
         </section>
 

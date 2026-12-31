@@ -56,17 +56,16 @@ describe('parsePrefixes', () => {
     ).toEqual(['192.0.2.0/24', '2001:db8::/32']);
   });
 
-  it('refuses a prefix wider than /8 for IPv4 and /16 for IPv6', () => {
-    const wide = ['0.0.0.0/0', '10.0.0.0/7'].map((ipv4Prefix) => ({ ipv4Prefix }));
-    const wide6 = ['::/0', '2000::/3', '2001::/15'].map((ipv6Prefix) => ({ ipv6Prefix }));
+  it('refuses the complete file when one prefix is wider than /12 (IPv4) or /24 (IPv6)', () => {
+    const good = [{ ipv4Prefix: '10.0.0.0/12' }, { ipv6Prefix: '2001:d00::/24' }];
+    expect(parsePrefixes({ prefixes: good })).toEqual(['10.0.0.0/12', '2001:d00::/24']);
+    const wide = ['0.0.0.0/0', '10.0.0.0/7', '10.0.0.0/11'].map((ipv4Prefix) => ({ ipv4Prefix }));
+    const wide6 = ['::/0', '2000::/3', '2001:c00::/23'].map((ipv6Prefix) => ({ ipv6Prefix }));
     for (const entry of [...wide, ...wide6]) {
-      expect(() => parsePrefixes({ prefixes: [entry] }), JSON.stringify(entry)).toThrow();
+      expect(() => parsePrefixes({ prefixes: [...good, entry] }), JSON.stringify(entry)).toThrow(
+        'prefix too wide',
+      );
     }
-    expect(
-      parsePrefixes({
-        prefixes: [...wide, { ipv4Prefix: '10.0.0.0/8' }, ...wide6, { ipv6Prefix: '2001::/16' }],
-      }),
-    ).toEqual(['10.0.0.0/8', '2001::/16']);
   });
 
   it('refuses an IPv6 prefix that stands for IPv4 addresses', () => {
@@ -205,6 +204,7 @@ describe('getIpLists', () => {
       () => new Response('<html>moved</html>', { status: 200 }),
       () => new Response(JSON.stringify({ prefixes: [] }), { status: 200 }),
       () => file({ ipv4Prefix: '0.0.0.0/0' }, { ipv6Prefix: '::/0' }),
+      () => file({ ipv4Prefix: '203.0.113.0/24' }, { ipv4Prefix: '198.0.0.0/11' }),
       () => {
         throw new Error('network down');
       },
@@ -263,6 +263,17 @@ describe('getIpLists', () => {
   it('lists the four operators that were added', () => {
     for (const id of ['duckassistbot', 'mistralai-user', 'applebot', 'amazonbot'] as const)
       expect(IDS).toContain(id);
+  });
+
+  it('logs the list and the reason when a range is too wide, without the range', async () => {
+    logged.length = 0;
+    mockFetch({ gptbot: () => file({ ipv4Prefix: '198.0.0.0/11' }) });
+    await getIpLists(day1);
+    expect(logged).toContainEqual([
+      { list: 'gptbot', error: 'prefix too wide' },
+      'ip list download failed',
+    ]);
+    expect(JSON.stringify(logged)).not.toContain('198.0.0.0');
   });
 
   it('never puts an IP address in a log line', async () => {

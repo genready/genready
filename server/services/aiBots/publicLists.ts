@@ -1,8 +1,15 @@
 import { isIP } from 'node:net';
 import { AI_BOT_CATALOG, type AiBotGroup, type IpListId } from '@shared/aiBots';
+import { createLogger } from '../../utils/logger';
 import { getIpPrefixes, parsePrefixes } from './ipLists';
 // esbuild inlines this file into the server bundle. `scripts/update-ai-bot-ips.ts` writes it.
 import cloudflareFile from './cloudflareRanges.json';
+import snapshotFile from './ipListSnapshot.json';
+
+const log = createLogger('aiBotLists');
+
+/** `Lists::MAX_BYTES` of the WordPress plugin: it refuses a bigger file. */
+const MAX_BYTES = 200_000;
 
 /** The public file of the published bot addresses. The WordPress plugin downloads it. */
 export interface PublicBotLists {
@@ -38,12 +45,18 @@ export function parseCloudflareLines(text: string, family: 4 | 6): string[] {
   return out;
 }
 
+/**
+ * The public file. The plugin refuses the complete file for one too wide prefix or for its
+ * size, so neither may go out. `ipLists.ts` keeps the last good list (or the built-in one)
+ * of a company that publishes a too wide prefix. A too big file gets the built-in list in
+ * place of its biggest one, until it fits.
+ */
 export async function buildPublicLists(now: Date = new Date()): Promise<PublicBotLists> {
   const prefixes = await getIpPrefixes(now);
   const lists = Object.fromEntries(
     Object.entries(prefixes).map(([id, list]) => [id, stable(list)]),
   ) as Record<IpListId, string[]>;
-  return {
+  const file: PublicBotLists = {
     format: 1,
     date: now.toISOString().slice(0, 10),
     bots: AI_BOT_CATALOG.map((b) => ({
@@ -55,4 +68,13 @@ export async function buildPublicLists(now: Date = new Date()): Promise<PublicBo
     lists,
     cloudflare: stable(cloudflareFile),
   };
+  const biggestFirst = (Object.keys(lists) as IpListId[]).sort(
+    (a, b) => lists[b].length - lists[a].length,
+  );
+  for (const id of biggestFirst) {
+    if (Buffer.byteLength(JSON.stringify(file)) <= MAX_BYTES) break;
+    lists[id] = stable(snapshotFile[id]);
+    log.warn({ list: id }, 'public list file too big, built-in list used');
+  }
+  return file;
 }
