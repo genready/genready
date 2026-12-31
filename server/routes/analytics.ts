@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { and, gte, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, gte, isNotNull, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { countUsersByPlan } from '@shared/plans';
 import { db } from '../db';
@@ -31,7 +31,7 @@ import {
 } from '../services/accountInsights';
 import { getAccountTimeline } from '../services/accountTimeline';
 import { getFunnel, getSources } from '../services/adminFunnel';
-import { internalUserIds } from '../services/internalAccounts';
+import { userScope, whoOf } from '../services/realUsers';
 import { visitorOf } from '../services/visitor';
 import { isBrowserEvent, pickEventData } from '@shared/analyticsEvents';
 import { checkHelpEventData } from '@shared/helpEvents';
@@ -112,9 +112,14 @@ router.get(
   '/api/admin/analytics/overview',
   authenticateToken as any,
   requireAdmin as any,
-  async (_req, res: Response) => {
+  async (req, res: Response) => {
     try {
-      const internalIds = await internalUserIds();
+      const scope = await userScope(whoOf(req.query.who));
+      const account = scope.account(sql`${users.id}`);
+      const scan = scope.scan({
+        userId: sql`${analysisReports.userId}`,
+        createdAt: sql`${analysisReports.createdAt}`,
+      });
       const [
         totalUsersRow,
         totalReportsRow,
@@ -133,38 +138,45 @@ router.get(
         usersYesterdayRow,
         reportsYesterdayRow,
       ] = await Promise.all([
-        db.select({ count: sql<number>`count(*)::int` }).from(users),
-        db.select({ count: sql<number>`count(*)::int` }).from(analysisReports),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(analysisReports)
-          .where(sql`${analysisReports.createdAt} >= date_trunc('day', now())`),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(analysisReports)
-          .where(sql`${analysisReports.createdAt} >= now() - interval '7 days'`),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(analysisReports)
-          .where(sql`${analysisReports.createdAt} >= now() - interval '30 days'`),
         db
           .select({ count: sql<number>`count(*)::int` })
           .from(users)
-          .where(sql`${users.createdAt} >= date_trunc('day', now())`),
+          .where(account),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(analysisReports)
+          .where(scan),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(analysisReports)
+          .where(and(scan, sql`${analysisReports.createdAt} >= date_trunc('day', now())`)),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(analysisReports)
+          .where(and(scan, sql`${analysisReports.createdAt} >= now() - interval '7 days'`)),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(analysisReports)
+          .where(and(scan, sql`${analysisReports.createdAt} >= now() - interval '30 days'`)),
         db
           .select({ count: sql<number>`count(*)::int` })
           .from(users)
-          .where(sql`${users.createdAt} >= now() - interval '7 days'`),
+          .where(and(account, sql`${users.createdAt} >= date_trunc('day', now())`)),
         db
           .select({ count: sql<number>`count(*)::int` })
           .from(users)
-          .where(sql`${users.createdAt} >= now() - interval '30 days'`),
+          .where(and(account, sql`${users.createdAt} >= now() - interval '7 days'`)),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(users)
+          .where(and(account, sql`${users.createdAt} >= now() - interval '30 days'`)),
         db
           .select({ count: sql<number>`count(distinct ${appEvents.userId})::int` })
           .from(appEvents)
           .where(
             and(
               isNotNull(appEvents.userId),
+              scope.account(sql`${appEvents.userId}`),
               sql`${appEvents.createdAt} >= date_trunc('day', now())`,
             ),
           ),
@@ -174,12 +186,14 @@ router.get(
           .where(
             and(
               isNotNull(appEvents.userId),
+              scope.account(sql`${appEvents.userId}`),
               sql`${appEvents.createdAt} >= now() - interval '7 days'`,
             ),
           ),
         db
           .select({ plan: users.plan, count: sql<number>`count(*)::int` })
           .from(users)
+          .where(account)
           .groupBy(users.plan),
         db
           .select({
@@ -187,6 +201,7 @@ router.get(
             count: sql<number>`count(*)::int`,
           })
           .from(analysisReports)
+          .where(scan)
           .groupBy(
             sql`split_part(regexp_replace(${analysisReports.url}, '^https?://', ''), '/', 1)`,
           )
@@ -198,6 +213,7 @@ router.get(
             count: sql<number>`count(*)::int`,
           })
           .from(users)
+          .where(account)
           .groupBy(sql`case when ${users.googleId} is not null then 'google' else 'password' end`),
         db
           .select({
@@ -205,23 +221,13 @@ router.get(
             failed: sql<number>`count(*) filter (where ${analysisReports.status} = 'failed')::int`,
           })
           .from(analysisReports)
-          .where(
-            and(
-              sql`${analysisReports.createdAt} >= now() - interval '30 days'`,
-              // A scan without an account counts.
-              internalIds.length
-                ? or(
-                    isNull(analysisReports.userId),
-                    notInArray(analysisReports.userId, internalIds),
-                  )
-                : undefined,
-            ),
-          ),
+          .where(and(sql`${analysisReports.createdAt} >= now() - interval '30 days'`, scan)),
         db
           .select({ count: sql<number>`count(*)::int` })
           .from(users)
           .where(
             and(
+              account,
               gte(users.createdAt, sql`date_trunc('day', now()) - interval '1 day'`),
               lt(users.createdAt, sql`date_trunc('day', now())`),
             ),
@@ -231,6 +237,7 @@ router.get(
           .from(analysisReports)
           .where(
             and(
+              scan,
               gte(analysisReports.createdAt, sql`date_trunc('day', now()) - interval '1 day'`),
               lt(analysisReports.createdAt, sql`date_trunc('day', now())`),
             ),
@@ -288,6 +295,7 @@ router.get(
       if (!['day', 'week', 'month'].includes(period))
         return res.status(400).json({ message: 'Invalid period' });
 
+      const scope = await userScope(whoOf(req.query.who));
       const bucket = period === 'week' ? 'week' : period === 'month' ? 'month' : 'day';
       // Each bucket value is a new bind parameter, so Postgres cannot match a
       // repeated date_trunc() in GROUP BY to the one in SELECT. Group and sort
@@ -298,15 +306,16 @@ router.get(
         query = db.execute(sql`
         select date_trunc(${bucket}, created_at)::date::text as date, count(*)::int as value
         from users
-        where created_at >= now() - (${days} || ' days')::interval
+        where created_at >= now() - (${days} || ' days')::interval and ${scope.account(sql`id`)}
         group by 1
         order by 1
       `);
       } else if (metric === 'reports') {
         query = db.execute(sql`
         select date_trunc(${bucket}, created_at)::date::text as date, count(*)::int as value
-        from analysis_reports
+        from analysis_reports r
         where created_at >= now() - (${days} || ' days')::interval
+          and ${scope.scan({ userId: sql`r.user_id`, createdAt: sql`r.created_at` })}
         group by 1
         order by 1
       `);
@@ -315,7 +324,7 @@ router.get(
         select date_trunc(${bucket}, created_at)::date::text as date, count(distinct user_id)::int as value
         from app_events
         where created_at >= now() - (${days} || ' days')::interval
-          and user_id is not null
+          and user_id is not null and ${scope.account(sql`user_id`)}
         group by 1
         order by 1
       `);
@@ -437,8 +446,9 @@ router.get(
   '/api/admin/analytics/power-users',
   authenticateToken as any,
   requireAdmin as any,
-  async (_req, res: Response) => {
+  async (req, res: Response) => {
     try {
+      const scope = await userScope(whoOf(req.query.who));
       const rows = await db.execute(sql`
       select u.id, u.email, u.plan,
              u.created_at as "signupDate",
@@ -455,6 +465,7 @@ router.get(
         select user_id, max(created_at) as last_active from app_events
         where user_id is not null group by user_id
       ) ae on ae.user_id = u.id
+      where ${scope.account(sql`u.id`)}
       order by "totalScans" desc
       limit 20
     `);
@@ -473,6 +484,7 @@ router.get(
   async (req, res: Response) => {
     try {
       const limit = Math.min(Math.max(parseInt(String(req.query.limit || '50'), 10) || 50, 1), 100);
+      const scope = await userScope(whoOf(req.query.who));
       const rows = await db.execute(sql`
       select
         ar.id,
@@ -490,6 +502,7 @@ router.get(
       cross join lateral (
         select coalesce(ar.final_scores->'overall', ar.final_scores->'overall_score') as value
       ) score
+      where ${scope.scan({ userId: sql`ar.user_id`, createdAt: sql`ar.created_at` })}
       order by ar.created_at desc
       limit ${limit}
     `);
