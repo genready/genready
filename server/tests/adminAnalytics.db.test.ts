@@ -139,7 +139,11 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     const funnel = async () => {
       const res = await request(m.app).get('/api/admin/analytics/funnel');
       expect(res.status).toBe(200);
-      return res.body as { days: (Totals & { date: string })[]; totals: Totals };
+      return res.body as {
+        days: (Totals & { date: string })[];
+        totals: Totals;
+        visitorsSince: string | null;
+      };
     };
     /** What the inserted rows add to the totals and to today. */
     const added = async (...rows: Row[]) => {
@@ -167,13 +171,30 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     });
 
     it('counts a visitor once a day', async () => {
-      const view = { type: 'page_view', traffic: 'person', session: 'v1' };
-      expect(await added(view, view)).toEqual({ ...none, visitors: 1 });
+      const active = { type: 'visitor_active', traffic: 'person', session: 'v1' };
+      expect(await added(active, active)).toEqual({ ...none, visitors: 1 });
+    });
+
+    // A scraper with the name of a normal browser opens one page and does nothing.
+    it('counts no visitor who only opened a page', async () => {
+      expect(await added({ type: 'page_view', traffic: 'person', session: 'v0' })).toEqual(none);
+    });
+
+    it('says from which day on it knows the visitors, only when that day is in the window', async () => {
+      const at = async (days: number) => {
+        await m.db.execute(m.sql`
+          INSERT INTO app_events (event_type, traffic, session_id, created_at)
+          VALUES ('visitor_active', 'bot', ${`${run}-since`}, now() - ${days} * interval '1 day')`);
+        return (await funnel()).visitorsSince;
+      };
+      const day = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
+      expect([day, null]).toContain(await at(5));
+      expect(await at(40)).toBeNull();
     });
 
     it('counts no bot, agent, internal browser or row without a label', async () => {
       const rows = ['bot', 'agent', 'internal', null].flatMap((traffic, i) =>
-        ['page_view', 'scan_started', 'report_viewed'].map((type) => ({
+        ['visitor_active', 'scan_started', 'report_viewed'].map((type) => ({
           type,
           traffic,
           session: `x${i}`,
@@ -228,8 +249,13 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
         return res.body.filter(({ source }: { source: string }) => source.includes(run));
       };
 
+      const active = (session: string) => ({ type: 'visitor_active', traffic: 'person', session });
+
       it('have the visitors, their scans and the sign-ups', async () => {
         await insert(
+          ...['s1', 's2', 's3', 's4', 's5', `google-${run}`].map(active),
+          // Only opened a page.
+          from(`https://${site}/y`, 's6'),
           from(`https://www.${site}/x`, 's1'),
           from(`https://${site}/y`, 's1'),
           from(`https://${site}/y`, 's2'),
@@ -254,6 +280,8 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       it('take the campaign before the site', async () => {
         const mail = { utm_source: `mail-${run}` };
         await insert(
+          active('u1'),
+          active('u2'),
           {
             type: 'page_view',
             traffic: 'person',

@@ -12,10 +12,12 @@ import {
   signups,
   type Channel,
 } from './accountInsights';
+import { IS_VISITOR, VISITORS_START } from './adminFunnel';
 
 /** One week for the Monday email. Our own accounts count nowhere. */
 export interface WeekNumbers {
-  visitors: number;
+  /** Null for a week that started before the count of the visitors. */
+  visitors: number | null;
   scanVisitors: number;
   newAccounts: number;
   activated: number;
@@ -52,10 +54,11 @@ export async function getWeekNumbers(weekStart: Date): Promise<WeekNumbers> {
     // The visitor code changes each day, so a visitor counts once a day, as in the funnel.
     rowsOf<Visitors>(sql`
       select
-        count(distinct session_id) filter (where event_type = 'page_view')::int as visitors,
+        case when ${VISITORS_START} <= ${at(weekStart)}
+          then count(distinct session_id) filter (where ${IS_VISITOR})::int end as visitors,
         count(distinct session_id) filter (where event_type = 'scan_started')::int as "scanVisitors"
       from app_events
-      where event_type in ('page_view', 'scan_started') and traffic = 'person' and ${inWeek}`),
+      where event_type in ('visitor_active', 'scan_started') and traffic = 'person' and ${inWeek}`),
     readAccounts(sql`select * from (${signups(weekStart)}) signups where created_at < ${at(end)}`),
     rowsOf<{ channel: Channel; accounts: number }>(sql`
       select channel, count(distinct user_id)::int as accounts

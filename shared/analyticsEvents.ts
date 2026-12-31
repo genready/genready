@@ -24,6 +24,8 @@ export type UpgradeFeature = (typeof UPGRADE_FEATURES)[number];
 
 export const BROWSER_EVENTS = {
   page_view: { path: 'path', referrer: 'address' },
+  // How many people come? A scraper with the name of a normal browser only opens the page.
+  visitor_active: {},
   report_viewed: { reportId: 'uuid' },
   report_tab_viewed: { tab: 'name' },
   signup_gate_shown: { reason: ['anon_daily_cap', 'header_signup'] },

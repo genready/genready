@@ -17,6 +17,8 @@ export interface FunnelDay {
 export interface Funnel {
   days: FunnelDay[];
   totals: Omit<FunnelDay, 'date'>;
+  /** The first day with a visitor number (UTC), or null when the whole window has one. */
+  visitorsSince: string | null;
 }
 
 export interface SourceRow {
@@ -33,6 +35,15 @@ function windowStart(days: number): Date {
   const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
   return new Date(today - (days - 1) * DAY_MS);
 }
+
+/**
+ * A visitor did something on the page (`visitor_active`). A page view alone is
+ * not enough: most of them come from scrapers with the name of a normal browser.
+ */
+export const IS_VISITOR = sql`event_type = 'visitor_active' and traffic = 'person'`;
+
+/** When the count of the visitors started. Null before the first one. */
+export const VISITORS_START = sql`(select min(created_at) from app_events where event_type = 'visitor_active')`;
 
 /**
  * Visitors, scans and reports count people only. Sign-ups and paid plans leave
@@ -52,14 +63,14 @@ export async function getFunnel(days: number): Promise<Funnel> {
     counts as (
       select
         (created_at at time zone 'utc')::date as day,
-        count(distinct session_id) filter (where event_type = 'page_view' and traffic = 'person') as visitors,
+        count(distinct session_id) filter (where ${IS_VISITOR}) as visitors,
         count(distinct session_id) filter (where event_type = 'scan_started' and traffic = 'person') as scans,
         count(distinct session_id) filter (where event_type = 'report_viewed' and traffic = 'person') as reports,
         count(distinct session_id) filter (where event_type = 'signup_gate_shown' and traffic = 'person') as gate,
         count(*) filter (where event_type = 'signup' and traffic is distinct from 'internal') as signups,
         count(*) filter (where event_type = 'plan_started' and traffic is distinct from 'internal') as paid
       from app_events
-      where event_type in ('page_view', 'scan_started', 'report_viewed', 'signup_gate_shown', 'signup', 'plan_started')
+      where event_type in ('visitor_active', 'scan_started', 'report_viewed', 'signup_gate_shown', 'signup', 'plan_started')
         and created_at >= ${since}::timestamptz
       group by 1
     )
@@ -74,9 +85,14 @@ export async function getFunnel(days: number): Promise<Funnel> {
     order by days.day
   `);
   const list = rows as unknown as FunnelDay[];
+  const start = await db.execute(
+    sql`select (${VISITORS_START} at time zone 'utc')::date::text as day`,
+  );
+  const { day: firstDay } = start.rows[0] as { day: string | null };
   const total = (key: keyof Funnel['totals']) => list.reduce((sum, day) => sum + day[key], 0);
   return {
     days: list,
+    visitorsSince: firstDay !== null && firstDay > list[0].date ? firstDay : null,
     totals: {
       visitors: total('visitors'),
       scans: total('scans'),
@@ -109,6 +125,9 @@ export async function getSources(days: number): Promise<SourceRow[]> {
     visitors as (
       select distinct on (session_id) session_id, source from views
       where source <> all(${sql.param(own)}::text[])
+        and session_id in (
+          select session_id from app_events where ${IS_VISITOR} and created_at >= ${since}
+        )
       order by session_id, created_at
     ),
     scans as (

@@ -135,6 +135,11 @@ export default function Privacy() {
                 and requests to our API
               </li>
               <li>
+                The first time you scroll, touch, click or press a key after a page loads. It tells
+                us that a person is on the page and not a program. We do not record where you
+                clicked or what you typed.
+              </li>
+              <li>
                 Help center activity: what you type into the help search, which result you open, and
                 your answer to "Was this article helpful?"
               </li>

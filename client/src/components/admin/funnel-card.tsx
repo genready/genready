@@ -11,6 +11,8 @@ type Counts = Record<Step, number>;
 export interface Funnel {
   days: (Counts & { date: string })[];
   totals: Counts;
+  /** The first day with a visitor number, or null when each day has one. */
+  visitorsSince: string | null;
 }
 
 /** One row of GET /api/admin/analytics/sources. */
@@ -58,7 +60,7 @@ function Bars({ totals }: { totals: Counts }) {
   );
 }
 
-function Days({ days }: { days: Funnel['days'] }) {
+function Days({ days, visitorsSince }: Pick<Funnel, 'days' | 'visitorsSince'>) {
   return (
     <details className="text-sm">
       <summary className="cursor-pointer text-slate-600">Each day (UTC)</summary>
@@ -80,7 +82,11 @@ function Days({ days }: { days: Funnel['days'] }) {
                 <td className="whitespace-nowrap py-1 pr-4">{day.date}</td>
                 {STEPS.map(({ id }) => (
                   <Shown key={id} step={id}>
-                    <td className="pl-4 text-right tabular-nums">{day[id]}</td>
+                    <td className="pl-4 text-right tabular-nums">
+                      {id === 'visitors' && visitorsSince && day.date < visitorsSince
+                        ? '-'
+                        : day[id]}
+                    </td>
                   </Shown>
                 ))}
               </tr>
@@ -142,8 +148,9 @@ export function FunnelCard() {
       <CardHeader>
         <CardTitle>People without an account (30 days)</CardTitle>
         <CardDescription>
-          People only. A visitor counts once a day. A visitor cannot be followed from one day to the
-          next.{' '}
+          People only. A visitor scrolled, clicked or typed, and counts once a day. A visitor cannot
+          be followed from one day to the next.{' '}
+          {data?.visitorsSince && `Visitors are known from ${data.visitorsSince} on. `}
           <a href="/internal-browser" className="underline">
             Leave this browser out
           </a>
@@ -156,7 +163,7 @@ export function FunnelCard() {
           <>
             <Bars totals={data.totals} />
             <Sources />
-            <Days days={data.days} />
+            <Days days={data.days} visitorsSince={data.visitorsSince} />
           </>
         )}
       </CardContent>

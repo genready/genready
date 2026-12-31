@@ -63,7 +63,7 @@ function activation({ activated, newAccounts }: WeekNumbers): string {
 }
 
 const LINES: [label: string, value: (numbers: WeekNumbers) => number | string][] = [
-  ['Visitors', (n) => n.visitors],
+  ['Visitors', (n) => n.visitors ?? 'not known'],
   ['Visitors who scanned', (n) => n.scanVisitors],
   ['New accounts', (n) => n.newAccounts],
   ['Activated', activation],

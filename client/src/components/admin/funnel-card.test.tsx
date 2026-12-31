@@ -9,6 +9,7 @@ const FUNNEL: Funnel = {
     { date: '2027-01-09', visitors: 412, scans: 88, reports: 61, gate: 31, signups: 23, paid: 3 },
   ],
   totals: { visitors: 452, scans: 97, reports: 68, gate: 35, signups: 25, paid: 3 },
+  visitorsSince: null,
 };
 
 const SOURCES: SourceRow[] = [
@@ -55,10 +56,24 @@ describe('FunnelCard', () => {
 
   it('says what it counts', () => {
     const html = render(FUNNEL);
-    expect(html).toContain('People only. A visitor counts once a day.');
+    expect(html).toContain('A visitor scrolled, clicked or typed, and counts once a day.');
+    expect(html).not.toContain('Visitors are known');
     expect(html).toContain('href="/internal-browser"');
     expect(html).toContain('People without an account');
     expect(html).toContain('A visitor cannot be followed from one day to the next.');
+  });
+
+  it('has no visitor number for a day before the count started', () => {
+    const [before, first] = FUNNEL.days;
+    const html = render({
+      ...FUNNEL,
+      days: [{ ...before, visitors: 0 }, first],
+      visitorsSince: '2027-01-09',
+    });
+    expect(html).toContain('Visitors are known from 2027-01-09 on.');
+    const row = (day: string) => html.slice(html.indexOf(`>${day}<`)).split('</tr>')[0];
+    expect(row('2027-01-08')).toContain('>-<');
+    expect(row('2027-01-09')).not.toContain('>-<');
   });
 
   it('shows where the people come from', () => {

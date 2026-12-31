@@ -58,6 +58,27 @@ const countInUmami = () => {
   if (hasScript()) count(umami);
 };
 
+/**
+ * What only a person does. `scroll` is not here: a script and a link to a part
+ * of the page move the page too.
+ */
+const ACTIONS = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+
+/** Tells our own table that a person uses the page, once for each visitor code (one UTC day). */
+function watchVisitor(): () => void {
+  let toldOn: string | undefined;
+  const onAction = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (toldOn === today) return;
+    toldOn = today;
+    trackEvent('visitor_active');
+  };
+  for (const type of ACTIONS) window.addEventListener(type, onAction, { passive: true });
+  return () => {
+    for (const type of ACTIONS) window.removeEventListener(type, onAction);
+  };
+}
+
 /** True when the next change of the address belongs to the same visit. */
 let sameVisit = false;
 
@@ -75,6 +96,7 @@ export function continuePageView(): void {
  */
 export function PageViews() {
   const [location] = useLocation();
+  useEffect(watchVisitor, []);
   useEffect(() => {
     const counters = isAutomated() ? [ownTable] : [ownTable, umami];
     const open = counters.filter((counter) => !(sameVisit && counter.done));

@@ -510,7 +510,14 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
     const DAY_BEFORE = monday - 1;
     const NEXT_WEEK = monday + 7 * DAY_MS;
 
+    it('know no visitors for a week that started before the count of them', async () => {
+      const { getWeekNumbers } = await import('../services/weekNumbers');
+      const { visitors } = await getWeekNumbers(new Date('2020-01-06T00:00:00Z'));
+      expect(visitors).toBeNull();
+    });
+
     it('count the accounts and what they do', async () => {
+      await event(await newUser({ signup: DAY_BEFORE }), 'visitor_active', DAY_BEFORE);
       expect(
         await added(async () => {
           const user = await newUser();
@@ -518,8 +525,9 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
           await newUser({ signup: NEXT_WEEK });
           await scan(user, signedUpAt);
           await event(user, 'page_view', signedUpAt);
+          await event(user, 'visitor_active', signedUpAt);
           await event(user, 'scan_started', signedUpAt);
-          await event(user, 'page_view', NEXT_WEEK);
+          await event(user, 'visitor_active', NEXT_WEEK);
           await apiCall(user, 'genready-mcp/1.2.0', signedUpAt);
         }),
       ).toEqual({ newAccounts: 1, activated: 1, visitors: 1, scanVisitors: 1, web: 1, agent: 1 });
