@@ -2,8 +2,9 @@ import { Fragment, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CloudOnly } from '@/components/cloud-only';
+import { NUMBER_CELL } from './count-cell';
 
-type Step = 'visitors' | 'scans' | 'reports' | 'signups' | 'paid';
+type Step = 'visitors' | 'scans' | 'reports' | 'gate' | 'signups' | 'paid';
 type Counts = Record<Step, number>;
 
 /** The answer of GET /api/admin/analytics/funnel. */
@@ -12,10 +13,19 @@ export interface Funnel {
   totals: Counts;
 }
 
+/** One row of GET /api/admin/analytics/sources. */
+export interface SourceRow {
+  source: string;
+  visitors: number;
+  scans: number;
+  signups: number;
+}
+
 const STEPS: { id: Step; label: string }[] = [
   { id: 'visitors', label: 'Visitors' },
   { id: 'scans', label: 'Started a scan' },
   { id: 'reports', label: 'Opened a report' },
+  { id: 'gate', label: 'Saw the sign-up prompt' },
   { id: 'signups', label: 'Signed up' },
   { id: 'paid', label: 'Started a paid plan' },
 ];
@@ -82,6 +92,44 @@ function Days({ days }: { days: Funnel['days'] }) {
   );
 }
 
+/** Where the people come from. `utm:` is the source of a campaign. */
+function Sources() {
+  const { data, isError } = useQuery<SourceRow[]>({
+    queryKey: ['/api/admin/analytics/sources'],
+  });
+  return (
+    <div className="text-sm">
+      <h3 className="mb-1 font-semibold">Sources</h3>
+      {isError && <p className="text-red-600">Could not load the sources.</p>}
+      {data?.length === 0 && (
+        <p className="text-slate-500">No visitor came from another site yet.</p>
+      )}
+      {data && data.length > 0 && (
+        <table className="w-full">
+          <thead>
+            <tr>
+              <th className="pr-4 text-left">Source</th>
+              <th className="pl-4 text-right">Visitors</th>
+              <th className="pl-4 text-right">Started a scan</th>
+              <th className="pl-4 text-right">Signed up</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map(({ source, visitors, scans, signups }) => (
+              <tr key={source} className="border-t">
+                <td className="break-all py-1 pr-4">{source}</td>
+                <td className={NUMBER_CELL}>{visitors}</td>
+                <td className={NUMBER_CELL}>{scans}</td>
+                <td className={NUMBER_CELL}>{signups}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 /** From the first page to a paid plan, over the last 30 days. */
 export function FunnelCard() {
   const { data, isLoading, isError } = useQuery<Funnel>({
@@ -91,9 +139,10 @@ export function FunnelCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Funnel (30 days)</CardTitle>
+        <CardTitle>People without an account (30 days)</CardTitle>
         <CardDescription>
-          People only. A visitor counts once a day.{' '}
+          People only. A visitor counts once a day. A visitor cannot be followed from one day to the
+          next.{' '}
           <a href="/internal-browser" className="underline">
             Leave this browser out
           </a>
@@ -105,6 +154,7 @@ export function FunnelCard() {
         {data && (
           <>
             <Bars totals={data.totals} />
+            <Sources />
             <Days days={data.days} />
           </>
         )}

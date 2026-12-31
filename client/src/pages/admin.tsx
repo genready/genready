@@ -62,7 +62,10 @@ import { DomainAnalysisReset } from '@/components/admin/domain-analysis-reset';
 import { RateLimitReset } from '@/components/admin/rate-limit-reset';
 import { HelpInsightsCard } from '@/components/admin/help-insights-card';
 import { ClientErrorsCard } from '@/components/admin/client-errors-card';
+import { CohortsCard } from '@/components/admin/cohorts-card';
+import { FeaturesCard } from '@/components/admin/features-card';
 import { FunnelCard } from '@/components/admin/funnel-card';
+import { PlansCard } from '@/components/admin/plans-card';
 import { McpToolsCard } from '@/components/admin/mcp-tools-card';
 import { RichTextEditor } from '@/components/rich-text-editor';
 import { HELP_CATEGORIES } from '@shared/helpCategories';
@@ -2548,9 +2551,6 @@ function AnalyticsTab() {
       return res.json();
     },
   });
-  const { data: referrers = [] } = useQuery<any[]>({
-    queryKey: ['/api/admin/analytics/referrers'],
-  });
   const { data: powerUsers = [] } = useQuery<any[]>({
     queryKey: ['/api/admin/analytics/power-users'],
   });
@@ -2575,6 +2575,12 @@ function AnalyticsTab() {
 
   return (
     <div className="space-y-6">
+      <FunnelCard />
+      <CohortsCard />
+      <FeaturesCard />
+      <CloudOnly>
+        <PlansCard />
+      </CloudOnly>
       <ClientErrorsCard />
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card>
@@ -2704,33 +2710,6 @@ function AnalyticsTab() {
                 />
               </BarChart>
             </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <FunnelCard />
-        <Card>
-          <CardHeader>
-            <CardTitle>Top Referrers (30 days)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <table className="w-full text-sm">
-              <thead>
-                <tr>
-                  <th className="text-left">Source</th>
-                  <th className="text-right">Count</th>
-                </tr>
-              </thead>
-              <tbody>
-                {referrers.map((r: any, i: number) => (
-                  <tr key={i} className="border-t">
-                    <td className="py-2">{r.source}</td>
-                    <td className="text-right">{r.count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </CardContent>
         </Card>
       </div>

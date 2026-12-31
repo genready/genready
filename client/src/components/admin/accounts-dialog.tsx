@@ -1,0 +1,115 @@
+import type { JSX } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { CloudOnly } from '@/components/cloud-only';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+
+export type Channel = 'web' | 'agent' | 'api';
+
+/** One row of GET /api/admin/analytics/accounts. */
+export interface AccountRow {
+  id: string;
+  email: string;
+  plan: string;
+  createdAt: string;
+  activated: boolean;
+  lastActiveAt: string | null;
+  channels: Channel[];
+}
+
+export interface AccountFilter {
+  week?: string;
+  activated?: boolean;
+  feature?: string;
+}
+
+export const CHANNEL_LABELS: Record<Channel, string> = {
+  web: 'Website',
+  agent: 'AI agent',
+  api: 'API',
+};
+
+const day = (time: string) => time.slice(0, 10);
+
+function addressOf(filter: AccountFilter): string {
+  const query = new URLSearchParams(
+    Object.entries(filter).map(([key, value]) => [key, String(value)]),
+  );
+  return `/api/admin/analytics/accounts?${query}`;
+}
+
+function AccountTable({ rows }: { rows: AccountRow[] }) {
+  return (
+    <div className="max-h-[60vh] overflow-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left">
+            <th className="pr-4">Email</th>
+            <CloudOnly>
+              <th className="pr-4">Plan</th>
+            </CloudOnly>
+            <th className="pr-4">Signed up</th>
+            <th className="pr-4">Activated</th>
+            <th className="pr-4">Last active</th>
+            <th>Uses</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id} className="border-t">
+              <td className="py-1 pr-4">{row.email}</td>
+              <CloudOnly>
+                <td className="pr-4">{row.plan}</td>
+              </CloudOnly>
+              <td className="whitespace-nowrap pr-4">{day(row.createdAt)}</td>
+              <td className="pr-4">{row.activated ? 'Yes' : 'No'}</td>
+              <td className="whitespace-nowrap pr-4">
+                {row.lastActiveAt ? day(row.lastActiveAt) : '-'}
+              </td>
+              <td>{row.channels.map((channel) => CHANNEL_LABELS[channel]).join(', ') || '-'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Accounts({ filter }: { filter: AccountFilter }) {
+  const { data, isError } = useQuery<AccountRow[]>({ queryKey: [addressOf(filter)] });
+  if (isError) return <p className="text-sm text-red-600">Could not load the accounts.</p>;
+  if (!data) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (data.length === 0) return <p className="text-sm text-slate-500">No account to show.</p>;
+  return <AccountTable rows={data} />;
+}
+
+/** The accounts behind a number. Open while there is a filter. */
+export function AccountsDialog({
+  title,
+  filter,
+  onClose,
+}: {
+  title: string;
+  filter: AccountFilter | null;
+  onClose: () => void;
+}): JSX.Element {
+  return (
+    <Dialog open={filter !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            The newest 200 at most. A deleted account counts in the numbers, but it is not in this
+            list.
+          </DialogDescription>
+        </DialogHeader>
+        {filter && <Accounts filter={filter} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
