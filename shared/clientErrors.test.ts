@@ -59,3 +59,29 @@ describe('invite tokens', () => {
     expect(parsed.stack).toBe('at https://genready.ai/invite/:token');
   });
 });
+
+describe('the script of a report', () => {
+  const entryOf = (entry: unknown) =>
+    clientErrorSchema.parse({ kind: 'error', message: 'x', path: '/', entry }).entry;
+
+  it('keeps the file name of a build', () => {
+    expect(entryOf('index-ToZmmjCi.js')).toBe('index-ToZmmjCi.js');
+  });
+
+  it.each([undefined, 7, '', 'a/b.js', 'a b', 'x'.repeat(61)])(
+    'drops %j, not the report',
+    (entry) => {
+      expect(entryOf(entry)).toBeUndefined();
+    },
+  );
+});
+
+// The report comes in before login, with up to 100 KB.
+describe('clientErrorSchema cost', () => {
+  it.each(['http://', 'a@', 'x '])('is small on %j repeated', (seed) => {
+    const text = seed.repeat(100_000 / seed.length);
+    const start = performance.now();
+    clientErrorSchema.parse({ kind: 'error', message: text, stack: text, path: '/' });
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});

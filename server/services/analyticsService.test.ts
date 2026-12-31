@@ -115,6 +115,12 @@ describe('trackEvent', () => {
     expect(insertedValues[0]).toMatchObject({ sessionId: null, ipAddress: null });
   });
 
+  // The column has 500 characters. A longer value would lose the whole event.
+  it('cuts a very long user agent', async () => {
+    await trackEvent({ eventType: 'page_view', userAgent: `Agent/${'x'.repeat(600)}` });
+    expect(insertedValues.at(-1)?.userAgent).toHaveLength(500);
+  });
+
   it("does not count loopback traffic ('unknown' IP) as a visitor", async () => {
     await trackEvent({ eventType: 'api_request', ipAddress: 'unknown', userAgent: 'node' });
     expect(insertedValues[0]).toMatchObject({ sessionId: null, ipAddress: null });

@@ -33,6 +33,13 @@ describe('Privacy policy', () => {
     );
   });
 
+  it('says that the text of a new error reaches us by email', () => {
+    const text = html.replace(/\s+/g, ' ');
+    expect(text).toContain('the text of a new error is sent to us by email through Resend');
+    expect(thirdParties.replace(/\s+/g, ' ')).toContain('the text of new technical errors');
+    expect(text).not.toContain('are not shared with anyone. We record');
+  });
+
   // The events of shared/analyticsEvents.ts, and what recordSignup adds.
   it('names what the product analytics record', () => {
     const text = html.replace(/\s+/g, ' ');

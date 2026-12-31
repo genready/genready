@@ -259,6 +259,117 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     });
   });
 
+  describe('the errors', () => {
+    interface ErrorRow {
+      message: string;
+      source: string;
+      [field: string]: unknown;
+    }
+    const insertError = (
+      event: 'client_error' | 'server_error',
+      traffic: string,
+      data: object,
+      ageHours = 0,
+    ) =>
+      m.db.execute(m.sql`
+        INSERT INTO app_events (event_type, traffic, session_id, event_data, created_at)
+        VALUES (${event}, ${traffic}, ${`${run}-e`}, ${JSON.stringify(data)}::jsonb,
+          now() - ${ageHours} * interval '1 hour')`);
+    const errorsWith = async (part: string): Promise<ErrorRow[]> => {
+      const res = await request(m.app).get('/api/admin/analytics/client-errors');
+      expect(res.status).toBe(200);
+      return res.body.errors.filter((row: ErrorRow) => row.message.includes(part));
+    };
+
+    it('of one type are one group, with the release that had it first', async () => {
+      const type = { kind: 'error', path: '/pricing', fingerprint: `${run}|one` };
+      const message = (hash: string) => `${run}-one at /assets/home-${hash}.js`;
+      await insertError(
+        'client_error',
+        'person',
+        { ...type, message: message('DIrwe8TD'), version: 'old11111' },
+        5,
+      );
+      await insertError('client_error', 'person', {
+        ...type,
+        message: message('Bx81kPqZ'),
+        version: 'new22222',
+      });
+
+      const rows = await errorsWith(`${run}-one`);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        source: 'browser',
+        automated: false,
+        kind: 'error',
+        path: '/pricing',
+        count: 2,
+        visitors: 1,
+        version: 'old11111',
+      });
+      const hours =
+        (Date.parse(String(rows[0].lastSeenAt)) - Date.parse(String(rows[0].firstSeenAt))) / 3.6e6;
+      expect(hours).toBeCloseTo(5, 1);
+    });
+
+    it('of a browser bot are apart, and a server error never is', async () => {
+      const type = { kind: 'error', path: '/', fingerprint: `${run}|two`, message: `${run}-two` };
+      await insertError('client_error', 'bot', type);
+      await insertError('client_error', 'person', type);
+      await insertError('server_error', 'bot', {
+        method: 'POST',
+        route: '/api/things/:id',
+        status: 500,
+        message: `${run}-two`,
+        fingerprint: `${run}|server`,
+      });
+
+      const rows = await errorsWith(`${run}-two`);
+      expect(rows).toHaveLength(3);
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ source: 'browser', automated: true, count: 1 }),
+          expect.objectContaining({ source: 'browser', automated: false, count: 1 }),
+          expect.objectContaining({
+            source: 'server',
+            automated: false,
+            kind: 'server',
+            path: 'POST /api/things/:id',
+          }),
+        ]),
+      );
+    });
+
+    it('from before the types group by their message', async () => {
+      for (const message of [`${run}-old a`, `${run}-old a`, `${run}-old b`]) {
+        await insertError('client_error', 'person', { kind: 'render', path: '/', message });
+      }
+      const rows = await errorsWith(`${run}-old`);
+      expect(rows.map(({ message, count, version }) => [message, count, version]).sort()).toEqual([
+        [`${run}-old a`, 2, null],
+        [`${run}-old b`, 1, null],
+      ]);
+    });
+
+    it('of 60 bot types do not push out an error of a person', async () => {
+      await m.db.execute(m.sql`
+        INSERT INTO app_events (event_type, traffic, session_id, event_data)
+        SELECT 'client_error', 'bot', ${`${run}-e`}, jsonb_build_object(
+          'kind', 'error', 'path', '/', 'message', ${`${run}-bot `}::text || g,
+          'fingerprint', ${`${run}|bot`}::text || g)
+        FROM generate_series(1, 60) g, generate_series(1, 2)`);
+      await insertError('client_error', 'person', {
+        kind: 'error',
+        path: '/',
+        message: `${run}-person`,
+        fingerprint: `${run}|person`,
+      });
+
+      expect(await errorsWith(`${run}-person`)).toHaveLength(1);
+      expect((await errorsWith(`${run}-bot`)).length).toBeLessThanOrEqual(50);
+    });
+  });
+
   describe('the scan success rate', () => {
     const rate = async () =>
       (await request(m.app).get('/api/admin/analytics/overview')).body.scanSuccessRate as number;

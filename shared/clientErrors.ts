@@ -11,11 +11,18 @@ import { redactSecretPath } from './redactSecretPath';
  * carry tokens there), and email addresses and long digit runs are redacted.
  */
 export const CLIENT_ERROR_EVENT = 'client_error';
+/** An answer with status 500 or higher, or an exception that no route caught. */
+export const SERVER_ERROR_EVENT = 'server_error';
 
 export const CLIENT_ERROR_KINDS = ['error', 'unhandledrejection', 'render', 'hydration'] as const;
 
 const MAX_MESSAGE = 500;
 const MAX_STACK = 4000;
+/** Read no more than this of a text. The body of a request can have 100 KB. */
+const MAX_READ = 8000;
+
+const readText = (text: string, max: number): string =>
+  scrubClientErrorText(text.slice(0, MAX_READ)).slice(0, max);
 
 export function scrubClientErrorText(text: string): string {
   return (
@@ -39,12 +46,19 @@ export const clientErrorSchema = z.object({
     .string()
     .trim()
     .min(1)
-    .transform((s) => scrubClientErrorText(s).slice(0, MAX_MESSAGE)),
+    .transform((s) => readText(s, MAX_MESSAGE)),
   stack: z
     .string()
     .optional()
-    .transform((s) => (s ? scrubClientErrorText(s).slice(0, MAX_STACK) : undefined)),
+    .transform((s) => (s ? readText(s, MAX_STACK) : undefined)),
   path: z.string().transform(clientErrorPath),
+  /** The main script of the page. An old one shows a tab from before a release. */
+  entry: z
+    .string()
+    .max(60)
+    .regex(/^[\w.-]+$/)
+    .optional()
+    .catch(undefined),
 });
 
 export type ClientErrorReport = z.infer<typeof clientErrorSchema>;

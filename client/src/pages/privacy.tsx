@@ -130,7 +130,8 @@ export default function Privacy() {
             <p>
               We also record how GenReady itself is used, so we can see which features work and what
               people cannot find. These records stay in our own database and are not shared with
-              anyone. We record:
+              anyone, with one exception: the text of a new error is sent to us by email through
+              Resend (see section 5). We record:
             </p>
             <ul>
               <li>
@@ -674,7 +675,10 @@ export default function Privacy() {
                     <strong>Resend</strong>
                   </td>
                   <td>Transactional email</td>
-                  <td>Email address (for password resets and support replies)</td>
+                  <td>
+                    Email address (for password resets and support replies), and the text of new
+                    technical errors
+                  </td>
                 </tr>
                 <tr>
                   <td>

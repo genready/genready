@@ -10,6 +10,7 @@ import {
 } from '../services/webhookService';
 import { z } from 'zod';
 import { limitedList } from '@shared/limitedList';
+import { describeServerError } from '../utils/describeServerError';
 
 const router = Router();
 
@@ -136,6 +137,7 @@ router.patch('/:id', authenticateToken as any, async (req: any, res: Response) =
     const message = err instanceof Error ? err.message : 'Failed to update webhook';
     if (message.includes('not found')) return res.status(404).json({ message });
     if (message.includes('HTTPS')) return res.status(400).json({ message });
+    console.error('[webhooks] Failed to update webhook:', describeServerError(err).message);
     res.status(500).json({ message });
   }
 });
@@ -185,6 +187,7 @@ router.get('/:id/deliveries', authenticateToken as any, async (req: any, res: Re
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to fetch deliveries';
     if (message.includes('not found')) return res.status(404).json({ message });
+    console.error('[webhooks] Failed to fetch deliveries:', describeServerError(err).message);
     res.status(500).json({ message });
   }
 });
@@ -204,6 +207,7 @@ router.post('/:id/test', authenticateToken as any, async (req: any, res: Respons
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to send test webhook';
     if (message.includes('not found')) return res.status(404).json({ message });
+    console.error('[webhooks] Failed to send test webhook:', describeServerError(err).message);
     res.status(500).json({ message });
   }
 });

@@ -96,7 +96,8 @@ const CSRF_SKIP_PATHS = [
   // round-trip would sit on a hot path for no security benefit.
   '/api/client-errors', // Error beacon: it may fire from a page whose state
   // is already broken, so it cannot rely on a token, and a forged report
-  // stores one capped, scrubbed row and changes nothing else.
+  // stores one capped, scrubbed row and can send us one email of a few a day.
+  // It takes only JSON, so a form on another site cannot send one.
 ];
 
 /**

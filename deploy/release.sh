@@ -60,6 +60,9 @@ build() (
   ln -s "$APP_DIR/attached_assets/uploads" attached_assets/uploads
 
   npm ci --production=false
+  # The stage has no .git. The errors that the server stores name this commit.
+  GENREADY_COMMIT=$(git -C "$APP_DIR" rev-parse --short=8 HEAD)
+  export GENREADY_COMMIT
   npm run build
 
   # Open browser tabs still ask for the files of older builds. Add the live

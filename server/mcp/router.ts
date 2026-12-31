@@ -26,6 +26,7 @@ import { MCP_TOOL_EVENT, withToolTracking, type ToolCall } from './trackTools';
 import { registerGenReadyPrompts } from './prompts';
 import { MCP_SERVER_VERSION } from './version';
 import { getClientIpKey } from '../utils/clientIpKey';
+import { errorKind } from '../utils/logSafeError';
 import { trackEvent } from '../services/analyticsService';
 import { visitorOf } from '../services/visitor';
 
@@ -100,7 +101,7 @@ function callRecorder(req: Request, userId: string): (call: ToolCall) => void {
       userAgent,
       signals: { viaMcp: true },
     }).catch((err: unknown) => {
-      console.error('[MCP] Could not store a tool call:', (err as Error)?.message);
+      console.error('[MCP] Could not store a tool call:', errorKind(err));
     });
   };
 }

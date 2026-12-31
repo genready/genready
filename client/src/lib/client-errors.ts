@@ -22,6 +22,15 @@ export function describeThrown(thrown: unknown): { message: string; stack?: stri
   }
 }
 
+/** The file name of the main script. An old tab has the name of an older build. */
+function entryScript(): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const script = document.querySelector<HTMLScriptElement>(
+    'script[type="module"][src*="/assets/index-"]',
+  );
+  return script?.src.split('/').pop();
+}
+
 /**
  * Send a browser error to the server (POST /api/client-errors), where it shows
  * up in Admin > Analytics. Each message is sent once per page load, at most
@@ -50,6 +59,7 @@ export function reportClientError(
       message,
       stack,
       path: redactSecretPath(window.location.pathname),
+      entry: entryScript(),
       ...automatedMark(),
     }),
     credentials: 'include',

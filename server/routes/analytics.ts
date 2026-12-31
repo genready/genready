@@ -14,7 +14,7 @@ import {
 } from '../auth';
 import { handleRateLimitViolation } from '../middleware/securityMiddleware';
 import {
-  getClientErrorInsights,
+  getErrorInsights,
   getHelpInsights,
   getMcpToolInsights,
   trackEvent,
@@ -526,7 +526,7 @@ router.get(
   },
 );
 
-// Browser errors reported through POST /api/client-errors, grouped by message.
+// The errors of browsers (POST /api/client-errors) and of the server, grouped by type.
 router.get(
   '/api/admin/analytics/client-errors',
   authenticateToken as any,
@@ -534,11 +534,11 @@ router.get(
   async (req, res: Response) => {
     try {
       const days = Math.min(Math.max(parseInt(String(req.query.days || '7'), 10) || 7, 1), 90);
-      const errors = await getClientErrorInsights(days);
+      const errors = await getErrorInsights(days);
       return res.json({ days, errors });
     } catch (error) {
-      console.error('Error fetching client errors:', error);
-      return res.status(500).json({ message: 'Failed to fetch client errors' });
+      console.error('Error fetching errors:', error);
+      return res.status(500).json({ message: 'Failed to fetch errors' });
     }
   },
 );

@@ -3,88 +3,119 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Bug } from 'lucide-react';
 
-export interface ClientErrorRow {
+export interface ErrorRow {
+  source: 'browser' | 'server';
+  automated: boolean;
   kind: string;
   message: string;
   count: number;
   visitors: number;
   path: string;
   stack: string | null;
+  firstSeenAt: string;
   lastSeenAt: string;
+  version: string | null;
 }
 
 interface ClientErrors {
   days: number;
-  errors: ClientErrorRow[];
+  errors: ErrorRow[];
 }
 
 const KIND_LABELS: Record<string, string> = {
-  render: 'Page crash',
-  error: 'Script error',
-  unhandledrejection: 'Failed promise',
-  hydration: 'Hydration mismatch',
+  render: 'Browser: page crash',
+  error: 'Browser: script error',
+  unhandledrejection: 'Browser: failed promise',
+  hydration: 'Browser: hydration mismatch',
+  server: 'Server',
+  process: 'Server: not caught by a route',
 };
 
-export function clientErrorKindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? kind;
+const time = (value: string) => new Date(value).toLocaleString();
+
+function ErrorItem({ row }: { row: ErrorRow }) {
+  const details = [
+    row.path,
+    row.visitors > 0 && `${row.visitors} ${row.visitors === 1 ? 'visitor' : 'visitors'}`,
+    `first ${time(row.firstSeenAt)}`,
+    `last ${time(row.lastSeenAt)}`,
+    row.version && `release ${row.version}`,
+  ];
+  return (
+    <li className="py-2">
+      <details>
+        <summary className="flex cursor-pointer items-start justify-between gap-3">
+          <span className="min-w-0">
+            <span className="mr-2 text-xs font-semibold uppercase text-slate-600">
+              {KIND_LABELS[row.kind] ?? row.kind}
+            </span>
+            <span className="break-words text-slate-800">{row.message}</span>
+            <span className="block break-words text-xs text-slate-500">
+              {details.filter(Boolean).join(' · ')}
+            </span>
+          </span>
+          <Badge variant="secondary">{row.count}×</Badge>
+        </summary>
+        {row.stack && (
+          <pre
+            tabIndex={0}
+            className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-2 text-xs text-slate-700"
+          >
+            {row.stack}
+          </pre>
+        )}
+      </details>
+    </li>
+  );
+}
+
+function ErrorList({ rows }: { rows: ErrorRow[] }) {
+  return (
+    <ul className="divide-y divide-slate-100 text-sm">
+      {rows.map((row, i) => (
+        <ErrorItem key={`${row.source}:${row.kind}:${row.path}:${row.message}:${i}`} row={row} />
+      ))}
+    </ul>
+  );
 }
 
 /**
- * Errors from visitors' browsers (POST /api/client-errors), grouped by
- * message. A "Page crash" is the error screen a visitor actually saw.
+ * The errors of browsers (POST /api/client-errors) and of the server, one row
+ * for each type. A "page crash" is the error screen a visitor actually saw.
  */
 export function ClientErrorsCard() {
   const { data, isLoading, isError } = useQuery<ClientErrors>({
     queryKey: ['/api/admin/analytics/client-errors'],
   });
+  const main = data?.errors.filter((row) => !row.automated) ?? [];
+  const bots = data?.errors.filter((row) => row.automated) ?? [];
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Bug className="h-4 w-4 text-red-600" aria-hidden="true" />
-          Browser errors
+          Errors
         </CardTitle>
         <CardDescription>
-          Errors in visitors' browsers from the last {data?.days ?? 7} days, most frequent first
+          On our server and in visitors' browsers in the last {data?.days ?? 7} days, most frequent
+          first. First, last and release count only this period.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
         {isLoading && <p className="text-sm text-slate-500">Loading…</p>}
-        {isError && <p className="text-sm text-red-600">Could not load browser errors.</p>}
-        {data && data.errors.length === 0 && (
-          <p className="text-sm text-slate-500">None. No browser has reported an error.</p>
+        {isError && <p className="text-sm text-red-600">Could not load the errors.</p>}
+        {data && main.length === 0 && (
+          <p className="text-sm text-slate-500">None in the last {data.days} days.</p>
         )}
-        {data && data.errors.length > 0 && (
-          <ul className="divide-y divide-slate-100 text-sm">
-            {data.errors.map((row) => (
-              <li key={`${row.kind}:${row.message}`} className="py-2">
-                <details>
-                  <summary className="flex cursor-pointer items-start justify-between gap-3">
-                    <span className="min-w-0">
-                      <span className="mr-2 text-xs font-semibold uppercase text-slate-600">
-                        {clientErrorKindLabel(row.kind)}
-                      </span>
-                      <span className="break-words text-slate-800">{row.message}</span>
-                      <span className="block text-xs text-slate-500">
-                        {row.path} · {row.visitors} {row.visitors === 1 ? 'visitor' : 'visitors'} ·
-                        last {new Date(row.lastSeenAt).toLocaleString()}
-                      </span>
-                    </span>
-                    <Badge variant="secondary">{row.count}×</Badge>
-                  </summary>
-                  {row.stack && (
-                    <pre
-                      tabIndex={0}
-                      className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-2 text-xs text-slate-700"
-                    >
-                      {row.stack}
-                    </pre>
-                  )}
-                </details>
-              </li>
-            ))}
-          </ul>
+        {main.length > 0 && <ErrorList rows={main} />}
+        {bots.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-slate-600">
+              Errors in bots and test browsers ({bots.length})
+            </summary>
+            <ErrorList rows={bots} />
+          </details>
         )}
       </CardContent>
     </Card>

@@ -267,7 +267,7 @@ GenReady reads the visits every night. It cannot change anything in Cloudflare. 
 
 To test it, sign out and use "Forgot password?" on the sign-in page. `doctor` checks only the key, not the sender address.
 
-Warnings about costs and the size of the database go to `MAIL_FROM`. To get them at another address, add `ALERT_EMAIL`.
+Warnings about costs, the size of the database and new errors go to `MAIL_FROM`, at most 10 errors a day. To get them at another address, add `ALERT_EMAIL`.
 
 ## Screenshots
 

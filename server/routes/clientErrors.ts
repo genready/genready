@@ -1,9 +1,9 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
-import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
-import { trackEvent } from '../services/analyticsService';
-import { requestSignals } from '../services/traffic';
+import { handleRateLimitViolation } from '../middleware/securityMiddleware';
+import { recordError } from '../services/errorTracking';
+import { visitorOf } from '../services/visitor';
 import { CLIENT_ERROR_EVENT, clientErrorSchema } from '@shared/clientErrors';
 import { getClientIpKey } from '../utils/clientIpKey';
 import { redactSecretPath, redactSecretPathsDeep } from '@shared/redactSecretPath';
@@ -35,29 +35,30 @@ router.post(
   optionalAuthenticateToken as any,
   clientErrorLimiter,
   (req, res: Response) => {
+    // A form on another site can send the other types without a question of the browser.
+    if (!req.is('application/json')) {
+      return res.status(415).json({ message: 'Send JSON' });
+    }
     const parsed = clientErrorSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ message: 'Invalid error report' });
     }
     const report = parsed.data;
     const authReq = req as AuthenticatedRequest;
-    const userAgent = req.headers['user-agent'];
 
     // The schema already scrubs every field. This second pass keeps an invite
     // token out of the log and the stored event even if the schema changes.
     console.warn(
       redactSecretPath(
-        `[client-error] ${report.kind} on ${report.path}: ${report.message.slice(0, 200)}`,
+        `[client-error] ${report.kind} on ${report.path}: ${report.message.slice(0, 200).replace(/\s+/g, ' ')}`,
       ),
     );
-    trackEvent({
+    void recordError({
       userId: authReq.account?.actorId,
       eventType: CLIENT_ERROR_EVENT,
       eventData: redactSecretPathsDeep(report),
-      ipAddress: getClientIp(req),
-      userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
-      signals: requestSignals(req),
-    }).catch((err) => console.error('Failed to store client error:', err));
+      ...visitorOf(req),
+    });
 
     return res.status(204).end();
   },

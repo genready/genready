@@ -18,7 +18,7 @@ vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../services/analyticsService', () => ({
   trackEvent: mockTrackEvent,
   getHelpInsights: mockGetHelpInsights,
-  getClientErrorInsights: vi.fn(),
+  getErrorInsights: vi.fn(),
 }));
 
 vi.mock('../middleware/securityMiddleware', () => ({

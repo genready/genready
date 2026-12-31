@@ -45,6 +45,18 @@ describe('reportClientError', () => {
     expect(JSON.parse(String(init.body)).automated).toBe(automated);
   });
 
+  it.each([
+    ['https://genready.ai/assets/index-ToZmmjCi.js', 'index-ToZmmjCi.js'],
+    [undefined, undefined],
+  ])('names the script of the page, which shows an old tab: %s', (src, entry) => {
+    const querySelector = vi.fn(() => (src ? { src } : null));
+    vi.stubGlobal('document', { querySelector });
+    reportClientError('error', 'boom');
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).entry).toBe(entry);
+    expect(querySelector).toHaveBeenCalledWith('script[type="module"][src*="/assets/index-"]');
+  });
+
   it('sends each message once and at most five per page', () => {
     reportClientError('error', 'same');
     reportClientError('error', 'same');
