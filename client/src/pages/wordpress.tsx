@@ -31,7 +31,7 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.3.0). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.3.1). */
 
 const FREE_FEATURES = [
   {
@@ -123,7 +123,7 @@ const REQUIREMENTS = [
   { label: 'WordPress', value: '6.5 or newer, tested up to 7.2' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.3.0' },
+  { label: 'Version', value: '1.3.1' },
 ] as const;
 
 const FAQS = [
