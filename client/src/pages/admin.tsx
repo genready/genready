@@ -63,6 +63,7 @@ import { RateLimitReset } from '@/components/admin/rate-limit-reset';
 import { HelpInsightsCard } from '@/components/admin/help-insights-card';
 import { ClientErrorsCard } from '@/components/admin/client-errors-card';
 import { FunnelCard } from '@/components/admin/funnel-card';
+import { McpToolsCard } from '@/components/admin/mcp-tools-card';
 import { RichTextEditor } from '@/components/rich-text-editor';
 import { HELP_CATEGORIES } from '@shared/helpCategories';
 import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
@@ -2733,6 +2734,8 @@ function AnalyticsTab() {
           </CardContent>
         </Card>
       </div>
+
+      <McpToolsCard />
 
       <Card>
         <CardHeader>

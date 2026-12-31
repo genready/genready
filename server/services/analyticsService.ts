@@ -8,6 +8,7 @@ import {
   HELP_SEARCH_EVENT,
 } from '@shared/helpEvents';
 import { CLIENT_ERROR_EVENT } from '@shared/clientErrors';
+import { MCP_TOOL_EVENT } from '../mcp/trackTools';
 import { dailyVisitorId, truncateIp } from './analyticsPrivacy';
 import { internalUserIds } from './internalAccounts';
 import { classifyTraffic, type TrafficSignals } from './traffic';
@@ -194,4 +195,39 @@ export async function getClientErrorInsights(days: number): Promise<ClientErrorI
     .groupBy(kind, message)
     .orderBy(sql`${count} desc`)
     .limit(50);
+}
+
+export interface McpToolInsight {
+  tool: string;
+  calls: number;
+  /** Calls that gave the agent an error. */
+  errors: number;
+  accounts: number;
+  medianMs: number;
+}
+
+/** The tools that agents called over MCP, most calls first. Our own accounts do not count. */
+export async function getMcpToolInsights(days: number): Promise<McpToolInsight[]> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const tool = sql<string>`${appEvents.eventData}->>'tool'`;
+  const calls = sql<number>`count(*)::int`;
+  const ms = sql`(${appEvents.eventData}->>'ms')::numeric`;
+  return db
+    .select({
+      tool,
+      calls,
+      errors: sql<number>`count(*) filter (where ${appEvents.eventData}->>'ok' = 'false')::int`,
+      accounts: sql<number>`count(distinct ${appEvents.userId})::int`,
+      medianMs: sql<number>`round(percentile_cont(0.5) within group (order by ${ms}))::int`,
+    })
+    .from(appEvents)
+    .where(
+      and(
+        eq(appEvents.eventType, MCP_TOOL_EVENT),
+        gte(appEvents.createdAt, since),
+        sql`${appEvents.traffic} is distinct from 'internal'`,
+      ),
+    )
+    .groupBy(tool)
+    .orderBy(sql`${calls} desc`, tool);
 }

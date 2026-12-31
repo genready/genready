@@ -234,6 +234,31 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     });
   });
 
+  describe('the MCP tools', () => {
+    const tool = `tool_${run}`;
+    const call = (ms: number, ok: boolean, traffic = 'agent', ageDays = 0) =>
+      m.db.execute(m.sql`
+        INSERT INTO app_events (event_type, traffic, user_id, event_data, created_at)
+        VALUES ('mcp_tool_call', ${traffic}, ${userId}, ${JSON.stringify({ tool, ok, ms })}::jsonb,
+          now() - ${ageDays} * interval '1 day')`);
+
+    it('have calls, errors, accounts and the usual duration of 30 days, without our own', async () => {
+      await call(100, true);
+      await call(200, false);
+      await call(900, true);
+      await call(5000, false, 'internal');
+      await call(5000, false, 'agent', 31);
+
+      const res = await request(m.app).get('/api/admin/analytics/mcp-tools');
+
+      expect(res.status).toBe(200);
+      expect(res.body.days).toBe(30);
+      expect(res.body.tools.filter((row: { tool: string }) => row.tool === tool)).toEqual([
+        { tool, calls: 3, errors: 1, accounts: 1, medianMs: 200 },
+      ]);
+    });
+  });
+
   describe('the scan success rate', () => {
     const rate = async () =>
       (await request(m.app).get('/api/admin/analytics/overview')).body.scanSuccessRate as number;
