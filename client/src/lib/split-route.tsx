@@ -79,20 +79,19 @@ function toMatcher(pattern: string): RegExp {
 
 /**
  * Load the chunk for whichever split route owns `url`, before rendering it.
- * Never rejects: if a chunk cannot load, the route falls back to lazy loading
- * and the page still renders (the client re-renders it, as it would without
- * server rendering).
+ * Never rejects. It gives the error of a chunk that did not load: a hydration
+ * would then replace the text of the server with an empty placeholder
+ * (entry-client.tsx).
  */
 export async function preloadMatchingRoute(
   table: readonly SplitRouteEntry[],
   url: string,
-): Promise<void> {
+): Promise<{ error: unknown } | undefined> {
   const pathname = url.split('?')[0].split('#')[0] || '/';
   const entry = table.find(({ path }) => toMatcher(path).test(pathname));
-  if (!entry) return;
   try {
-    await entry.route.preload();
-  } catch {
-    // Handled by the lazy fallback; see above.
+    await entry?.route.preload();
+  } catch (error) {
+    return { error };
   }
 }

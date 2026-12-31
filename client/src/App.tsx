@@ -76,7 +76,7 @@ export const SPLIT_ROUTES: readonly SplitRouteEntry[] = [
 ];
 
 /** Load the current route's page chunk. Awaited before render and before hydration. */
-export function preloadRoute(url: string): Promise<void> {
+export function preloadRoute(url: string): ReturnType<typeof preloadMatchingRoute> {
   return preloadMatchingRoute(SPLIT_ROUTES, url);
 }
 

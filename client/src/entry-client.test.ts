@@ -12,15 +12,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // on merge. Only a real server render (which always writes
 // `window.__QUERY_STATE__`, see server/ssr/document.ts) may hydrate.
 
-const { mockHydrateRoot, mockCreateRoot, mockRender, mockPreloadRoute } = vi.hoisted(() => {
-  const mockRender = vi.fn();
-  return {
-    mockRender,
+const { mockHydrateRoot, mockCreateRoot, mockPreloadRoute, mockReloadOnce, mockReport } =
+  vi.hoisted(() => ({
     mockHydrateRoot: vi.fn(),
-    mockCreateRoot: vi.fn(() => ({ render: mockRender })),
-    mockPreloadRoute: vi.fn(async () => {}),
-  };
-});
+    mockCreateRoot: vi.fn(() => ({ render: vi.fn() })),
+    mockPreloadRoute: vi.fn(async (): Promise<{ error: unknown } | undefined> => undefined),
+    mockReloadOnce: vi.fn(() => false),
+    mockReport: vi.fn(),
+  }));
 
 vi.mock('react-dom/client', () => ({
   hydrateRoot: mockHydrateRoot,
@@ -35,6 +34,14 @@ vi.mock('./App', () => ({
   warmClientRoute: vi.fn(),
 }));
 vi.mock('./index.css', () => ({}));
+vi.mock('./lib/stale-bundle', async (original) => ({
+  ...(await original<typeof import('./lib/stale-bundle')>()),
+  reloadOnce: mockReloadOnce,
+}));
+vi.mock('./lib/client-errors', async (original) => ({
+  ...(await original<typeof import('./lib/client-errors')>()),
+  reportClientError: mockReport,
+}));
 
 type TestWindow = Window & { __QUERY_STATE__?: unknown };
 
@@ -63,7 +70,7 @@ describe('entry-client', () => {
   it('waits for the page chunk before hydrating, so the first render matches the server', async () => {
     let release!: () => void;
     mockPreloadRoute.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (release = resolve)),
+      () => new Promise((resolve) => (release = () => resolve(undefined))),
     );
     setupDom('<h1>Server-rendered</h1>');
     (window as TestWindow).__QUERY_STATE__ = { queries: [], mutations: [] };
@@ -104,5 +111,98 @@ describe('entry-client', () => {
     (window as TestWindow).__QUERY_STATE__ = { queries: [], mutations: [] };
     await loadEntry();
     expect(mockHydrateRoot).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A page whose script did not load used to hydrate against an empty
+// placeholder: React then removed the text of the server and showed an error.
+describe('entry-client, when the script of the page does not load', () => {
+  const notFetched = {
+    error: new TypeError('Failed to fetch dynamically imported module: /assets/mcp-docs-1.js'),
+  };
+  const text = '<h1>Server rendered</h1>';
+  const pageText = () => document.getElementById('root')!.innerHTML;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    (window as TestWindow).__QUERY_STATE__ = { queries: [], mutations: [] };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    mockPreloadRoute.mockReset().mockResolvedValue(undefined);
+    mockReloadOnce.mockReset().mockReturnValue(false);
+  });
+
+  async function start(ms = 2_000) {
+    await import('./entry-client');
+    await vi.advanceTimersByTimeAsync(ms);
+  }
+
+  it('tries a second time and then hydrates', async () => {
+    mockPreloadRoute.mockResolvedValueOnce(notFetched);
+    setupDom(text);
+    await start();
+    expect(mockHydrateRoot).toHaveBeenCalledTimes(1);
+    expect(mockReloadOnce).not.toHaveBeenCalled();
+    expect(mockReport).not.toHaveBeenCalled();
+  });
+
+  it('reloads the page once when the second try fails too', async () => {
+    mockPreloadRoute.mockResolvedValue(notFetched);
+    mockReloadOnce.mockReturnValue(true);
+    setupDom(text);
+    await start();
+    expect(mockPreloadRoute).toHaveBeenCalledTimes(2);
+    expect(mockReloadOnce).toHaveBeenCalledTimes(1);
+    expect(mockHydrateRoot).not.toHaveBeenCalled();
+    expect(mockReport).not.toHaveBeenCalled();
+  });
+
+  it('keeps the text of the server after the reload, and reports the error', async () => {
+    mockPreloadRoute.mockResolvedValue(notFetched);
+    setupDom(text);
+    await start();
+    expect(pageText()).toBe(text);
+    expect(mockHydrateRoot).not.toHaveBeenCalled();
+    expect(mockCreateRoot).not.toHaveBeenCalled();
+    expect(mockReport).toHaveBeenCalledExactlyOnceWith('render', notFetched.error);
+  });
+
+  it('keeps the text of a prerendered page too', async () => {
+    delete (window as TestWindow).__QUERY_STATE__;
+    mockPreloadRoute.mockResolvedValue(notFetched);
+    setupDom(text);
+    await start();
+    expect(pageText()).toBe(text);
+    expect(mockCreateRoot).not.toHaveBeenCalled();
+  });
+
+  it('does not reload for a script that loads and throws: the next load throws too', async () => {
+    mockPreloadRoute.mockResolvedValue({ error: new Error('boom') });
+    setupDom(text);
+    await start();
+    expect(mockPreloadRoute).toHaveBeenCalledTimes(1);
+    expect(mockReloadOnce).not.toHaveBeenCalled();
+    expect(pageText()).toBe(text);
+    expect(mockReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits while the browser leaves the page, because that stops the scripts', async () => {
+    mockPreloadRoute.mockImplementation(async () => {
+      window.dispatchEvent(new Event('beforeunload'));
+      return notFetched;
+    });
+    setupDom(text);
+    await start();
+    expect(mockPreloadRoute).toHaveBeenCalledTimes(1);
+    expect(mockReloadOnce).not.toHaveBeenCalled();
+  });
+
+  it('starts the app on an empty shell, where the error boundary has the message', async () => {
+    delete (window as TestWindow).__QUERY_STATE__;
+    mockPreloadRoute.mockResolvedValue(notFetched);
+    setupDom('');
+    await start();
+    expect(mockCreateRoot).toHaveBeenCalledTimes(1);
   });
 });

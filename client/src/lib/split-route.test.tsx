@@ -67,10 +67,12 @@ describe('preloadMatchingRoute', () => {
     expect(article.preload).not.toHaveBeenCalled();
   });
 
-  it('never rejects, so a failed chunk cannot stop the page from rendering', async () => {
-    const broken = { preload: vi.fn(async () => Promise.reject(new Error('offline'))) };
-    await expect(
-      preloadMatchingRoute([{ path: '/x', route: broken }], '/x'),
-    ).resolves.toBeUndefined();
+  it('never rejects, and gives the error of a chunk that did not load', async () => {
+    const error = new Error('offline');
+    const broken = { preload: vi.fn(async () => Promise.reject(error)) };
+    await expect(preloadMatchingRoute([{ path: '/x', route: broken }], '/x')).resolves.toEqual({
+      error,
+    });
+    await expect(preloadMatchingRoute(table, '/pricing')).resolves.toBeUndefined();
   });
 });
