@@ -74,7 +74,8 @@ describe('Privacy policy: WordPress plugin', () => {
       html.indexOf('3. How we use your data'),
     );
     expect(html).toContain('2.7 WordPress plugin');
-    expect(section).toContain('only when a site administrator uses it');
+    expect(section).not.toContain('only when a site administrator uses it');
+    expect(section).toContain('sends data to GenReady when a site administrator uses it');
     expect(section).toContain(
       'To check a page without an account, it sends the site address, the page address',
     );
@@ -83,7 +84,33 @@ describe('Privacy policy: WordPress plugin', () => {
       'If nobody sets the password within 30 days, we delete the account and its data.',
     );
     expect(section).toContain('the titles, addresses and types of published pages and posts');
+    // LlmsTxtFix::site_input(), JsonLdFix::preview() and wp_facts() of the plugin.
+    expect(section).toContain('the site title and tagline');
+    expect(section).toContain('the ID of the GenReady report');
+    expect(section).toContain('If the home page shows the latest posts, it sends the site title');
     expect(section).toContain('sets no cookies');
+  });
+
+  // Lists::refresh() of the plugin, isPublicFile() and the access log of the web server.
+  it('describes the download of the "AI bots" check: when, what we get, what we keep', () => {
+    const text = html
+      .slice(html.indexOf('2.7 WordPress plugin'), html.indexOf('2.8 Marketing email'))
+      .replace(/<[^>]+>/g, '')
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, ' ');
+    for (const part of [
+      'It is off until an administrator turns it on.',
+      'does not store the address',
+      'soon after "Turn on", after an activation or an update of the plugin, and then once a week',
+      'we receive the IP address of the web server of the site and the plugin version',
+      'We do not receive the site address, the counts or any data about site visitors.',
+      'We leave these downloads out of our product analytics (section 2.5).',
+      'Our web server writes them to its normal access log',
+      'We delete each entry after 30 days at the latest.',
+      'the browser of the administrator loads the image from GenReady, so we receive the IP address of the administrator',
+    ]) {
+      expect(text).toContain(part);
+    }
   });
 
   it('promises the 30-day deletion in Data retention', () => {
@@ -91,6 +118,15 @@ describe('Privacy policy: WordPress plugin', () => {
     expect(retention).toContain(
       'If nobody sets the password of an account that the WordPress plugin created within 30 days, we delete the account and all its data.',
     );
+  });
+
+  // Caddy: a new log file each day, deletion of files after 23 days (roll_keep_for 552h).
+  it('gives the limit of the access log in Data retention', () => {
+    const retention = html
+      .slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights'))
+      .replace(/\s+/g, ' ');
+    expect(retention).toContain('The access log of our web server');
+    expect(retention).toContain('We delete each entry after 30 days at the latest.');
   });
 });
 

@@ -214,19 +214,41 @@ export default function Privacy() {
 
             <h3>2.7 WordPress plugin</h3>
             <p>
-              The GenReady WordPress plugin sends data to GenReady only when a site administrator
-              uses it. To check a page without an account, it sends the site address, the page
-              address, and the plugin and WordPress versions. We scan that public page and keep the
-              result like any scan made without an account. The plugin can show the result for 30
-              days. When the administrator creates an account in the plugin, it also sends the email
-              address they enter. We create a free account for that address, add the site, move the
-              earlier results into the account and email a link to set a password. If nobody sets
-              the password within 30 days, we delete the account and its data. When the
-              administrator asks for a fix, the plugin also sends the current robots.txt or
-              llms.txt, the titles, addresses and types of published pages and posts, or the title,
-              author name and dates of one post. If the administrator agrees, it sends their email
-              address to fill in the sign-in form. The plugin sets no cookies and sends no data
-              about site visitors.
+              The GenReady WordPress plugin sends data to GenReady when a site administrator uses
+              it. The one exception is the weekly download described below. To check a page without
+              an account, it sends the site address, the page address, and the plugin and WordPress
+              versions. We scan that public page and keep the result like any scan made without an
+              account. The plugin can show the result for 30 days. When the administrator creates an
+              account in the plugin, it also sends the email address they enter. We create a free
+              account for that address, add the site, move the earlier results into the account and
+              email a link to set a password. If nobody sets the password within 30 days, we delete
+              the account and its data. When the administrator asks for a fix, the plugin also sends
+              what the fix needs. For robots.txt, that is the current robots.txt. For llms.txt, it
+              is the current llms.txt, the site title and tagline, and the titles, addresses and
+              types of published pages and posts. For JSON-LD, it is the ID of the GenReady report
+              and the title, author name and dates of one post or page. If the home page shows the
+              latest posts, it sends the site title and no post details. If the administrator
+              agrees, it sends their email address to fill in the sign-in form. When the plugin
+              shows a screenshot of a page, the browser of the administrator loads the image from
+              GenReady, so we receive the IP address of the administrator. The plugin sets no
+              cookies and sends no data about site visitors.
+            </p>
+            <p>
+              The plugin has a check named &quot;AI bots&quot;. It is off until an administrator
+              turns it on. It then counts the visits of known AI and search bots. To confirm that a
+              bot is real, the plugin compares the IP address with public address lists in memory.
+              It does not store the address. The counts stay in the WordPress database of the site,
+              and we do not receive them.
+            </p>
+            <p>
+              While the check is on, the plugin downloads the address lists from genready.ai. It
+              does this soon after &quot;Turn on&quot;, after an activation or an update of the
+              plugin, and then once a week. With each download we receive the IP address of the web
+              server of the site and the plugin version. We do not receive the site address, the
+              counts or any data about site visitors. We leave these downloads out of our product
+              analytics (section 2.5). Our web server writes them to its normal access log, like
+              every request to genready.ai: the time, the IP address, the file and the plugin
+              version. We delete each entry after 30 days at the latest.
             </p>
 
             <h3 id="marketing-email">2.8 Marketing email</h3>
@@ -775,6 +797,11 @@ export default function Privacy() {
             <p>
               Security logs (IP-based rate limiting data) are retained for up to 90 days and then
               automatically purged.
+            </p>
+            <p>
+              The access log of our web server contains each request to genready.ai: the time, the
+              IP address, the address of the page or file, and the name of the browser or program.
+              We delete each entry after 30 days at the latest.
             </p>
 
             <h2>8. Your rights</h2>
