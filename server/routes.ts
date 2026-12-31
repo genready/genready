@@ -47,6 +47,7 @@ import {
   initializeSecurity,
   shutdownSecurity,
 } from './middleware/securityMiddleware';
+import { installErrorNotes, serverErrorMiddleware } from './middleware/serverErrors';
 import { analyticsRequestMiddleware } from './middleware/analyticsMiddleware';
 import fs from 'fs/promises';
 import path from 'path';
@@ -104,6 +105,10 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
       },
     }),
   );
+
+  // Before the first route: setupAuth has the routes of the sign-in and the sign-up.
+  installErrorNotes();
+  app.use(serverErrorMiddleware);
 
   // Setup authentication
   setupAuth(app);

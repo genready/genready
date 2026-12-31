@@ -59,3 +59,19 @@ describe('invite tokens', () => {
     expect(parsed.stack).toBe('at https://genready.ai/invite/:token');
   });
 });
+
+describe('the script of a report', () => {
+  const entryOf = (entry: unknown) =>
+    clientErrorSchema.parse({ kind: 'error', message: 'x', path: '/', entry }).entry;
+
+  it('keeps the file name of a build', () => {
+    expect(entryOf('index-ToZmmjCi.js')).toBe('index-ToZmmjCi.js');
+  });
+
+  it.each([undefined, 7, '', 'a/b.js', 'a b', 'x'.repeat(61)])(
+    'drops %j, not the report',
+    (entry) => {
+      expect(entryOf(entry)).toBeUndefined();
+    },
+  );
+});

@@ -11,6 +11,8 @@ import { redactSecretPath } from './redactSecretPath';
  * carry tokens there), and email addresses and long digit runs are redacted.
  */
 export const CLIENT_ERROR_EVENT = 'client_error';
+/** An answer with status 500 or higher, or an exception that no route caught. */
+export const SERVER_ERROR_EVENT = 'server_error';
 
 export const CLIENT_ERROR_KINDS = ['error', 'unhandledrejection', 'render', 'hydration'] as const;
 
@@ -45,6 +47,13 @@ export const clientErrorSchema = z.object({
     .optional()
     .transform((s) => (s ? scrubClientErrorText(s).slice(0, MAX_STACK) : undefined)),
   path: z.string().transform(clientErrorPath),
+  /** The main script of the page. An old one shows a tab from before a release. */
+  entry: z
+    .string()
+    .max(60)
+    .regex(/^[\w.-]+$/)
+    .optional()
+    .catch(undefined),
 });
 
 export type ClientErrorReport = z.infer<typeof clientErrorSchema>;

@@ -3,9 +3,11 @@ import './selfHost/boot';
 
 process.on('uncaughtException', (err) => {
   console.error('UNCAUGHT EXCEPTION:', err);
+  recordProcessError(err);
 });
 process.on('unhandledRejection', (reason) => {
   console.error('UNHANDLED REJECTION:', reason);
+  recordProcessError(reason);
 });
 
 console.log(`[startup] Process starting, NODE_ENV=${process.env.NODE_ENV}, PID=${process.pid}`);
@@ -34,6 +36,7 @@ import { announceMode, isSelfHosted } from './selfHost/mode';
 import express, { type Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { registerRoutes } from './routes';
+import { recordProcessError } from './middleware/serverErrors';
 import helmet from 'helmet';
 import { cspDirectives } from './middleware/csp';
 import { noIndexInSelfHost } from './selfHost/noIndex';

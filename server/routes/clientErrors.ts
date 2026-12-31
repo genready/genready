@@ -1,9 +1,9 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
-import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
-import { trackEvent } from '../services/analyticsService';
-import { requestSignals } from '../services/traffic';
+import { handleRateLimitViolation } from '../middleware/securityMiddleware';
+import { recordError } from '../services/errorTracking';
+import { visitorOf } from '../services/visitor';
 import { CLIENT_ERROR_EVENT, clientErrorSchema } from '@shared/clientErrors';
 import { getClientIpKey } from '../utils/clientIpKey';
 import { redactSecretPath, redactSecretPathsDeep } from '@shared/redactSecretPath';
@@ -41,7 +41,6 @@ router.post(
     }
     const report = parsed.data;
     const authReq = req as AuthenticatedRequest;
-    const userAgent = req.headers['user-agent'];
 
     // The schema already scrubs every field. This second pass keeps an invite
     // token out of the log and the stored event even if the schema changes.
@@ -50,14 +49,12 @@ router.post(
         `[client-error] ${report.kind} on ${report.path}: ${report.message.slice(0, 200)}`,
       ),
     );
-    trackEvent({
+    void recordError({
       userId: authReq.account?.actorId,
       eventType: CLIENT_ERROR_EVENT,
       eventData: redactSecretPathsDeep(report),
-      ipAddress: getClientIp(req),
-      userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
-      signals: requestSignals(req),
-    }).catch((err) => console.error('Failed to store client error:', err));
+      ...visitorOf(req),
+    });
 
     return res.status(204).end();
   },

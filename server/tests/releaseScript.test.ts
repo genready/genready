@@ -34,6 +34,7 @@ else
   # The prerender step needs these.
   cat .env uploads/picture.png attached_assets/uploads/tracked.png > /dev/null || exit 1
   echo "$VERSION" > dist/index.js
+  echo "$GENREADY_COMMIT" > "$ROOT/commit"
   echo "$VERSION" > dist/public/assets/same.js
   echo "$VERSION" > "dist/public/assets/page-$VERSION.js"
   echo "{\\"a\\":{\\"file\\":\\"assets/page-$VERSION.js\\"}}" > dist/public/.vite/manifest.json
@@ -168,6 +169,13 @@ describe.skipIf(!canExchange && !process.env.CI)('deploy/release.sh', () => {
     expect(live()).toEqual(['new', 'new']);
     expect(read(`${stage}/node_modules/version`)).toBe('old');
     expect(read(`${stage}/dist/index.js`)).toBe('old');
+  });
+
+  // The stage has no .git, and an error in production names its release.
+  it('tells the build which commit it is', () => {
+    expect(run('build').status).toBe(0);
+    const commit = execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: app });
+    expect(read(`${root}/commit`)).toBe(commit.toString().trim());
   });
 
   it('deploys to a server that has no build yet', () => {
