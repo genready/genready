@@ -441,6 +441,119 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     });
   });
 
+  describe('the filter for real users', () => {
+    const page = `https://filter-${run}.example/`;
+    const get = async (path: string) => {
+      const res = await request(m.app).get(`/api/admin/analytics/${path}`);
+      expect(res.status).toBe(200);
+      return res.body;
+    };
+    const totals = async (who: string) => {
+      const o = await get(`overview?who=${who}`);
+      const last = async (metric: string) =>
+        (await get(`timeseries?metric=${metric}&days=2&who=${who}`)).find(
+          ({ date }: { date: string }) => date === new Date().toISOString().slice(0, 10),
+        )?.value ?? 0;
+      return {
+        users: o.totalUsers,
+        signupsToday: o.signupsToday,
+        plans: Object.values(o.planDistribution as Record<string, number>).reduce(
+          (a, b) => a + b,
+          0,
+        ),
+        methods: o.authMethodSplit.google + o.authMethodSplit.password,
+        reports: o.totalReports,
+        reportsToday: o.reportsToday,
+        active: o.activeUsersToday,
+        signupLine: await last('signups'),
+        reportLine: await last('reports'),
+        activeLine: await last('active_users'),
+      };
+    };
+    const added = async (who: string, steps: () => Promise<unknown>) => {
+      const before = await totals(who);
+      await steps();
+      const after = await totals(who);
+      return Object.fromEntries(
+        Object.entries(after)
+          .map(([key, value]) => [key, value - before[key as keyof typeof before]])
+          .filter(([, value]) => value !== 0),
+      );
+    };
+    /** A scan without an account. Its label is in the event that follows it. */
+    const anonymousScan = async (traffic: string | null, secondsAgo: number) => {
+      await m.db.execute(m.sql`
+        INSERT INTO analysis_reports (url, session_id, created_at)
+        VALUES (${`${page}${traffic}`}, ${`${run}-scan`}, now() - ${secondsAgo} * interval '1 second')`);
+      if (traffic) {
+        await m.db.execute(m.sql`
+          INSERT INTO app_events (event_type, traffic, session_id, created_at)
+          VALUES ('scan_started', ${traffic}, ${`${run}-scan`},
+            now() - ${secondsAgo - 0.2} * interval '1 second')`);
+      }
+    };
+
+    afterAll(async () => {
+      await m.db.execute(m.sql`DELETE FROM analysis_reports WHERE session_id = ${`${run}-scan`}`);
+    });
+
+    it('leaves out the scans of bots and of our own browsers, and keeps the others', async () => {
+      const scans = async (from: number) => {
+        await anonymousScan('bot', from);
+        await anonymousScan('internal', from - 20);
+        await anonymousScan('person', from - 40);
+        await anonymousScan(null, from - 60);
+      };
+      expect(await added('people', () => scans(3600))).toMatchObject({ reports: 2 });
+      expect(await added('all', () => scans(3000))).toMatchObject({ reports: 4 });
+
+      const urls = async (who: string) =>
+        (await get(`recent-reports?limit=100&who=${who}`))
+          .map(({ url }: { url: string }) => url)
+          .filter((url: string) => url.startsWith(page));
+      expect(new Set(await urls('people'))).toEqual(new Set([`${page}person`, `${page}null`]));
+      expect(new Set(await urls('all')).size).toBe(4);
+    });
+
+    it('leaves out our own accounts, and is on without a choice', async () => {
+      const { resetInternalAccounts } = await import('../services/internalAccounts');
+      const [people, all] = [await totals('people'), await totals('all')];
+      vi.stubEnv('INTERNAL_ACCOUNTS', email);
+      resetInternalAccounts();
+      try {
+        const without = await totals('people');
+        for (const key of [
+          'users',
+          'signupsToday',
+          'plans',
+          'methods',
+          'active',
+          'activeLine',
+        ] as const)
+          expect([key, people[key] - without[key]]).toEqual([key, 1]);
+        expect(people.reports - without.reports).toBeGreaterThanOrEqual(SCANS);
+        expect(people.reportLine - without.reportLine).toBeGreaterThanOrEqual(SCANS);
+        expect(await totals('all')).toEqual(all);
+
+        const domains = (await get('overview')).topDomains as { domain: string; count: number }[];
+        const every = (await get('overview?who=all')).topDomains as typeof domains;
+        const count = (list: typeof domains) =>
+          list.find(({ domain }) => domain === 'example.com')?.count ?? 0;
+        expect(count(every) - count(domains)).toBeGreaterThanOrEqual(SCANS);
+
+        const isListed = (rows: { id?: string; userId?: string }[]) =>
+          rows.some((row) => row.id === userId || row.userId === userId);
+        expect(isListed(await get('power-users'))).toBe(false);
+        expect(isListed(await get('power-users?who=all'))).toBe(true);
+        expect(isListed(await get('recent-reports?limit=100'))).toBe(false);
+        expect(isListed(await get('recent-reports?limit=100&who=all'))).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+        resetInternalAccounts();
+      }
+    });
+  });
+
   describe('the labels of old rows', () => {
     const labelOf = async (session: string) =>
       (

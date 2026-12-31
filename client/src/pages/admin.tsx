@@ -67,6 +67,7 @@ import { FeaturesCard } from '@/components/admin/features-card';
 import { FunnelCard } from '@/components/admin/funnel-card';
 import { PlansCard } from '@/components/admin/plans-card';
 import { McpToolsCard } from '@/components/admin/mcp-tools-card';
+import { TrafficSwitch, withWho, type Who } from '@/components/admin/traffic-switch';
 import { RichTextEditor } from '@/components/rich-text-editor';
 import { HELP_CATEGORIES } from '@shared/helpCategories';
 import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
@@ -2529,35 +2530,49 @@ function planChartName(plan: string): string {
   return `${config.label} ${config.monitoredDomains}${config.sold ? '' : ' (legacy)'}`;
 }
 
+/** The server gives today and its difference from yesterday. */
+function newToday(today = 0, change = 0): string {
+  return `New today: ${today} (yesterday: ${today - change})`;
+}
+
 function AnalyticsTab() {
-  const { data: overview } = useQuery<any>({ queryKey: ['/api/admin/analytics/overview'] });
+  const [who, setWho] = useState<Who>('people');
+  const { data: overview } = useQuery<any>({
+    queryKey: [withWho('/api/admin/analytics/overview', who)],
+  });
   const { data: signupsSeries = [] } = useQuery<any[]>({
-    queryKey: ['/api/admin/analytics/timeseries', 'signups'],
+    queryKey: ['/api/admin/analytics/timeseries', 'signups', who],
     queryFn: async () => {
-      const res = await fetch('/api/admin/analytics/timeseries?metric=signups&period=day&days=30', {
-        credentials: 'include',
-      });
+      const res = await fetch(
+        withWho('/api/admin/analytics/timeseries?metric=signups&period=day&days=30', who),
+        {
+          credentials: 'include',
+        },
+      );
       if (!res.ok) throw new Error('Failed to load signups timeseries');
       return res.json();
     },
   });
   const { data: reportsSeries = [] } = useQuery<any[]>({
-    queryKey: ['/api/admin/analytics/timeseries', 'reports'],
+    queryKey: ['/api/admin/analytics/timeseries', 'reports', who],
     queryFn: async () => {
-      const res = await fetch('/api/admin/analytics/timeseries?metric=reports&period=day&days=30', {
-        credentials: 'include',
-      });
+      const res = await fetch(
+        withWho('/api/admin/analytics/timeseries?metric=reports&period=day&days=30', who),
+        {
+          credentials: 'include',
+        },
+      );
       if (!res.ok) throw new Error('Failed to load reports timeseries');
       return res.json();
     },
   });
   const { data: powerUsers = [] } = useQuery<any[]>({
-    queryKey: ['/api/admin/analytics/power-users'],
+    queryKey: [withWho('/api/admin/analytics/power-users', who)],
   });
   const { data: recentReports = [], isLoading: reportsLoading } = useQuery<any[]>({
-    queryKey: ['/api/admin/analytics/recent-reports'],
+    queryKey: ['/api/admin/analytics/recent-reports', who],
     queryFn: async () => {
-      const res = await fetch('/api/admin/analytics/recent-reports?limit=50', {
+      const res = await fetch(withWho('/api/admin/analytics/recent-reports?limit=50', who), {
         credentials: 'include',
       });
       if (!res.ok) throw new Error('Failed to load recent reports');
@@ -2582,6 +2597,7 @@ function AnalyticsTab() {
         <PlansCard />
       </CloudOnly>
       <ClientErrorsCard />
+      <TrafficSwitch who={who} onChange={setWho} />
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card>
           <CardHeader>
@@ -2589,7 +2605,7 @@ function AnalyticsTab() {
             <CardTitle>{overview?.totalUsers ?? '-'}</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-slate-500">
-            Daily change: {overview?.usersDailyChange ?? 0}
+            {newToday(overview?.signupsToday, overview?.usersDailyChange)}
           </CardContent>
         </Card>
         <Card>
@@ -2598,7 +2614,7 @@ function AnalyticsTab() {
             <CardTitle>{overview?.totalReports ?? '-'}</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-slate-500">
-            Daily change: {overview?.reportsDailyChange ?? 0}
+            {newToday(overview?.reportsToday, overview?.reportsDailyChange)}
           </CardContent>
         </Card>
         <Card>
