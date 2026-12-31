@@ -14,6 +14,7 @@ import {
   clearPendingChange,
   createCheckoutSession,
   getLiveSubscription,
+  getPlanForProductId,
   getProductId,
   getProductInfo,
   getCustomerByExternalId,
@@ -37,6 +38,7 @@ import {
   saveSitePick,
 } from '../services/siteLimit';
 import { applySeatLimit } from '../ee/seats';
+import { cancelReason, recordAccountHistory, type HistoryInput } from '../services/accountHistory';
 import { trackEvent } from '../services/analyticsService';
 import { visitorOf } from '../services/visitor';
 import { withKeyLock } from '../utils/keyedLock';
@@ -132,6 +134,11 @@ async function planInPolar(
   }
 }
 
+/** In the background: an answer to Polar or to the browser never waits for it or fails with it. */
+function keepHistory(row: HistoryInput): void {
+  recordAccountHistory(row).catch(() => {});
+}
+
 type StoredPlan = { plan?: string | null; trialEndsAt?: Date | null };
 
 /**
@@ -153,7 +160,12 @@ async function storePlan(
     ...(trialChanged && polar.trialEnd ? { trialEndsAt: polar.trialEnd } : {}),
   };
   if (planChanged || trialChanged) await storage.updateUser(userId, patch);
-  if ((stored.plan ?? 'free') === 'free' && polar.plan !== 'free') {
+  const fromPlan = stored.plan ?? 'free';
+  if (fromPlan !== polar.plan) {
+    const trial = polar.trialEnd !== null && polar.trialEnd > new Date();
+    keepHistory({ userId, kind: 'plan_changed', fromPlan, toPlan: polar.plan, trial });
+  }
+  if (fromPlan === 'free' && polar.plan !== 'free') {
     trackEvent({ userId, eventType: 'plan_started', eventData: { plan: polar.plan } }).catch(
       (err) => console.warn(`[Polar] plan_started was not stored: ${(err as Error)?.message}`),
     );
@@ -679,6 +691,12 @@ router.post(
             console.warn(`[Polar] ${eventType} missing customer externalId`);
             break;
           }
+          if (eventType === 'subscription.uncanceled') {
+            keepHistory({ userId: externalId, kind: 'cancel_undone' });
+          }
+          if (eventType === 'order.paid' && event.data.totalAmount > 0) {
+            keepHistory({ userId: externalId, kind: 'first_payment' });
+          }
           await reconcilePlan(externalId, eventType);
           break;
         }
@@ -692,6 +710,12 @@ router.post(
           console.log(
             `[Polar] Cancellation scheduled for user ${externalId ?? 'unknown'}; access continues until period end`,
           );
+          // The free subscription of 0 ends too, when a person takes a paid plan.
+          if (externalId && getPlanForProductId(event.data.productId) !== 'free') {
+            // The reason of the list only. The comment of the person is never read.
+            const detail = cancelReason(event.data.customerCancellationReason);
+            keepHistory({ userId: externalId, kind: 'cancel_scheduled', detail });
+          }
           break;
         }
 

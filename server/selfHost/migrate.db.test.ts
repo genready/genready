@@ -130,7 +130,10 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
     (await rows(pool, `SELECT 1 FROM pg_namespace WHERE nspname = 'drizzle'`)).length > 0;
 
   const baselineSql = readFileSync(path.join(BASELINE, '0000_baseline.sql'), 'utf8');
-  const baselineTables = [...baselineSql.matchAll(/^CREATE TABLE "([^"]+)"/gm)]
+  /** The tables of the baseline and of each update since. */
+  const shippedTables = readMigrationFiles({ migrationsFolder: BASELINE })
+    .flatMap((file) => file.sql)
+    .flatMap((sql) => [...sql.matchAll(/^\s*CREATE TABLE "([^"]+)"/gm)])
     .map((m) => m[1])
     .sort();
 
@@ -160,8 +163,8 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
   it('gives an empty database every table and the record of drizzle', async () => {
     const pool = await openPool();
     await migrateSelfHost(pool);
-    expect(baselineTables.length).toBeGreaterThan(50);
-    expect(await tableNames(pool)).toEqual(baselineTables);
+    expect(shippedTables.length).toBeGreaterThan(50);
+    expect(await tableNames(pool)).toEqual(shippedTables);
     const files = readMigrationFiles({ migrationsFolder: BASELINE });
     const { record } = await state(pool);
     expect(record).toEqual(
@@ -195,7 +198,7 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
     const [first, second] = [await openPool(), await openPool()];
     expect(first).not.toBe(second);
     await Promise.all([migrateSelfHost(first), migrateSelfHost(second)]);
-    expect(await tableNames(first)).toEqual(baselineTables);
+    expect(await tableNames(first)).toEqual(shippedTables);
     expect((await state(first)).record).toHaveLength(SHIPPED);
   });
 
@@ -274,7 +277,7 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
     await migrateSelfHost(pool);
     await pool.query('DROP SCHEMA drizzle CASCADE');
     await expect(migrateSelfHost(pool)).rejects.toThrow(EXISTING_TABLES);
-    expect(await tableNames(pool)).toEqual(baselineTables);
+    expect(await tableNames(pool)).toEqual(shippedTables);
   });
 
   it('accepts tables, views and schemas that GenReady does not use', async () => {
@@ -287,7 +290,7 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
     await pool.query('CREATE SCHEMA drizzle');
     await pool.query(`CREATE TABLE ${RECORD} (id serial, hash text NOT NULL, created_at bigint)`);
     await migrateSelfHost(pool);
-    expect(await tableNames(pool)).toEqual([...baselineTables, 'spatial_ref_sys'].sort());
+    expect(await tableNames(pool)).toEqual([...shippedTables, 'spatial_ref_sys'].sort());
   });
 
   it('stops an older version on a newer database', async () => {
@@ -313,7 +316,7 @@ ALTER TABLE no_such_table ADD COLUMN x int;`;
     expect(await hasRecordSchema(pool)).toBe(false);
     // The next version repairs the update: the same database still works.
     await migrateSelfHost(pool);
-    expect(await tableNames(pool)).toEqual(baselineTables);
+    expect(await tableNames(pool)).toEqual(shippedTables);
   });
 
   // People post this sentence on a public page.
@@ -484,7 +487,7 @@ SELECT pg_terminate_backend(pg_backend_pid());`;
     expect(server.output()).not.toMatch(/does not exist|Failed to load/);
     expect(await server.health()).toBe(200);
     const pool = await openPool();
-    expect(await tableNames(pool)).toEqual(baselineTables);
+    expect(await tableNames(pool)).toEqual(shippedTables);
     expect(await rows(pool, 'SELECT count(*)::int AS n FROM ai_prompts')).toEqual([{ n: 4 }]);
   });
 

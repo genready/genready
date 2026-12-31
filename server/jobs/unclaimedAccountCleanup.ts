@@ -19,6 +19,7 @@ import {
   revokeAllSubscriptions,
   type SubscriptionCheck,
 } from '../services/accountDeletion';
+import { keepOnlyDays, readDeletionFacts, recordAccountDeleted } from '../services/accountHistory';
 import { removeCachedPdfsForUser } from '../utils/pdfCache';
 import {
   purgeExpiredScanTokens,
@@ -71,18 +72,21 @@ export function unclaimedDeleteQuery(executor: DbExecutor, userId: string, cutof
  * ago finds no row; the transaction then rolls back and the account stays.
  */
 async function deleteUnclaimedRows(userId: string, cutoff: Date): Promise<boolean> {
+  const facts = await readDeletionFacts(userId);
   try {
-    return await db.transaction(async (tx) => {
+    await db.transaction(async (tx) => {
       await tx.delete(appEvents).where(eq(appEvents.userId, userId));
+      await keepOnlyDays(tx, userId);
       const gone = await unclaimedDeleteQuery(tx, userId, cutoff);
       if (gone.length !== 1) tx.rollback();
-      return true;
     });
   } catch (error) {
     // Not instanceof: under tsx the error can come from a second copy of drizzle.
     if (is(error, TransactionRollbackError)) return false;
     throw error;
   }
+  await recordAccountDeleted(facts, 'unclaimed');
+  return true;
 }
 
 export interface CleanupCandidate {
@@ -153,6 +157,9 @@ async function cleanOne(
       listMemberships: async () => [],
       afterOwnerDeleted: async () => {},
       revokeCloudflareApprovals: async () => {},
+      // deleteUnclaimedRows keeps the deletion.
+      readHistoryFacts: async () => null,
+      recordDeleted: async () => {},
     });
     report.deleted.push(user.id);
   } catch (error) {

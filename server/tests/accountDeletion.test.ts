@@ -37,6 +37,7 @@ import {
   revokeAllSubscriptions,
   uploadedFilePath,
 } from '../services/accountDeletion';
+import { withKeyLock } from '../utils/keyedLock';
 import { removeCachedPdfsForUser, pdfCacheFilename } from '../utils/pdfCache';
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -207,6 +208,8 @@ describe('deleteAccount', () => {
     listMemberships: async () => [],
     afterOwnerDeleted: async () => {},
     revokeCloudflareApprovals: async () => {},
+    readHistoryFacts: async () => null,
+    recordDeleted: async () => {},
   };
   const user = {
     id: USER_ID,
@@ -265,6 +268,101 @@ describe('deleteAccount', () => {
         },
       }),
     ).resolves.toBeUndefined();
+  });
+
+  describe('the account history', () => {
+    const facts = {
+      plan: 'pro1',
+      paid: true,
+      accountAgeDays: 40,
+      daysOnPlan: 30,
+      finishedScans: 3,
+      internal: false,
+    };
+    const run = async (
+      { gone = true, fails = false }: { gone?: boolean; fails?: boolean },
+      by?: 'self' | 'admin',
+    ) => {
+      const calls: unknown[] = [];
+      const deletion = deleteAccount(
+        user,
+        {
+          ...noTeam,
+          readHistoryFacts: async (id) => {
+            calls.push(`facts:${id}`);
+            return facts;
+          },
+          revokeCloudflareApprovals: async () => void calls.push('revoke'),
+          deleteUserRows: async () => {
+            calls.push('rows');
+            return gone;
+          },
+          recordDeleted: async (...args) => {
+            calls.push(args);
+            if (fails) throw new Error('down');
+          },
+          removeFile: async () => {},
+          removeCachedPdfs: async () => {},
+        },
+        by,
+      );
+      await (gone ? deletion : expect(deletion).rejects.toThrow());
+      return calls;
+    };
+
+    it('reads the facts before the rows go, and keeps the deletion after', async () => {
+      expect(await run({})).toEqual(['revoke', `facts:${USER_ID}`, 'rows', [facts, 'self']]);
+      expect((await run({}, 'admin')).at(-1)).toEqual([facts, 'admin']);
+    });
+
+    it('keeps nothing when the rows did not go', async () => {
+      expect(await run({ gone: false })).toEqual(['revoke', `facts:${USER_ID}`, 'rows']);
+    });
+
+    // Polar tells us about the revoke while the deletion runs. The end of the
+    // plan must be in one row: that of the webhook or that of the deletion.
+    it('does not let a change of the plan come between the facts and the rows', async () => {
+      const calls: string[] = [];
+      const webhook = (name: string) =>
+        withKeyLock(`plan:${USER_ID}`, async () => {
+          // As storePlan: it does not wait for the row.
+          void withKeyLock(`history:${USER_ID}`, async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            calls.push(`history of ${name}`);
+          });
+          calls.push(name);
+        });
+      const late: Promise<void>[] = [];
+      await deleteAccount(user, {
+        ...noTeam,
+        revokeCloudflareApprovals: async () => void webhook('early webhook'),
+        readHistoryFacts: async () => {
+          calls.push('facts');
+          late.push(webhook('late webhook'));
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          return facts;
+        },
+        deleteUserRows: async () => {
+          calls.push('rows');
+          return true;
+        },
+        recordDeleted: async () => void calls.push('deleted'),
+        removeFile: async () => {},
+        removeCachedPdfs: async () => {},
+      });
+      await Promise.all(late);
+      expect(calls.slice(0, 5)).toEqual([
+        'early webhook',
+        'history of early webhook',
+        'facts',
+        'rows',
+        'deleted',
+      ]);
+    });
+
+    it('does not fail the deletion', async () => {
+      expect((await run({ fails: true })).at(-1)).toEqual([facts, 'self']);
+    });
   });
 
   describe('with Cloudflare approvals', () => {
@@ -346,6 +444,8 @@ describe('deleteAccount', () => {
         calls.push(`after:${name}:${list.length}`);
       },
       revokeCloudflareApprovals: async () => {},
+      readHistoryFacts: async () => null,
+      recordDeleted: async () => {},
       ...over,
     });
 

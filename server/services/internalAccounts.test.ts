@@ -64,9 +64,11 @@ describe('internalUserIds', () => {
 
   it('gives an empty list and logs when the query fails, and does not keep the failure', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    h.where.mockRejectedValueOnce(new Error('down'));
+    h.where.mockRejectedValueOnce(new Error('params: a@x.test'));
     expect(await internalUserIds()).toEqual([]);
     expect(log).toHaveBeenCalledTimes(1);
+    // The message of a database error has the addresses of the setting.
+    expect(log.mock.calls.flat().join(' ')).not.toContain('a@x.test');
     expect(await internalUserIds()).toEqual(['u1', 'u2']);
   });
 });

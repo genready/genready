@@ -123,6 +123,8 @@ function fakeTransaction(deletedRows: { id: string }[], RollbackError = Transact
         }),
       };
     }),
+    // The history of the account keeps only the days.
+    update: vi.fn(() => ({ set: () => ({ where: async () => [] }) })),
     rollback: vi.fn(() => {
       throw new RollbackError();
     }),

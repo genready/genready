@@ -49,6 +49,23 @@ describe('Privacy policy', () => {
     expect(text).toContain('We sometimes look at the events of one account');
   });
 
+  it('says that a short history stays without the account ID', () => {
+    const text = html.replace(/\s+/g, ' ');
+    expect(text).toContain('a short history of each account');
+    expect(text).toContain('we remove your account ID from this history');
+    // Each kind of field that the table account_history keeps.
+    for (const kept of [
+      'how you signed up',
+      'whether it was a trial',
+      'whether you paid',
+      'who deleted the account',
+      'the days on the plan',
+    ])
+      expect(text).toContain(kept);
+    expect(text).toContain('and the history of accounts (section 7)');
+    expect(text).toContain('delete the account and all its data, except the history below');
+  });
+
   // Every outside service the server sends personal data to. When code starts
   // calling a new one, add it here and to section 5 in the same change.
   it.each([
@@ -123,7 +140,7 @@ describe('Privacy policy: WordPress plugin', () => {
   it('promises the 30-day deletion in Data retention', () => {
     const retention = html.slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights'));
     expect(retention).toContain(
-      'If nobody sets the password of an account that the WordPress plugin created within 30 days, we delete the account and all its data.',
+      'If nobody sets the password of an account that the WordPress plugin created within 30 days, we delete the account and all its data, except the history below.',
     );
   });
 
