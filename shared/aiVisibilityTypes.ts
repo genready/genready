@@ -49,7 +49,7 @@ const singleLine = (min: number, max: number) =>
 export const setupBodySchema = z.object({
   useSearchConsole: z.boolean(),
   /** The pages that the user chose. Without them, the setup reads the most important ones. */
-  pages: z.array(z.string().min(1).max(8192)).min(1).max(MAX_SETUP_PAGES).optional(),
+  pages: limitedList(z.array(z.string().min(1).max(8192)).min(1), MAX_SETUP_PAGES).optional(),
 });
 export type SetupBody = z.infer<typeof setupBodySchema>;
 
