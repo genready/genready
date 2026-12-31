@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CloudOnly } from '@/components/cloud-only';
 import {
@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { AccountTimeline } from './account-timeline';
 
 export type Channel = 'web' | 'agent' | 'api';
 
@@ -43,7 +44,7 @@ function addressOf(filter: AccountFilter): string {
   return `/api/admin/analytics/accounts?${query}`;
 }
 
-function AccountTable({ rows }: { rows: AccountRow[] }) {
+function AccountTable({ rows, open }: { rows: AccountRow[]; open: (row: AccountRow) => void }) {
   return (
     <div className="max-h-[60vh] overflow-auto">
       <table className="w-full text-sm">
@@ -62,7 +63,16 @@ function AccountTable({ rows }: { rows: AccountRow[] }) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className="border-t">
-              <td className="py-1 pr-4">{row.email}</td>
+              <td className="py-1 pr-4">
+                <button
+                  type="button"
+                  title={`Show the timeline of ${row.email}`}
+                  onClick={() => open(row)}
+                  className="rounded text-left underline decoration-slate-400 underline-offset-2 hover:decoration-slate-900"
+                >
+                  {row.email}
+                </button>
+              </td>
               <CloudOnly>
                 <td className="pr-4">{row.plan}</td>
               </CloudOnly>
@@ -82,10 +92,23 @@ function AccountTable({ rows }: { rows: AccountRow[] }) {
 
 function Accounts({ filter }: { filter: AccountFilter }) {
   const { data, isError } = useQuery<AccountRow[]>({ queryKey: [addressOf(filter)] });
+  const [account, setAccount] = useState<AccountRow | null>(null);
+  if (account)
+    return (
+      <div className="space-y-3">
+        <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+          <strong>{account.email}</strong>
+          <button type="button" className="underline" onClick={() => setAccount(null)}>
+            Back to the list
+          </button>
+        </p>
+        <AccountTimeline userId={account.id} />
+      </div>
+    );
   if (isError) return <p className="text-sm text-red-600">Could not load the accounts.</p>;
   if (!data) return <p className="text-sm text-slate-500">Loading…</p>;
   if (data.length === 0) return <p className="text-sm text-slate-500">No account to show.</p>;
-  return <AccountTable rows={data} />;
+  return <AccountTable rows={data} open={setAccount} />;
 }
 
 /** The accounts behind a number. Open while there is a filter. */
