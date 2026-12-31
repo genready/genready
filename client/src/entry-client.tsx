@@ -3,8 +3,13 @@ import { Router } from 'wouter';
 import App, { preloadRoute, warmClientRoute } from './App';
 import { queryClient } from './lib/queryClient';
 import { prefetchReport, reportIdFromPath } from './lib/report-prefetch';
-import { installClientErrorReporting, reportRecoverableError } from './lib/client-errors';
-import { watchLeaving } from './lib/leaving-page';
+import {
+  installClientErrorReporting,
+  reportClientError,
+  reportRecoverableError,
+} from './lib/client-errors';
+import { isLeavingPage, LEAVING_MS, watchLeaving } from './lib/leaving-page';
+import { isStaleBundleError, reloadOnce } from './lib/stale-bundle';
 import './index.css';
 
 installClientErrorReporting();
@@ -36,14 +41,29 @@ const reportId = reportIdFromPath(window.location.pathname);
 if (reportId) void prefetchReport(queryClient, reportId);
 warmClientRoute(window.location.pathname);
 
+/** The time before the second try to load the script of the page. */
+const RETRY_MS = 1_000;
+
 // Server-rendered pages are split into chunks (see lib/split-route.tsx). Load
 // the current page's chunk before hydrating, so the first client render
-// matches the server's HTML. preloadRoute never rejects.
-void preloadRoute(window.location.pathname).then(() => {
+// matches the server's HTML. Without the chunk, the text of the server stays
+// on the screen: React would remove it and show an error. Links still work.
+async function start(): Promise<void> {
+  const load = () => preloadRoute(window.location.pathname);
+  let failed = await load();
+  if (failed && root.hasChildNodes()) {
+    if (isStaleBundleError(failed.error as Error)) {
+      await new Promise((resolve) => setTimeout(resolve, isLeavingPage() ? LEAVING_MS : RETRY_MS));
+      failed = await load();
+      if (failed && isStaleBundleError(failed.error as Error) && reloadOnce()) return;
+    }
+    if (failed) return reportClientError('render', failed.error);
+  }
   if (dehydratedState !== undefined) {
     hydrateRoot(root, tree, { onRecoverableError: reportRecoverableError });
   } else {
     // SPA shell or prerendered snapshot: no server state to resume, mount fresh.
     createRoot(root).render(tree);
   }
-});
+}
+void start();

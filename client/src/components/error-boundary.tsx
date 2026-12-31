@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import { STALE_BUNDLE_RELOAD_GUARD_KEY, isStaleBundleError } from '@/lib/stale-bundle';
+import { STALE_BUNDLE_RELOAD_GUARD_KEY, isStaleBundleError, reloadOnce } from '@/lib/stale-bundle';
 import { isLeavingPage, LEAVING_MS } from '@/lib/leaving-page';
 import { reportClientError } from '@/lib/client-errors';
 
@@ -49,12 +49,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   private handleError(error: Error, info: ErrorInfo): void {
     // Stale-bundle errors are self-healing: reload once to fetch the new build.
-    // Guard with sessionStorage so a genuinely broken deploy can't reload-loop.
-    if (isStaleBundleError(error) && !sessionStorage.getItem(STALE_BUNDLE_RELOAD_GUARD_KEY)) {
-      sessionStorage.setItem(STALE_BUNDLE_RELOAD_GUARD_KEY, '1');
-      window.location.reload();
-      return;
-    }
+    if (isStaleBundleError(error) && reloadOnce()) return;
     console.error('Unhandled render error:', error, info.componentStack);
     reportClientError('render', error);
   }
