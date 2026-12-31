@@ -148,8 +148,9 @@ export function CohortsCard() {
       <CardHeader>
         <CardTitle>New accounts and activation</CardTitle>
         <CardDescription>
-          Activated: a finished scan within 7 days after the sign-up. A week starts on Monday (UTC).
-          The middle columns show where the account started.
+          Activated: a finished scan within 7 days after the sign-up. An account younger than 7 days
+          can still become activated. A week starts on Monday (UTC). The middle columns show where
+          the account started.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

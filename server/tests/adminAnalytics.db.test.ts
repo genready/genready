@@ -234,6 +234,7 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
           from(`https://${site}/y`, 's1'),
           from(`https://${site}/y`, 's2'),
           from(`https://${site}/y`, 's3', 'bot'),
+          from(`https://www2.${site}/y`, 's5'),
           from('https://genready.ai/blog', 's1'),
           from('https://www.genready.ai/blog', 's4'),
           // The way back from the sign-in with Google.
@@ -244,7 +245,10 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
           { type: 'signup', traffic: 'person', data: { source: site } },
           { type: 'signup', traffic: 'internal', data: { source: site } },
         );
-        expect(await sources()).toEqual([{ source: site, visitors: 2, scans: 1, signups: 1 }]);
+        expect(await sources()).toEqual([
+          { source: site, visitors: 2, scans: 1, signups: 1 },
+          { source: `www2.${site}`, visitors: 1, scans: 0, signups: 0 },
+        ]);
       });
 
       it('take the campaign before the site', async () => {

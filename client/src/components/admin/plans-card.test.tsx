@@ -52,6 +52,9 @@ describe('PlansCard', () => {
 
   it('shows the churn of this month, with a percentage only from 20 customers on', () => {
     expect(text).toContain('Lost this month|5 of 25 (20%)|');
+    expect(text).toContain(
+      'A customer who started and left in the same month is only in the first of the two numbers.',
+    );
     expect(render({ ...PLANS, customersAtMonthStart: 6 })).toContain('Lost this month|5 of 6|');
   });
 

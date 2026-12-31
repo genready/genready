@@ -96,7 +96,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
     query(m.sql`
       INSERT INTO app_events (user_id, session_id, event_type, event_data, traffic, created_at)
       VALUES (${id}, ${`${run}-s`}, ${type}, ${JSON.stringify(data)}::jsonb, ${traffic}, ${iso(at)})`);
-  const apiCall = (id: string, userAgent: string, at = Date.now()) =>
+  const apiCall = (id: string, userAgent: string | null, at = Date.now()) =>
     query(m.sql`
       INSERT INTO api_usage_log
         (user_id, endpoint, method, status_code, response_time_ms, user_agent, created_at)
@@ -281,7 +281,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       await event(user, 'share_link_copied', Date.now() - 31 * DAY_MS);
       await event(user, 'ai_bots_upgrade_prompt_seen');
       await apiCall(user, 'genready-mcp/1.2.0');
-      await apiCall(user, 'node');
+      await apiCall(user, null);
       await scan(user, Date.now());
       const after = await features();
       const more = Object.fromEntries(
@@ -300,7 +300,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
         fix_taken: [1, 1],
         pdf: [0, 1],
         agent_used: [1, 1],
-        // Since 2026-12-30 the MCP server has its own name.
+        // A client without a name is no agent.
         api: [1, 1],
         upgrade_prompt: [1, 1],
       });
@@ -311,6 +311,29 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       const row = list.find(({ id }) => id === user)!;
       expect([...row.channels].sort()).toEqual(['agent', 'api']);
       expect(Date.now() - Date.parse(row.lastActiveAt)).toBeLessThan(HOUR_MS);
+    });
+
+    // An invited person has no sign-up row, but uses features.
+    it('have as many accounts in the list as in the number', async () => {
+      const [invited, ours] = [await newUser({ via: 'invite' }), await newUser()];
+      await query(m.sql`DELETE FROM account_history WHERE user_id = ${invited}`);
+      internal.push(ours);
+      await event(invited, 'fix_taken');
+      await event(ours, 'fix_taken');
+      const list = await get<{ id: string }[]>('accounts?feature=fix_taken');
+      expect(list.map(({ id }) => id)).toContain(invited);
+      expect(list.map(({ id }) => id)).not.toContain(ours);
+      expect(list).toHaveLength((await features()).fix_taken.accounts30);
+    });
+
+    // Until 2026-12-29 the MCP server had the name of Node.
+    it('take a call with the name "node" for an agent only before 2026-12-30', async () => {
+      const user = await newUser();
+      const before = await features();
+      await apiCall(user, 'node');
+      const after = await features();
+      expect(after.api.accounts30 - before.api.accounts30).toBe(1);
+      expect(after.agent_used).toEqual(before.agent_used);
     });
 
     it('are in the order of the table, also with 0 accounts', async () => {

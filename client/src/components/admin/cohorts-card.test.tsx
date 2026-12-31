@@ -81,6 +81,7 @@ describe('CohortsCard', () => {
 
   it('says what activated means', () => {
     expect(start).toContain('a finished scan within 7 days');
+    expect(start).toContain('An account younger than 7 days can still become activated.');
   });
 
   it('shows no zero while it loads', () => {

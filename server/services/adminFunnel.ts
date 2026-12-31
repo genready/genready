@@ -102,7 +102,7 @@ export async function getSources(days: number): Promise<SourceRow[]> {
   const { rows } = await db.execute(sql`
     with views as (
       select session_id, created_at, coalesce(${campaign},
-        substring(event_data->>'referrer' from '^https?://(?:www\.)?([^/:?#]+)')) as source
+        substring(event_data->>'referrer' from '^https?://(?:www\\.)?([^/:?#]+)')) as source
       from app_events
       where event_type = 'page_view' and traffic = 'person' and created_at >= ${since}
     ),

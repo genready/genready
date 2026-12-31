@@ -73,6 +73,7 @@ describe('FunnelCard', () => {
       ...['news.example', '12', '5', '1'],
       ...['utm:mail', '3', '0', '0'],
     ]);
+    expect(render(FUNNEL)).toContain('A visitor who came directly is in no row.');
     expect(render(FUNNEL, [])).toContain('No visitor came from another site yet.');
   });
 

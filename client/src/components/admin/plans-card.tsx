@@ -130,8 +130,9 @@ export function PlansCard() {
       <CardHeader>
         <CardTitle>Plans and churn</CardTitle>
         <CardDescription>
-          A customer has paid at least once. The month starts on the first day (UTC), and the lost
-          customers are compared with the customers of that day.
+          A customer has paid at least once. "Lost this month" compares the customers who left with
+          the customers of the first day of the month (UTC). A customer who started and left in the
+          same month is only in the first of the two numbers.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

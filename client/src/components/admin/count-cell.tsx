@@ -1,4 +1,4 @@
-import type { JSX, ReactNode } from 'react';
+import type { JSX } from 'react';
 import { MIN_FOR_PERCENT } from '@shared/analyticsEvents';
 
 export const NUMBER_CELL = 'pl-4 text-right tabular-nums';
@@ -11,10 +11,10 @@ export function CountButton({
   children = count,
 }: {
   count: number;
-  /** For a screen reader: what the list shows. */
+  /** What the list shows. */
   label?: string;
   onOpen?: () => void;
-  children?: ReactNode;
+  children?: string | number;
 }): JSX.Element {
   if (!onOpen || count === 0) return <>{children}</>;
   return (
@@ -22,6 +22,7 @@ export function CountButton({
       type="button"
       onClick={onOpen}
       title={label}
+      aria-label={label && `${children}. ${label}`}
       className="rounded underline decoration-slate-400 underline-offset-2 hover:decoration-slate-900"
     >
       {children}

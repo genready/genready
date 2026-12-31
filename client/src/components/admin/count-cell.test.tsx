@@ -15,6 +15,8 @@ describe('CountCell', () => {
   it('is a button only when it opens a list', () => {
     expect(renderToString(<CountCell k={1} n={5} />)).not.toContain('<button');
     expect(renderToString(<CountCell k={1} n={5} onOpen={() => {}} />)).toContain('<button');
+    const named = renderToString(<CountCell k={1} n={5} label="Show the week" onOpen={() => {}} />);
+    expect(named).toContain('aria-label="1 of 5. Show the week"');
     // An empty list is not worth a click.
     expect(renderToString(<CountCell k={0} n={5} onOpen={() => {}} />)).not.toContain('<button');
   });

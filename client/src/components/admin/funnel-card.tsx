@@ -100,6 +100,7 @@ function Sources() {
   return (
     <div className="text-sm">
       <h3 className="mb-1 font-semibold">Sources</h3>
+      <p className="mb-2 text-slate-500">A visitor who came directly is in no row.</p>
       {isError && <p className="text-red-600">Could not load the sources.</p>}
       {data?.length === 0 && (
         <p className="text-slate-500">No visitor came from another site yet.</p>

@@ -150,22 +150,29 @@ interface Account {
   firstAgent: number | null;
 }
 
-/** The accounts that started from `since` on, the newest first. A deleted one has no ID. */
-async function readAccounts(since: Date): Promise<Account[]> {
+/** The sign-ups from `since` on. The row of a deleted account has no user. */
+const signups = (since: Date) => sql`
+  select id, user_id, created_at from account_history
+  where kind = 'signup' and not internal and created_at >= ${at(since)}`;
+
+/** `starts` has id, user_id and created_at. The newest first. A deleted account has no ID. */
+async function readAccounts(starts: SQL): Promise<Account[]> {
   const isCustomer = await notOurs();
   return rowsOf<Account>(sql`
+    with starts as (${starts}),
+    own as (select user_id from starts)
     select h.user_id as id, u.email, u.plan, u.created_via as "createdVia",
       ${ms(sql`h.created_at`)} as "signedUp",
       ${ms(sql`s.at`)} as "firstScan",
       ${ms(sql`a.at`)} as "firstAgent"
-    from account_history h
+    from starts h
     left join users u on u.id = h.user_id
     left join (
-      select user_id, min(at) as at from (${PAGE_SCANS} union all ${SITE_SCANS}) scans group by user_id
+      select user_id, min(at) as at from (${PAGE_SCANS} union all ${SITE_SCANS}) scans
+      where user_id in (select user_id from own) group by user_id
     ) s on s.user_id = h.user_id
     left join (${firstAgents()}) a on a.user_id = h.user_id
-    where h.kind = 'signup' and not h.internal and h.created_at >= ${at(since)}
-      and (h.user_id is null or ${isCustomer(sql`h.user_id`)})
+    where h.user_id is null or ${isCustomer(sql`h.user_id`)}
     order by h.created_at desc, h.id desc`);
 }
 
@@ -230,7 +237,7 @@ export async function getCohorts(weeks: number): Promise<CohortRow[]> {
   const thisWeek = weekStart(Date.now());
   const since = new Date(thisWeek - (weeks - 1) * WEEK_MS);
   const [accounts, seen] = await Promise.all([
-    readAccounts(since),
+    readAccounts(signups(since)),
     rowsOf<ActiveWeek>(sql`
       select distinct user_id as "userId", channel,
         ${ms(sql`date_trunc('week', at at time zone 'utc') at time zone 'utc'`)} as week
@@ -279,7 +286,10 @@ const FEATURES: Record<string, Feature> = {
     used: (since) =>
       sql`${events(since, 'mcp_tool_call')} union all ${apiCalls(since, IS_AGENT_CALL)}`,
   },
-  api: { label: 'Used the API', used: (since) => apiCalls(since, sql`not ${IS_AGENT_CALL}`) },
+  api: {
+    label: 'Used the API',
+    used: (since) => apiCalls(since, sql`${IS_AGENT_CALL} is not true`),
+  },
   scheduled: {
     label: 'Set up a scheduled scan',
     used: () => sql`select user_id, created_at as at from scheduled_scans`,
@@ -411,18 +421,24 @@ export async function getPlansView(): Promise<PlansView> {
   };
 }
 
+/** The accounts that used a feature in 30 days, as getFeatureUse counts them: also without a sign-up row. */
+function featureUsers(id: string): SQL {
+  const since = daysAgo(30);
+  return sql`
+    select id, id as user_id, created_at from users
+    where id in (select user_id from (${FEATURES[id].used(since)}) used where at >= ${at(since)})`;
+}
+
 /** The accounts behind a number, the newest first. A deleted account has no row. */
 export async function getAccounts(filter: AccountFilter): Promise<AccountRow[]> {
   const start = filter.week ? Date.parse(`${filter.week}T00:00:00Z`) : 0;
-  const all = await readAccounts(new Date(start));
-  const users = filter.feature && (await featureUsers(filter.feature));
-  const accounts = all
+  const starts = filter.feature ? featureUsers(filter.feature) : signups(new Date(start));
+  const accounts = (await readAccounts(starts))
     .filter(
       (account) =>
         account.id !== null &&
         (!filter.week || weekStart(account.signedUp) === start) &&
-        (filter.activated === undefined || isActivated(account) === filter.activated) &&
-        (!users || users.has(account.id)),
+        (filter.activated === undefined || isActivated(account) === filter.activated),
     )
     .slice(0, MAX_ACCOUNTS);
   if (accounts.length === 0) return [];
@@ -446,14 +462,4 @@ export async function getAccounts(filter: AccountFilter): Promise<AccountRow[]> 
       channels: own.map((row) => row.channel),
     };
   });
-}
-
-/** The accounts that used a feature in 30 days, as getFeatureUse counts them. */
-async function featureUsers(id: string): Promise<Set<string>> {
-  if (!isFeature(id)) return new Set();
-  const since = daysAgo(30);
-  const rows = await rowsOf<{ userId: string }>(sql`
-    select distinct user_id as "userId" from (${FEATURES[id].used(since)}) used
-    where at >= ${at(since)}`);
-  return new Set(rows.map((row) => row.userId));
 }
