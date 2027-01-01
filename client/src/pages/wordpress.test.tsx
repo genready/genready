@@ -69,6 +69,20 @@ describe('WordPress page', () => {
     expect(order).toEqual([...order].sort((x, y) => x - y));
   });
 
+  it('says how to fix a problem, and shows the site issues as a part of the paid plans', () => {
+    expect(part('Scan, see what is wrong, fix it', 'What you get without an account')).toContain(
+      'Most content and crawlability problems also say how to fix them.',
+    );
+    const paid = part('Fixes with a paid plan', 'Also included: see which AI bots visit your site');
+    expect(paid).toContain('The problems of your whole site');
+    expect(paid).toContain('you can scan the whole site once a week');
+    expect(paid).toContain('on genready.ai');
+    expect(paid).not.toContain('GenReady also scans');
+    const sent = part('What the plugin sends, and when', 'For agencies');
+    expect(sent).toContain('The "Site issues" tab, when you open it or click "Refresh"');
+    expect(sent).toContain('A request for the last site scan, with the key of your site.');
+  });
+
   it('has the same title and description in the browser and on the server', () => {
     const source = readFileSync('client/src/pages/wordpress.tsx', 'utf8');
     const meta = staticPageMeta('/wordpress');
@@ -154,8 +168,8 @@ describe('WordPress page', () => {
     }
   });
 
-  it('describes version 1.4.2 of the plugin', () => {
-    expect(text).toContain('Version 1.4.2');
+  it('describes version 1.5.0 of the plugin', () => {
+    expect(text).toContain('Version 1.5.0');
     expect(text).toContain('tested up to 7.2');
     expect(text).toContain('"Check AI readiness"');
     expect(text).not.toContain('Check this page');
