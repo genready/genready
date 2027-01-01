@@ -158,9 +158,10 @@ export default function Bot() {
             <h2>What we keep, and what we may do with it</h2>
             <p>
               We keep what the checks found, for example whether your robots.txt blocks AI search
-              crawlers, and the contact details your site prints in public. If we find a clear
-              technical problem, we may write to you about it. We send one message and at most one
-              reminder. Reply "stop" and we do not write again.
+              crawlers. We also keep business contact details that your site prints in public, or
+              that we get from a provider of business contact data. If we find a clear technical
+              problem, we may write to you about it. We send one message and at most one follow-up,
+              which can include an offer. Reply "stop" and we do not write again.
             </p>
 
             <h2>Block it</h2>
