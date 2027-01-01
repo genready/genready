@@ -51,10 +51,29 @@ export interface VectorConsensusResult {
 }
 
 /**
+ * The longest text for one embedding, in characters. bge-m3 refuses the whole
+ * request when one text has more than 8192 tokens.
+ */
+const MAX_CHUNK_CHARS = 2000;
+
+/** Splits a text that is too long: between two words if possible, else at the limit. */
+function splitLongText(text: string): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > MAX_CHUNK_CHARS) {
+    const space = rest.lastIndexOf(' ', MAX_CHUNK_CHARS - 1);
+    const end = space > 0 ? space + 1 : MAX_CHUNK_CHARS;
+    parts.push(rest.slice(0, end));
+    rest = rest.slice(end);
+  }
+  return [...parts, rest];
+}
+
+/**
  * Chunk plain body text into semantically coherent pieces:
  * 1. Split by double newline (\n\n) into paragraphs
  * 2. Merge tiny chunks (< 80 chars) with the next one
- * 3. If a chunk > 2000 chars, split by sentence boundary
+ * 3. If a chunk > 2000 chars, split by sentence boundary, and a longer sentence between words
  * 4. Take up to 20 chunks maximum
  */
 function chunkText(bodyText: string): string[] {
@@ -83,14 +102,14 @@ function chunkText(bodyText: string): string[] {
   // Step 3: Split chunks > 2000 chars by sentence boundary
   const chunks: string[] = [];
   for (const chunk of merged) {
-    if (chunk.length <= 2000) {
+    if (chunk.length <= MAX_CHUNK_CHARS) {
       chunks.push(chunk);
     } else {
       // Split by sentence boundaries
-      const sentences = chunk.split(/(?<=\. )|(?<=! )|(?<=\? )/);
+      const sentences = chunk.split(/(?<=\. )|(?<=! )|(?<=\? )/).flatMap(splitLongText);
       let sub = '';
       for (const sentence of sentences) {
-        if ((sub + sentence).length > 2000 && sub) {
+        if ((sub + sentence).length > MAX_CHUNK_CHARS && sub) {
           chunks.push(sub.trim());
           sub = sentence;
         } else {
@@ -271,7 +290,7 @@ export async function calculateVectorConsensus(
     }
 
     // Batch: anchor first, then all chunks
-    const inputs = [anchor, ...chunks];
+    const inputs = [anchor.slice(0, MAX_CHUNK_CHARS), ...chunks];
 
     const { embeddings, model, error } = await fetchEmbeddings(inputs);
     if (!embeddings) {

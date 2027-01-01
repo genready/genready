@@ -48,7 +48,12 @@ function CloudFooter() {
           ))}
         </div>
 
-        <p className="border-t border-slate-100 pt-6 text-sm text-slate-500">
+        {/* The clock of a browser can be in another year than the server. Without this
+            mark, React then drops the whole page of the server and draws it again. */}
+        <p
+          className="border-t border-slate-100 pt-6 text-sm text-slate-500"
+          suppressHydrationWarning
+        >
           © {new Date().getFullYear()} GenReady. All rights reserved.
         </p>
       </div>
