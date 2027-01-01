@@ -69,9 +69,9 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
       'Check every client site for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
   },
   '/wordpress': {
-    title: 'GenReady for WordPress | AI Search & Agent Readiness Plugin',
+    title: 'AI Bot Tracker for WordPress | Free Plugin by GenReady',
     description:
-      'See how AI search engines and agents read your WordPress pages. Free score inside WordPress, no account needed. Fixes for robots.txt, llms.txt and JSON-LD with preview, Apply and Undo.',
+      'See which AI bots visit your WordPress site, which pages they open, and which ones your security plugin blocks. Free, and you need no account.',
   },
   '/blog': {
     title: 'Blog | GenReady',

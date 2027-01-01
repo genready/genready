@@ -31,9 +31,13 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.4.0). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.4.1). */
 
 const FREE_FEATURES = [
+  {
+    title: 'Which AI bots visit your site, and which ones does it refuse?',
+    body: 'The "AI bots" tab shows which AI bots came to your site in the last 30 days, how often, and when each one came last. Open a bot to see its pages. The tab also finds bots that a security plugin or a rule on your server refuses without telling you, and says what you can change.',
+  },
   {
     title: 'A score for any public page',
     body: 'Pick a page on your site and get its AI readiness score, with the Content, Crawlability and Agents scores.',
@@ -49,10 +53,6 @@ const FREE_FEATURES = [
   {
     title: '3 scans a day for each site',
     body: 'Without an account, the plugin can show a result for 30 days.',
-  },
-  {
-    title: 'Which AI bots visit your site, and which ones does it refuse?',
-    body: 'The "AI bots" tab shows which AI bots came to your site in the last 30 days, how often, and when each one came last. Open a bot to see its pages. The tab also finds bots that a security plugin or a rule on your server refuses without telling you, and says what you can change.',
   },
 ] as const;
 
@@ -123,7 +123,7 @@ const REQUIREMENTS = [
   { label: 'WordPress', value: '6.5 or newer, tested up to 7.2' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.4.0' },
+  { label: 'Version', value: '1.4.1' },
 ] as const;
 
 const FAQS = [
@@ -217,9 +217,9 @@ export default function WordPressPlugin() {
 
   useEffect(() => {
     setPageSEO({
-      title: 'GenReady for WordPress | AI Search & Agent Readiness Plugin',
+      title: 'AI Bot Tracker for WordPress | Free Plugin by GenReady',
       description:
-        'See how AI search engines and agents read your WordPress pages. Free score inside WordPress, no account needed. Fixes for robots.txt, llms.txt and JSON-LD with preview, Apply and Undo.',
+        'See which AI bots visit your WordPress site, which pages they open, and which ones your security plugin blocks. Free, and you need no account.',
       path: '/wordpress',
     });
   }, []);
@@ -247,11 +247,12 @@ export default function WordPressPlugin() {
                 WordPress plugin
               </span>
               <h1 className="text-4xl md:text-5xl lg:text-[3.4rem] font-bold text-slate-900 mb-5 tracking-tight leading-[1.08]">
-                GenReady – AI Search &amp; Agent Readiness
+                See which AI bots visit your WordPress site, and which ones get blocked
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
-                See how AI search engines and agents read your pages. Get a free score inside
-                WordPress. No account needed.
+                GenReady counts the visits of 17 AI and search bots, including ChatGPT, Claude,
+                Perplexity and Googlebot. It finds the ones your security plugin refuses, and shows
+                what AI crawlers can read on your pages. Free, no account needed.
               </p>
             </m.div>
 
@@ -273,9 +274,9 @@ export default function WordPressPlugin() {
               transition={{ duration: 0.6, delay: 0.3 }}
             >
               {[
+                { v: '17', l: 'AI and search bots' },
                 { v: '3', l: 'free scans a day for each site' },
                 { v: '0', l: 'scripts or cookies added to your public pages' },
-                { v: '2', l: 'robots.txt parsers check each change' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-blue-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
@@ -297,7 +298,8 @@ export default function WordPressPlugin() {
             <SectionHeading id="free">What you get without an account</SectionHeading>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
               Install the plugin, open Settings → GenReady and click &quot;Check AI readiness&quot;.
-              You see the score inside WordPress.
+              You see the score inside WordPress. To count the bots, open the &quot;AI bots&quot;
+              tab and click &quot;Turn on&quot;.
             </p>
             <div className="grid gap-4 md:grid-cols-2">
               {FREE_FEATURES.map((f, i) => (
@@ -309,6 +311,22 @@ export default function WordPressPlugin() {
                 >
                   <h3 className="text-lg font-bold text-slate-900 mb-2">{f.title}</h3>
                   <p className="text-[15px] text-slate-600 leading-relaxed">{f.body}</p>
+                  {i === 0 && (
+                    <figure className="mt-6">
+                      <img
+                        src="/images/wordpress-ai-bots.webp"
+                        alt="The AI bots tab in WordPress: ChatGPT, Claude, Apple, OpenAI, Perplexity, GPTBot, Googlebot and Bingbot, each with its last visit, its number of visits and a bar for each day"
+                        width="1098"
+                        height="650"
+                        loading="lazy"
+                        decoding="async"
+                        className="h-auto w-full rounded-lg border border-slate-200"
+                      />
+                      <figcaption className="mt-2 text-sm text-slate-600">
+                        The &quot;AI bots&quot; tab on a test site with example numbers.
+                      </figcaption>
+                    </figure>
+                  )}
                 </div>
               ))}
             </div>
