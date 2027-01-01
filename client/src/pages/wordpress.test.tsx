@@ -34,10 +34,11 @@ describe('WordPress page', () => {
   it('shows the "AI bots" check as a free feature, with its limits', () => {
     const free = part('What you get without an account', 'A free account in one click');
     for (const sentence of [
-      'Which AI bots does your site refuse?',
+      'Which AI bots visit your site, and which ones does it refuse?',
+      'came to your site in the last 30 days',
       'is off until an administrator turns it on',
       'It does not work on a multisite network.',
-      'It does not count a visit that a page cache answers before WordPress starts.',
+      'It does not see a visit that a page cache answers before WordPress starts, so the numbers can be too low on a site with a page cache.',
       'It cannot see a refusal by your host or by Cloudflare',
     ]) {
       expect(free).toContain(sentence);
@@ -83,8 +84,8 @@ describe('WordPress page', () => {
     }
   });
 
-  it('describes version 1.3.1 of the plugin', () => {
-    expect(text).toContain('Version 1.3.1');
+  it('describes version 1.4.0 of the plugin', () => {
+    expect(text).toContain('Version 1.4.0');
     expect(text).toContain('tested up to 7.2');
     expect(text).toContain('"Check AI readiness"');
     expect(text).not.toContain('Check this page');

@@ -31,7 +31,7 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.3.1). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.4.0). */
 
 const FREE_FEATURES = [
   {
@@ -51,8 +51,8 @@ const FREE_FEATURES = [
     body: 'Without an account, the plugin can show a result for 30 days.',
   },
   {
-    title: 'Which AI bots does your site refuse?',
-    body: 'A security plugin or a rule on your server can refuse ChatGPT, Claude or Google without telling you. The "AI bots" tab shows which bots your site refuses and what you can change. When the plugin can tell, it also names what refuses them.',
+    title: 'Which AI bots visit your site, and which ones does it refuse?',
+    body: 'The "AI bots" tab shows which AI bots came to your site in the last 30 days, how often, and when each one came last. Open a bot to see its pages. The tab also finds bots that a security plugin or a rule on your server refuses without telling you, and says what you can change.',
   },
 ] as const;
 
@@ -123,7 +123,7 @@ const REQUIREMENTS = [
   { label: 'WordPress', value: '6.5 or newer, tested up to 7.2' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.3.1' },
+  { label: 'Version', value: '1.4.0' },
 ] as const;
 
 const FAQS = [
@@ -316,9 +316,9 @@ export default function WordPressPlugin() {
               The &quot;AI bots&quot; check is off until an administrator turns it on. It then
               counts the visits of 17 known AI and search bots, and the counts stay in your
               WordPress database. The check has limits. It does not work on a multisite network. It
-              does not count a visit that a page cache answers before WordPress starts. It cannot
-              see a refusal by your host or by Cloudflare, because that visit never reaches
-              WordPress.
+              does not see a visit that a page cache answers before WordPress starts, so the numbers
+              can be too low on a site with a page cache. It cannot see a refusal by your host or by
+              Cloudflare, because that visit never reaches WordPress.
             </p>
           </div>
         </section>
