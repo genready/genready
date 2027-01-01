@@ -10,12 +10,12 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { limitedList } from '@shared/limitedList';
-import { getEntitlements } from '@shared/plans';
 import { apiError, apiRateLimited, apiResponse, zodIssueDetails } from '../utils/apiResponse';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
 import { errorKind, errorText } from '../utils/logSafeError';
 import { reportOutcome } from '../utils/reportOutcome';
 import { transformReportForApi } from '../utils/apiResponseTransformer';
+import { apiReportEntitlements } from '../services/entitlementService';
 import { gateApiReport } from '../utils/apiResponseGating';
 import { buildAiView } from '../utils/aiView';
 import { validateURL } from '../utils/urlSecurity';
@@ -190,11 +190,11 @@ router.get('/wp/scans/:scanId', wpReadLimiter, async (req: Request, res: Respons
     if (outcome.kind === 'pending') {
       return apiResponse(res, 202, { reportId: report.id, status: outcome.status });
     }
-    // No account, so no finding state; the Free gate applies.
+    // No account, so no finding state. The gate of a Free key applies: the fix list is open, as on the website.
     const gated = gateApiReport(
       report,
       transformReportForApi(report, 'full'),
-      getEntitlements('free'),
+      apiReportEntitlements('free'),
     );
     return apiResponse(res, 200, { ...gated, aiView: buildAiView(report, issuerUrl()) });
   } catch (error) {
