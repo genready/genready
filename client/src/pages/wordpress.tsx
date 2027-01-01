@@ -59,7 +59,7 @@ const FREE_FEATURES = [
   },
   {
     title: 'Findings',
-    body: 'A list of findings that tells you what to fix, and why. In the WordPress editor, you see it next to your text.',
+    body: 'A list of findings that tells you what to fix, and why. You see it in the WordPress editor too.',
   },
   {
     title: '3 scans a day for each site',
