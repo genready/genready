@@ -69,9 +69,9 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
       'Check every client site for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
   },
   '/wordpress': {
-    title: 'AI Bot Tracker for WordPress | Free Plugin by GenReady',
+    title: 'Get Your WordPress Site Cited by ChatGPT | GenReady Plugin',
     description:
-      'See which AI bots visit your WordPress site, which pages they open, and which ones your security plugin blocks. Free, and you need no account.',
+      'Scan your WordPress pages for AI search, see what keeps ChatGPT, Claude and Perplexity from citing them, and fix it. Free scan, no account needed.',
   },
   '/blog': {
     title: 'Blog | GenReady',
