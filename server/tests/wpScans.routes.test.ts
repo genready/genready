@@ -398,11 +398,9 @@ describe('GET /api/v1/wp/scans/:scanId', () => {
     });
     const res = await read(id, `Bearer ${token}`);
     expect(res.status).toBe(200);
-    expect(res.body.data.locked).toEqual(
-      expect.arrayContaining(['recommendations', 'fixChecklist']),
-    );
-    expect(res.body.data.fixChecklist).toBeNull();
-    expect(res.body.data.recommendations).toEqual([]);
+    // The fix list is open, as on the website. The text that we extract from the page stays paid.
+    expect(res.body.data.locked).toEqual(['contentDetail']);
+    expect(res.body.data.fixChecklist).not.toBeNull();
     expect(res.body.data.aiView).toMatchObject({
       screenshotUrl: 'https://genready.ai/uploads/screenshots/a.png',
       markdown: '# Pricing',
