@@ -1,12 +1,8 @@
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { and, gte, isNotNull, lt, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { countUsersByPlan } from '@shared/plans';
 import { db } from '../db';
-import { appEvents } from '@shared/schemas/analytics';
-import { users } from '@shared/schemas/auth';
-import { analysisReports } from '@shared/schemas/reports';
 import {
   authenticateToken,
   optionalAuthenticateToken,
@@ -21,7 +17,6 @@ import {
   trackEvent,
 } from '../services/analyticsService';
 import {
-  COHORT_WEEKS,
   RETURN_EXACT_FROM,
   getAccounts,
   getCohorts,
@@ -31,6 +26,7 @@ import {
 } from '../services/accountInsights';
 import { getAccountTimeline } from '../services/accountTimeline';
 import { getFunnel, getSources } from '../services/adminFunnel';
+import { getOverview } from '../services/adminOverview';
 import { userScope, whoOf } from '../services/realUsers';
 import { visitorOf } from '../services/visitor';
 import { isBrowserEvent, pickEventData } from '@shared/analyticsEvents';
@@ -38,14 +34,11 @@ import { checkHelpEventData } from '@shared/helpEvents';
 import { pickUtm } from '@shared/utm';
 import { recordedAddress, recordedPath } from '@shared/pageAddress';
 import { redactSecretPathsDeep } from '@shared/redactSecretPath';
+import { inPeriod, periodOf, type Period } from '../utils/analyticsPeriod';
 import { getClientIpKey } from '../utils/clientIpKey';
 import { errorKind } from '../utils/logSafeError';
 
 const router = Router();
-
-/** The window of the funnel and of the sources, in days. */
-const FUNNEL_DAYS = 30;
-const MCP_TOOL_DAYS = 30;
 
 const eventsLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -109,251 +102,6 @@ router.post(
 );
 
 router.get(
-  '/api/admin/analytics/overview',
-  authenticateToken as any,
-  requireAdmin as any,
-  async (req, res: Response) => {
-    try {
-      const scope = await userScope(whoOf(req.query.who));
-      const account = scope.account(sql`${users.id}`);
-      const scan = scope.scan({
-        userId: sql`${analysisReports.userId}`,
-        createdAt: sql`${analysisReports.createdAt}`,
-      });
-      const [
-        totalUsersRow,
-        totalReportsRow,
-        reportsTodayRow,
-        reportsWeekRow,
-        reportsMonthRow,
-        signupsTodayRow,
-        signupsWeekRow,
-        signupsMonthRow,
-        activeTodayRow,
-        activeWeekRow,
-        planRows,
-        topDomainRows,
-        authMethodRows,
-        scanResultRow,
-        usersYesterdayRow,
-        reportsYesterdayRow,
-      ] = await Promise.all([
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(users)
-          .where(account),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(analysisReports)
-          .where(scan),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(analysisReports)
-          .where(and(scan, sql`${analysisReports.createdAt} >= date_trunc('day', now())`)),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(analysisReports)
-          .where(and(scan, sql`${analysisReports.createdAt} >= now() - interval '7 days'`)),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(analysisReports)
-          .where(and(scan, sql`${analysisReports.createdAt} >= now() - interval '30 days'`)),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(users)
-          .where(and(account, sql`${users.createdAt} >= date_trunc('day', now())`)),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(users)
-          .where(and(account, sql`${users.createdAt} >= now() - interval '7 days'`)),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(users)
-          .where(and(account, sql`${users.createdAt} >= now() - interval '30 days'`)),
-        db
-          .select({ count: sql<number>`count(distinct ${appEvents.userId})::int` })
-          .from(appEvents)
-          .where(
-            and(
-              isNotNull(appEvents.userId),
-              scope.account(sql`${appEvents.userId}`),
-              sql`${appEvents.createdAt} >= date_trunc('day', now())`,
-            ),
-          ),
-        db
-          .select({ count: sql<number>`count(distinct ${appEvents.userId})::int` })
-          .from(appEvents)
-          .where(
-            and(
-              isNotNull(appEvents.userId),
-              scope.account(sql`${appEvents.userId}`),
-              sql`${appEvents.createdAt} >= now() - interval '7 days'`,
-            ),
-          ),
-        db
-          .select({ plan: users.plan, count: sql<number>`count(*)::int` })
-          .from(users)
-          .where(account)
-          .groupBy(users.plan),
-        db
-          .select({
-            domain: sql<string>`split_part(regexp_replace(${analysisReports.url}, '^https?://', ''), '/', 1)`,
-            count: sql<number>`count(*)::int`,
-          })
-          .from(analysisReports)
-          .where(scan)
-          .groupBy(
-            sql`split_part(regexp_replace(${analysisReports.url}, '^https?://', ''), '/', 1)`,
-          )
-          .orderBy(sql`count(*) desc`)
-          .limit(10),
-        db
-          .select({
-            method: sql<string>`case when ${users.googleId} is not null then 'google' else 'password' end`,
-            count: sql<number>`count(*)::int`,
-          })
-          .from(users)
-          .where(account)
-          .groupBy(sql`case when ${users.googleId} is not null then 'google' else 'password' end`),
-        db
-          .select({
-            complete: sql<number>`count(*) filter (where ${analysisReports.status} = 'complete')::int`,
-            failed: sql<number>`count(*) filter (where ${analysisReports.status} = 'failed')::int`,
-          })
-          .from(analysisReports)
-          .where(and(sql`${analysisReports.createdAt} >= now() - interval '30 days'`, scan)),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(users)
-          .where(
-            and(
-              account,
-              gte(users.createdAt, sql`date_trunc('day', now()) - interval '1 day'`),
-              lt(users.createdAt, sql`date_trunc('day', now())`),
-            ),
-          ),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(analysisReports)
-          .where(
-            and(
-              scan,
-              gte(analysisReports.createdAt, sql`date_trunc('day', now()) - interval '1 day'`),
-              lt(analysisReports.createdAt, sql`date_trunc('day', now())`),
-            ),
-          ),
-      ]);
-
-      const planDistribution = countUsersByPlan(planRows);
-
-      const authMethodSplit = { google: 0, password: 0 };
-      for (const row of authMethodRows) {
-        if (row.method === 'google') authMethodSplit.google = row.count;
-        if (row.method === 'password') authMethodSplit.password = row.count;
-      }
-
-      const { complete = 0, failed = 0 } = scanResultRow[0] ?? {};
-      const finished = complete + failed;
-
-      return res.json({
-        totalUsers: totalUsersRow[0]?.count || 0,
-        totalReports: totalReportsRow[0]?.count || 0,
-        reportsToday: reportsTodayRow[0]?.count || 0,
-        reportsThisWeek: reportsWeekRow[0]?.count || 0,
-        reportsThisMonth: reportsMonthRow[0]?.count || 0,
-        signupsToday: signupsTodayRow[0]?.count || 0,
-        signupsThisWeek: signupsWeekRow[0]?.count || 0,
-        signupsThisMonth: signupsMonthRow[0]?.count || 0,
-        activeUsersToday: activeTodayRow[0]?.count || 0,
-        activeUsersThisWeek: activeWeekRow[0]?.count || 0,
-        usersDailyChange: (signupsTodayRow[0]?.count || 0) - (usersYesterdayRow[0]?.count || 0),
-        reportsDailyChange: (reportsTodayRow[0]?.count || 0) - (reportsYesterdayRow[0]?.count || 0),
-        planDistribution,
-        topDomains: topDomainRows,
-        authMethodSplit,
-        scanSuccessRate: finished > 0 ? Number(((complete / finished) * 100).toFixed(1)) : null,
-      });
-    } catch (error) {
-      console.error('Error fetching analytics overview:', error);
-      return res.status(500).json({ message: 'Failed to fetch analytics overview' });
-    }
-  },
-);
-
-router.get(
-  '/api/admin/analytics/timeseries',
-  authenticateToken as any,
-  requireAdmin as any,
-  async (req, res: Response) => {
-    try {
-      const metric = typeof req.query.metric === 'string' ? req.query.metric : 'signups';
-      const period = typeof req.query.period === 'string' ? req.query.period : 'day';
-      const days = Math.min(parseInt(String(req.query.days || '30'), 10) || 30, 365);
-
-      if (!['signups', 'reports', 'active_users'].includes(metric))
-        return res.status(400).json({ message: 'Invalid metric' });
-      if (!['day', 'week', 'month'].includes(period))
-        return res.status(400).json({ message: 'Invalid period' });
-
-      const scope = await userScope(whoOf(req.query.who));
-      const bucket = period === 'week' ? 'week' : period === 'month' ? 'month' : 'day';
-      // Each bucket value is a new bind parameter, so Postgres cannot match a
-      // repeated date_trunc() in GROUP BY to the one in SELECT. Group and sort
-      // by the first output column, the 'YYYY-MM-DD' text, instead.
-
-      let query;
-      if (metric === 'signups') {
-        query = db.execute(sql`
-        select date_trunc(${bucket}, created_at)::date::text as date, count(*)::int as value
-        from users
-        where created_at >= now() - (${days} || ' days')::interval and ${scope.account(sql`id`)}
-        group by 1
-        order by 1
-      `);
-      } else if (metric === 'reports') {
-        query = db.execute(sql`
-        select date_trunc(${bucket}, created_at)::date::text as date, count(*)::int as value
-        from analysis_reports r
-        where created_at >= now() - (${days} || ' days')::interval
-          and ${scope.scan({ userId: sql`r.user_id`, createdAt: sql`r.created_at` })}
-        group by 1
-        order by 1
-      `);
-      } else {
-        query = db.execute(sql`
-        select date_trunc(${bucket}, created_at)::date::text as date, count(distinct user_id)::int as value
-        from app_events
-        where created_at >= now() - (${days} || ' days')::interval
-          and user_id is not null and ${scope.account(sql`user_id`)}
-        group by 1
-        order by 1
-      `);
-      }
-
-      const rows = await query;
-      return res.json((rows as any).rows || []);
-    } catch (error) {
-      console.error('Error fetching analytics timeseries:', error);
-      return res.status(500).json({ message: 'Failed to fetch analytics timeseries' });
-    }
-  },
-);
-
-router.get(
-  '/api/admin/analytics/funnel',
-  authenticateToken as any,
-  requireAdmin as any,
-  async (_req, res: Response) => {
-    try {
-      return res.json(await getFunnel(FUNNEL_DAYS));
-    } catch (error) {
-      console.error('Error fetching analytics funnel:', error);
-      return res.status(500).json({ message: 'Failed to fetch analytics funnel' });
-    }
-  },
-);
-
-router.get(
   '/api/admin/analytics/top-pages',
   authenticateToken as any,
   requireAdmin as any,
@@ -377,22 +125,32 @@ router.get(
   },
 );
 
-/** The numbers of accounts, each for one card of the admin page. */
-const ACCOUNT_NUMBERS: Record<string, () => Promise<unknown>> = {
-  cohorts: async () => ({ exactFrom: RETURN_EXACT_FROM, rows: await getCohorts(COHORT_WEEKS) }),
+/** The numbers of a period (shared/analyticsPeriod.ts), each for one part of the admin page. */
+const NUMBERS: Record<string, (period: Period, query: Request['query']) => Promise<unknown>> = {
+  overview: (period, query) => getOverview(period, whoOf(query.who)),
+  funnel: getFunnel,
+  sources: getSources,
+  cohorts: async (period) => ({
+    exactFrom: RETURN_EXACT_FROM,
+    ...(await getCohorts(period)),
+  }),
   features: getFeatureUse,
   plans: getPlansView,
-  sources: () => getSources(FUNNEL_DAYS),
+  'mcp-tools': async (period) => ({ tools: await getMcpToolInsights(period) }),
+  // The errors of browsers (POST /api/client-errors) and of the server, grouped by type.
+  'client-errors': async (period) => ({ errors: await getErrorInsights(period) }),
 };
 
-for (const [name, read] of Object.entries(ACCOUNT_NUMBERS)) {
+for (const [name, read] of Object.entries(NUMBERS)) {
   router.get(
     `/api/admin/analytics/${name}`,
     authenticateToken as any,
     requireAdmin as any,
-    async (_req, res: Response) => {
+    async (req, res: Response) => {
+      const period = periodOf(req.query);
+      if (!period) return res.status(400).json({ message: 'Invalid period' });
       try {
-        return res.json(await read());
+        return res.json(await read(period, req.query));
       } catch (error) {
         console.error(`Error fetching analytics ${name}: ${errorKind(error)}`);
         return res.status(500).json({ message: `Failed to fetch analytics ${name}` });
@@ -416,9 +174,10 @@ router.get(
   requireAdmin as any,
   async (req, res: Response) => {
     const filter = accountFilterSchema.safeParse(req.query);
-    if (!filter.success) return res.status(400).json({ message: 'Invalid filter' });
+    const period = periodOf(req.query);
+    if (!filter.success || !period) return res.status(400).json({ message: 'Invalid filter' });
     try {
-      return res.json(await getAccounts(filter.data));
+      return res.json(await getAccounts(filter.data, period));
     } catch (error) {
       console.error(`Error fetching analytics accounts: ${errorKind(error)}`);
       return res.status(500).json({ message: 'Failed to fetch analytics accounts' });
@@ -447,19 +206,21 @@ router.get(
   authenticateToken as any,
   requireAdmin as any,
   async (req, res: Response) => {
+    const period = periodOf(req.query);
+    if (!period) return res.status(400).json({ message: 'Invalid period' });
     try {
       const scope = await userScope(whoOf(req.query.who));
       const rows = await db.execute(sql`
       select u.id, u.email, u.plan,
              u.created_at as "signupDate",
-             coalesce(ar.total, 0)::int as "totalScans",
+             ar.total::int as "totalScans",
              ae.last_active as "lastActive"
       from users u
       -- Aggregate each table on its own. Joining both to the user gave
       -- scans x events rows: wrong counts and a 30 s timeout.
-      left join (
+      join (
         select user_id, count(*) as total from analysis_reports
-        where user_id is not null group by user_id
+        where user_id is not null and ${inPeriod(sql`created_at`, period)} group by user_id
       ) ar on ar.user_id = u.id
       left join (
         select user_id, max(created_at) as last_active from app_events
@@ -482,6 +243,8 @@ router.get(
   authenticateToken as any,
   requireAdmin as any,
   async (req, res: Response) => {
+    const period = periodOf(req.query);
+    if (!period) return res.status(400).json({ message: 'Invalid period' });
     try {
       const limit = Math.min(Math.max(parseInt(String(req.query.limit || '50'), 10) || 50, 1), 100);
       const scope = await userScope(whoOf(req.query.who));
@@ -502,7 +265,8 @@ router.get(
       cross join lateral (
         select coalesce(ar.final_scores->'overall', ar.final_scores->'overall_score') as value
       ) score
-      where ${scope.scan({ userId: sql`ar.user_id`, createdAt: sql`ar.created_at` })}
+      where ${inPeriod(sql`ar.created_at`, period)}
+        and ${scope.scan({ userId: sql`ar.user_id`, createdAt: sql`ar.created_at`, url: sql`ar.url` })}
       order by ar.created_at desc
       limit ${limit}
     `);
@@ -528,37 +292,6 @@ router.get(
     } catch (error) {
       console.error('Error fetching help analytics:', error);
       return res.status(500).json({ message: 'Failed to fetch help analytics' });
-    }
-  },
-);
-
-router.get(
-  '/api/admin/analytics/mcp-tools',
-  authenticateToken as any,
-  requireAdmin as any,
-  async (_req, res: Response) => {
-    try {
-      return res.json({ days: MCP_TOOL_DAYS, tools: await getMcpToolInsights(MCP_TOOL_DAYS) });
-    } catch (error) {
-      console.error('Error fetching MCP tool analytics:', error);
-      return res.status(500).json({ message: 'Failed to fetch MCP tool analytics' });
-    }
-  },
-);
-
-// The errors of browsers (POST /api/client-errors) and of the server, grouped by type.
-router.get(
-  '/api/admin/analytics/client-errors',
-  authenticateToken as any,
-  requireAdmin as any,
-  async (req, res: Response) => {
-    try {
-      const days = Math.min(Math.max(parseInt(String(req.query.days || '7'), 10) || 7, 1), 90);
-      const errors = await getErrorInsights(days);
-      return res.json({ days, errors });
-    } catch (error) {
-      console.error('Error fetching errors:', error);
-      return res.status(500).json({ message: 'Failed to fetch errors' });
     }
   },
 );

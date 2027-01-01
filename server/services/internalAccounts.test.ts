@@ -8,7 +8,7 @@ vi.mock('../db', () => ({
   db: { select: () => ({ from: () => ({ where: h.where }) }) },
 }));
 
-import { internalUserIds, resetInternalAccounts } from './internalAccounts';
+import { internalSites, internalUserIds, resetInternalAccounts } from './internalAccounts';
 
 const query = () => new PgDialect().sqlToQuery(h.where.mock.calls[0][0] as SQL);
 
@@ -33,9 +33,13 @@ describe('internalUserIds', () => {
     vi.stubEnv('INTERNAL_ACCOUNTS', ' A@x.test, @Own.test ,, ');
     await internalUserIds();
     const { sql, params } = query();
-    expect(params).toEqual(['admin', 'internal', 'a@x.test', 'own.test']);
+    expect(params).toEqual(['admin', 'internal', 'a@x.test', 'a@x.test', 'own.test']);
+    // `a+test@x.test` is the same mailbox.
+    expect(sql).toMatch(
+      /regexp_replace\(lower\("users"\."email"\), '\[\+\]\[\^@\]\*@', '@'\) in \(\$4\)/,
+    );
     // The domain is compared as a whole, so @notown.test does not match.
-    expect(sql).toMatch(/split_part\(lower\("users"\."email"\), '@', 2\) in \(\$4\)/);
+    expect(sql).toMatch(/split_part\(lower\("users"\."email"\), '@', 2\) in \(\$5\)/);
   });
 
   // The admin of a copy is the person who scans.
@@ -43,7 +47,7 @@ describe('internalUserIds', () => {
     vi.stubEnv('SELF_HOSTED', '1');
     vi.stubEnv('INTERNAL_ACCOUNTS', 'a@x.test');
     await internalUserIds();
-    expect(query().params).toEqual(['internal', 'a@x.test']);
+    expect(query().params).toEqual(['internal', 'a@x.test', 'a@x.test']);
   });
 
   it('keeps the answer for 5 minutes', async () => {
@@ -70,5 +74,12 @@ describe('internalUserIds', () => {
     // The message of a database error has the addresses of the setting.
     expect(log.mock.calls.flat().join(' ')).not.toContain('a@x.test');
     expect(await internalUserIds()).toEqual(['u1', 'u2']);
+  });
+});
+
+describe('internalSites', () => {
+  it('has the domains of the setting, but not the site of GenReady', () => {
+    vi.stubEnv('INTERNAL_ACCOUNTS', 'a@x.test, @Own.test, @genready.ai');
+    expect(internalSites()).toEqual(['own.test']);
   });
 });

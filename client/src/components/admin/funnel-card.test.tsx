@@ -19,11 +19,11 @@ const SOURCES: SourceRow[] = [
 
 function render(data?: Funnel, sources: SourceRow[] = SOURCES): string {
   const client = new QueryClient();
-  if (data) client.setQueryData(['/api/admin/analytics/funnel'], data);
-  client.setQueryData(['/api/admin/analytics/sources'], sources);
+  if (data) client.setQueryData(['/api/admin/analytics/funnel?range=7d'], data);
+  client.setQueryData(['/api/admin/analytics/sources?range=7d'], sources);
   return renderToString(
     <QueryClientProvider client={client}>
-      <FunnelCard />
+      <FunnelCard period="range=7d" />
     </QueryClientProvider>,
   ).replace(/<!-- -->/g, '');
 }
@@ -89,7 +89,7 @@ describe('FunnelCard', () => {
       ...['utm:mail', '3', '0', '0'],
     ]);
     expect(render(FUNNEL)).toContain('A visitor who came directly is in no row.');
-    expect(render(FUNNEL, [])).toContain('No visitor came from another site yet.');
+    expect(render(FUNNEL, [])).toContain('No visitor came from another site in this period.');
   });
 
   it('shows no zero while it loads', () => {

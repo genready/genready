@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { McpToolsCard, type McpTools } from './mcp-tools-card';
 
 const TOOLS: McpTools = {
-  days: 30,
   tools: [
     { tool: 'get_report', calls: 41, errors: 3, accounts: 6, medianMs: 180 },
     { tool: 'analyze_website', calls: 12, errors: 0, accounts: 4, medianMs: 21460 },
@@ -13,10 +12,10 @@ const TOOLS: McpTools = {
 
 function render(data?: McpTools): string {
   const client = new QueryClient();
-  if (data) client.setQueryData(['/api/admin/analytics/mcp-tools'], data);
+  if (data) client.setQueryData(['/api/admin/analytics/mcp-tools?range=7d'], data);
   return renderToString(
     <QueryClientProvider client={client}>
-      <McpToolsCard />
+      <McpToolsCard period="range=7d" />
     </QueryClientProvider>,
   ).replace(/<!-- -->/g, '');
 }
@@ -30,6 +29,13 @@ describe('McpToolsCard', () => {
     ]);
   });
 
+  it('has a bar for each tool, with its errors', () => {
+    const html = render(TOOLS);
+    const bars = html.slice(html.indexOf('<ul'), html.indexOf('</ul>'));
+    expect(bars).toContain('>41, 3 with an error<');
+    expect(bars).toContain('>12<');
+  });
+
   it('says that a refusal counts as an error', () => {
     expect(render(TOOLS)).toContain(
       'An error can be a refusal, such as a wrong ID or a missing scope.',
@@ -37,8 +43,8 @@ describe('McpToolsCard', () => {
   });
 
   it('says so when no agent called a tool', () => {
-    const html = render({ days: 30, tools: [] });
-    expect(html).toContain('No agent has called a tool in the last 30 days.');
+    const html = render({ tools: [] });
+    expect(html).toContain('No agent called a tool in this period.');
     expect(html).not.toContain('<table');
   });
 

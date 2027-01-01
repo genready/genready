@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { CHANNELS, type Channel } from '@shared/accountOrigins';
 import { CLIENT_ERROR_EVENT, SERVER_ERROR_EVENT } from '@shared/clientErrors';
 import {
   ALL_EVENTS_DAYS,
@@ -6,11 +7,11 @@ import {
   activity,
   at,
   countActivation,
+  each,
   notOurs,
   readAccounts,
   rowsOf,
   signups,
-  type Channel,
 } from './accountInsights';
 import { IS_VISITOR, VISITORS_START } from './adminFunnel';
 
@@ -59,7 +60,7 @@ export async function getWeekNumbers(weekStart: Date): Promise<WeekNumbers> {
         count(distinct session_id) filter (where event_type = 'scan_started')::int as "scanVisitors"
       from app_events
       where event_type in ('visitor_active', 'scan_started') and traffic = 'person' and ${inWeek}`),
-    readAccounts(sql`select * from (${signups(weekStart)}) signups where created_at < ${at(end)}`),
+    readAccounts(signups({ since: weekStart, until: end })),
     rowsOf<{ channel: Channel; accounts: number }>(sql`
       select channel, count(distinct user_id)::int as accounts
       from (${activity(weekStart)}) activity
@@ -96,7 +97,7 @@ export async function getWeekNumbers(weekStart: Date): Promise<WeekNumbers> {
     ...visitors,
     newAccounts,
     activated,
-    active: { web: activeOn('web'), agent: activeOn('agent'), api: activeOn('api') },
+    active: each(CHANNELS, activeOn),
     ...plans,
     newErrorTypes: errors.types,
   };

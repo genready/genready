@@ -11,6 +11,7 @@ import { CLIENT_ERROR_EVENT, SERVER_ERROR_EVENT } from '@shared/clientErrors';
 import { MCP_TOOL_EVENT } from '../mcp/trackTools';
 import { dailyVisitorId, truncateIp } from './analyticsPrivacy';
 import { internalUserIds } from './internalAccounts';
+import { inPeriod, type Period } from '../utils/analyticsPeriod';
 import { classifyTraffic, type TrafficSignals } from './traffic';
 
 export type TrackEventParams = {
@@ -185,8 +186,7 @@ export interface ErrorInsight {
 const MAX_ERROR_TYPES = 50;
 
 /** The errors of browsers and of the server by type, most frequent first (Admin > Analytics). */
-export async function getErrorInsights(days: number): Promise<ErrorInsight[]> {
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+export async function getErrorInsights(period: Period): Promise<ErrorInsight[]> {
   const { eventType, eventData, createdAt, sessionId, traffic } = appEvents;
   const isBot = sql`(${eventType} = 'client_error' and ${traffic} is not distinct from 'bot')`;
   const count = sql<number>`count(*)::int`;
@@ -211,7 +211,7 @@ export async function getErrorInsights(days: number): Promise<ErrorInsight[]> {
       .where(
         and(
           inArray(eventType, [CLIENT_ERROR_EVENT, SERVER_ERROR_EVENT]),
-          gte(createdAt, since),
+          inPeriod(sql`${createdAt}`, period),
           automated ? isBot : sql`not ${isBot}`,
         ),
       )
@@ -236,8 +236,7 @@ export interface McpToolInsight {
 }
 
 /** The tools that agents called over MCP, most calls first. Our own accounts do not count. */
-export async function getMcpToolInsights(days: number): Promise<McpToolInsight[]> {
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+export async function getMcpToolInsights(period: Period): Promise<McpToolInsight[]> {
   const tool = sql<string>`${appEvents.eventData}->>'tool'`;
   const calls = sql<number>`count(*)::int`;
   const ms = sql`(${appEvents.eventData}->>'ms')::numeric`;
@@ -253,7 +252,7 @@ export async function getMcpToolInsights(days: number): Promise<McpToolInsight[]
     .where(
       and(
         eq(appEvents.eventType, MCP_TOOL_EVENT),
-        gte(appEvents.createdAt, since),
+        inPeriod(sql`${appEvents.createdAt}`, period),
         sql`${appEvents.traffic} is distinct from 'internal'`,
       ),
     )

@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
-import { internalUserIds } from './internalAccounts';
+import { internalSites, internalUserIds } from './internalAccounts';
 
 /** Whose numbers the admin page shows. */
 export type Who = 'people' | 'all';
@@ -11,10 +11,14 @@ export interface UserScope {
   /** `userId` is a column of an account. */
   account(userId: SQL): SQL;
   /** A row of analysis_reports. */
-  scan(columns: { userId: SQL; createdAt: SQL }): SQL;
+  scan(columns: { userId: SQL; createdAt: SQL; url: SQL }): SQL;
 }
 
 const EVERYONE: UserScope = { account: () => sql`true`, scan: () => sql`true` };
+
+/** The host of an address, without `www.` and without a port. */
+export const hostOf = (url: SQL): SQL =>
+  sql`lower(substring(${url} from '^(?:https?://)?(?:[wW]{3}[.])?([^/:?#]+)'))`;
 
 /**
  * The conditions for the rows of real users.
@@ -22,14 +26,21 @@ const EVERYONE: UserScope = { account: () => sql`true`, scan: () => sql`true` };
  * A scan without an account has no label of its own. The server stores the
  * event `scan_started` directly after the scan, so the first event in the next
  * seconds says who started it. A scan without such an event counts.
+ *
+ * A scan of a site of the team counts for nobody, also without an account.
  */
 export async function userScope(who: Who): Promise<UserScope> {
   if (who === 'all') return EVERYONE;
   const ours = sql.param(await internalUserIds());
+  const sites = internalSites();
+  const isOurSite = (url: SQL) => sql`exists (
+    select 1 from unnest(${sql.param(sites)}::text[]) site
+    where ${hostOf(url)} = site or right(${hostOf(url)}, length(site) + 1) = '.' || site)`;
   const account = (userId: SQL) => sql`${userId} <> all(${ours}::uuid[])`;
   return {
     account,
-    scan: ({ userId, createdAt }) => sql`case
+    scan: ({ userId, createdAt, url }) => sql`case
+      when ${isOurSite(url)} then false
       when ${userId} is not null then ${account(userId)}
       else coalesce((
         select e.traffic from app_events e

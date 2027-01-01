@@ -10,7 +10,7 @@ const NOW: WeekNumbers = {
   scanVisitors: 88,
   newAccounts: 12,
   activated: 5,
-  active: { web: 7, agent: 3, api: 1 },
+  active: { web: 7, agent: 3, wordpress: 6, api: 1 },
   newTrials: 2,
   newCustomers: 1,
   cancelScheduled: 0,
@@ -24,7 +24,7 @@ const BEFORE: WeekNumbers = {
   visitors: 300,
   newAccounts: 4,
   activated: 1,
-  active: { web: 2, agent: 0, api: 0 },
+  active: { web: 2, agent: 0, wordpress: 0, api: 0 },
 };
 
 describe('summaryText', () => {
@@ -40,6 +40,7 @@ describe('summaryText', () => {
       'Activated: 5 of 12 (week before: 1 of 4)',
       'Active on the website: 7 (week before: 2)',
       'Active with an AI agent: 3 (week before: 0)',
+      'Active with the WordPress plugin: 6 (week before: 0)',
       'Active with the API: 1 (week before: 0)',
       'New trials: 2 (week before: 2)',
       'New customers: 1 (week before: 1)',

@@ -28,11 +28,11 @@ const BOT: ErrorRow = { ...PERSON, automated: true, message: 'TypeError: bot', v
 function render(errors?: ErrorRow[]): string {
   const client = new QueryClient();
   if (errors) {
-    client.setQueryData(['/api/admin/analytics/client-errors'], { days: 7, errors });
+    client.setQueryData(['/api/admin/analytics/client-errors?range=7d'], { errors });
   }
   return renderToString(
     <QueryClientProvider client={client}>
-      <ClientErrorsCard />
+      <ClientErrorsCard period="range=7d" />
     </QueryClientProvider>,
   ).replace(/<!-- -->/g, '');
 }
@@ -71,10 +71,10 @@ describe('ClientErrorsCard', () => {
   });
 
   it('says so when people have no errors, also when bots have one', () => {
-    expect(render([])).toContain('None in the last 7 days.');
+    expect(render([])).toContain('None in this period.');
     expect(render([])).not.toContain('Errors in bots');
     const html = render([BOT]);
-    expect(html).toContain('None in the last 7 days.');
+    expect(html).toContain('None in this period.');
     expect(html).toContain(BOT_TITLE);
   });
 

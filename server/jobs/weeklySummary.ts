@@ -69,6 +69,7 @@ const LINES: [label: string, value: (numbers: WeekNumbers) => number | string][]
   ['Activated', activation],
   ['Active on the website', (n) => n.active.web],
   ['Active with an AI agent', (n) => n.active.agent],
+  ['Active with the WordPress plugin', (n) => n.active.wordpress],
   ['Active with the API', (n) => n.active.api],
   ['New trials', (n) => n.newTrials],
   ['New customers', (n) => n.newCustomers],

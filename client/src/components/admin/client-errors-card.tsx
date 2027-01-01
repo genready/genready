@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Bug } from 'lucide-react';
+import { withPeriod, type Period } from '@/lib/analytics-period';
+import { useNumbers } from './use-numbers';
 
 export interface ErrorRow {
   source: 'browser' | 'server';
@@ -18,7 +19,6 @@ export interface ErrorRow {
 }
 
 interface ClientErrors {
-  days: number;
   errors: ErrorRow[];
 }
 
@@ -83,10 +83,10 @@ function ErrorList({ rows }: { rows: ErrorRow[] }) {
  * The errors of browsers (POST /api/client-errors) and of the server, one row
  * for each type. A "page crash" is the error screen a visitor actually saw.
  */
-export function ClientErrorsCard() {
-  const { data, isLoading, isError } = useQuery<ClientErrors>({
-    queryKey: ['/api/admin/analytics/client-errors'],
-  });
+export function ClientErrorsCard({ period }: { period: Period }) {
+  const { data, isLoading, isError } = useNumbers<ClientErrors>(
+    withPeriod('/api/admin/analytics/client-errors', period),
+  );
   const main = data?.errors.filter((row) => !row.automated) ?? [];
   const bots = data?.errors.filter((row) => row.automated) ?? [];
 
@@ -98,15 +98,15 @@ export function ClientErrorsCard() {
           Errors
         </CardTitle>
         <CardDescription>
-          On our server and in visitors' browsers in the last {data?.days ?? 7} days, most frequent
-          first. First, last and release count only this period.
+          On our server and in visitors' browsers in this period, most frequent first. First, last
+          and release count only this period.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {isLoading && <p className="text-sm text-slate-500">Loading…</p>}
         {isError && <p className="text-sm text-red-600">Could not load the errors.</p>}
         {data && main.length === 0 && (
-          <p className="text-sm text-slate-500">None in the last {data.days} days.</p>
+          <p className="text-sm text-slate-500">None in this period.</p>
         )}
         {main.length > 0 && <ErrorList rows={main} />}
         {bots.length > 0 && (

@@ -1,129 +1,155 @@
 import type { JSX, ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { CHANNELS, ORIGINS } from '@shared/accountOrigins';
+import { MIN_FOR_PERCENT } from '@shared/analyticsEvents';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { dayText, type Period } from '@/lib/analytics-period';
+import { BarList } from './bar-list';
+import { ColumnChart } from './column-chart';
+import { ORIGIN_SERIES } from './origin-series';
 import { RecentReportsCard } from './recent-reports-card';
-import { TrafficSwitch, withWho, type WhoChoice } from './traffic-switch';
-import { useOverview } from './use-overview';
-
-/** The server gives today and its difference from yesterday. */
-function newToday(today = 0, change = 0): string {
-  return `New today: ${today} (yesterday: ${today - change})`;
-}
+import { TopDomainsCard } from './top-domains-card';
+import { TrafficSwitch, type WhoChoice } from './traffic-switch';
+import { useOverview, type Change, type Overview } from './use-overview';
 
 interface TileProps {
   label: string;
   value: ReactNode;
-  note?: string;
+  notes?: (string | false | null)[];
 }
 
-function Tile({ label, value, note }: TileProps) {
+function Tile({ label, value, notes = [] }: TileProps) {
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="pb-3">
         <CardDescription>{label}</CardDescription>
-        <CardTitle>{value ?? '-'}</CardTitle>
+        <CardTitle className="text-3xl">{value}</CardTitle>
       </CardHeader>
-      {note && <CardContent className="text-sm text-slate-500">{note}</CardContent>}
-    </Card>
-  );
-}
-
-function ChartCard({ title, children }: { title: string; children: JSX.Element }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="h-72">
-        <ResponsiveContainer width="100%" height="100%">
-          {children}
-        </ResponsiveContainer>
+      <CardContent className="text-sm text-slate-500">
+        {notes.filter(Boolean).map((note) => (
+          <p key={String(note)}>{note}</p>
+        ))}
       </CardContent>
     </Card>
   );
 }
 
-interface DaysChartProps {
-  title: string;
-  metric: 'signups' | 'reports';
-  color: string;
+const beforeText = ({ before }: Change) => before !== null && `Period before: ${before}`;
+
+function successText({ complete, failed }: Overview['finished']): string {
+  const all = complete + failed;
+  if (all === 0) return '-';
+  return all < MIN_FOR_PERCENT
+    ? `${complete} of ${all}`
+    : `${((complete / all) * 100).toFixed(1)}%`;
 }
 
-function DaysChart({ title, metric, color, who }: DaysChartProps & Pick<WhoChoice, 'who'>) {
-  const { data = [] } = useQuery<{ date: string; value: number }[]>({
-    queryKey: [withWho(`/api/admin/analytics/timeseries?metric=${metric}&period=day&days=30`, who)],
-  });
+function Tiles({ overview }: { overview: Overview }) {
+  const { accounts, scans, active, finished, totalAccounts, totalScans, from, activeFrom } =
+    overview;
   return (
-    <ChartCard title={title}>
-      <LineChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" />
-        <XAxis dataKey="date" />
-        <YAxis />
-        <Tooltip />
-        <Line
-          type="monotone"
-          dataKey="value"
-          stroke={color}
-          strokeWidth={2}
-          label={{ position: 'top', fill: color, fontSize: 12 }}
-        />
-      </LineChart>
-    </ChartCard>
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <Tile
+        label="New accounts"
+        value={accounts.now}
+        notes={[beforeText(accounts), `All time: ${totalAccounts}`]}
+      />
+      <Tile
+        label="Page scans"
+        value={scans.now}
+        notes={[beforeText(scans), `All time: ${totalScans}`]}
+      />
+      <Tile
+        label="Active accounts"
+        value={active.now}
+        notes={[
+          beforeText(active),
+          from < activeFrom && `The use of the website counts from ${dayText(activeFrom)} on.`,
+        ]}
+      />
+      <Tile
+        label="Scans that succeeded"
+        value={successText(finished)}
+        notes={[`${finished.failed} failed`]}
+      />
+    </div>
   );
 }
 
-/** How many accounts and scans there are, and the last scans. */
-export function AccountsAndScans({ who, onWhoChange }: WhoChoice): JSX.Element {
-  const overview = useOverview(who);
+interface PartProps {
+  title: string;
+  text?: string;
+  children: ReactNode;
+}
+
+const Part = ({ title, text, children }: PartProps) => (
+  <Card>
+    <CardHeader>
+      <CardTitle>{title}</CardTitle>
+      {text && <CardDescription>{text}</CardDescription>}
+    </CardHeader>
+    <CardContent>{children}</CardContent>
+  </Card>
+);
+
+const SCANS = [{ id: 'scans', label: 'Page scans', color: '#257de0' }];
+
+function Charts({ overview }: { overview: Overview }) {
+  const { columns, bucket, origins, channels } = overview;
+  const started = ORIGIN_SERIES.filter(({ id }) => origins[id as keyof typeof origins] > 0);
+  return (
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <Part title="New accounts">
+        {started.length > 0 ? (
+          <ColumnChart title="New accounts" rows={columns} series={started} bucket={bucket} />
+        ) : (
+          <p className="text-sm text-slate-500">Nobody signed up in this period.</p>
+        )}
+      </Part>
+      <Part title="Page scans">
+        <ColumnChart title="Page scans" rows={columns} series={SCANS} bucket={bucket} />
+      </Part>
+      <Part
+        title="Where new accounts started"
+        text="Claude: our plugin or the connector. Both connect in the same way, so GenReady cannot tell them apart. An account that connects an agent more than 10 minutes after the sign-up counts as Website."
+      >
+        <BarList
+          label="Where new accounts started"
+          rows={ORIGINS.map(({ id, label }) => ({ id, label, value: origins[id] }))}
+        />
+      </Part>
+      <Part
+        title="Where active accounts work"
+        text="An account that uses two of them counts in both."
+      >
+        <BarList
+          label="Where active accounts work"
+          rows={CHANNELS.map(({ id, label }) => ({ id, label, value: channels[id] }))}
+        />
+      </Part>
+    </div>
+  );
+}
+
+/** How many accounts and scans there are, where the accounts come from, and the last scans. */
+export function AccountsAndScans({
+  who,
+  onWhoChange,
+  period,
+}: WhoChoice & { period: Period }): JSX.Element {
+  const { data: overview, isLoading, isError } = useOverview(who, period);
   return (
     <>
       <TrafficSwitch who={who} onChange={onWhoChange} />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Tile
-          label="Total Users"
-          value={overview?.totalUsers}
-          note={newToday(overview?.signupsToday, overview?.usersDailyChange)}
-        />
-        <Tile
-          label="Total Reports"
-          value={overview?.totalReports}
-          note={newToday(overview?.reportsToday, overview?.reportsDailyChange)}
-        />
-        <Tile label="Active Users Today" value={overview?.activeUsersToday} />
-        <Tile
-          label="Scan Success Rate (30d)"
-          value={overview?.scanSuccessRate == null ? '-' : `${overview.scanSuccessRate}%`}
-        />
-      </div>
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <DaysChart title="Signups (30d)" metric="signups" color="#2563eb" who={who} />
-        <DaysChart title="Reports (30d)" metric="reports" color="#16a34a" who={who} />
-      </div>
-      <RecentReportsCard who={who} />
-      <ChartCard title="Top Domains">
-        <BarChart data={overview?.topDomains ?? []}>
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="domain" hide />
-          <YAxis />
-          <Tooltip />
-          <Bar
-            dataKey="count"
-            fill="#2563eb"
-            label={{ position: 'top', fill: '#2563eb', fontSize: 12 }}
-          />
-        </BarChart>
-      </ChartCard>
+      {isLoading && <p className="text-sm text-slate-500">Loading…</p>}
+      {isError && <p className="text-sm text-red-600">Could not load the numbers.</p>}
+      {overview && (
+        <>
+          <Tiles overview={overview} />
+          <Charts overview={overview} />
+          <TopDomainsCard domains={overview.topDomains} />
+        </>
+      )}
+      <RecentReportsCard who={who} period={period} />
     </>
   );
 }

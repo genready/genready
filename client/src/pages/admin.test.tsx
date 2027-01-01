@@ -18,6 +18,8 @@ import {
 
 vi.mock('@/components/rich-text-editor', () => ({ RichTextEditor: () => null }));
 
+import type { Overview } from '@/components/admin/use-overview';
+
 const { default: AdminPage } = await import('./admin');
 
 const report = (status: string) => ({
@@ -29,6 +31,31 @@ const report = (status: string) => ({
   sessionId: null,
   createdAt: '2026-12-30T10:00:00Z',
 });
+
+const OVERVIEW: Overview = {
+  from: '2027-01-08',
+  bucket: 'day',
+  totalAccounts: 37,
+  totalScans: 812,
+  accounts: { now: 3, before: 1 },
+  scans: { now: 9, before: 0 },
+  active: { now: 2, before: null },
+  activeFrom: '2026-12-31',
+  finished: { complete: 7, failed: 2 },
+  origins: {
+    web: 1,
+    claude: 2,
+    claude_code: 0,
+    chatgpt: 0,
+    other_agent: 0,
+    wordpress: 0,
+    invite: 0,
+  },
+  channels: { web: 1, agent: 1, wordpress: 0, api: 0 },
+  columns: [],
+  topDomains: [{ domain: 'shop.example', count: 5 }],
+  planDistribution: {},
+};
 
 async function open(path: string, role = 'admin') {
   window.history.replaceState(null, '', path);
@@ -44,7 +71,7 @@ async function open(path: string, role = 'admin') {
   const fetched = stubFetch({
     '/api/auth/user': { body: { id: 'u1', name: 'Ada', role, plan: 'pro1' } },
     '/api/public-settings': { body: {} },
-    '/api/admin/analytics/timeseries': { body: [] },
+    '/api/admin/analytics/overview': { body: OVERVIEW },
     '/api/admin/analytics/power-users': { body: [] },
     '/api/admin/analytics/recent-reports': {
       body: ['complete', 'failed', 'cancelled', 'processing'].map(report),
@@ -63,7 +90,9 @@ async function open(path: string, role = 'admin') {
       </Switch>
     </QueryClientProvider>,
   );
-  return () => requestedPaths(fetched).map((address) => address.split('?')[0]);
+  return Object.assign(() => requestedPaths(fetched).map((address) => address.split('?')[0]), {
+    addresses: () => requestedPaths(fetched),
+  });
 }
 
 const nav = (label: string) => document.querySelector(`nav[aria-label="${label}"]`);
@@ -166,6 +195,66 @@ it('keeps the choice between real users and everyone from tab to tab', async () 
   await click(linkOf('Analytics', 'Errors'));
   await click(linkOf('Analytics', 'Accounts and scans'));
   expect(buttonByName('Everyone')?.getAttribute('aria-pressed')).toBe('true');
+});
+
+async function choose(field: Element | null | undefined, value: string) {
+  await act(async () => {
+    const own = Object.getPrototypeOf(field);
+    Object.getOwnPropertyDescriptor(own, 'value')!.set!.call(field, value);
+    field!.dispatchEvent(
+      new Event(field!.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }),
+    );
+  });
+  await settle();
+}
+
+it('asks for the period of the address, and keeps it from tab to tab', async () => {
+  const asked = await open('/admin/analytics');
+  const menu = () => document.querySelector('select')!;
+  expect(menu().value).toBe('30d');
+  expect(asked.addresses()).toContain('/api/admin/analytics/overview?who=people&range=30d');
+
+  await choose(menu(), '7d');
+  expect(window.location.search).toBe('?range=7d');
+  expect(asked.addresses()).toContain('/api/admin/analytics/overview?who=people&range=7d');
+  expect(asked.addresses()).toContain(
+    '/api/admin/analytics/recent-reports?limit=50&who=people&range=7d',
+  );
+
+  await click(linkOf('Analytics', 'Visitors'));
+  expect(window.location.pathname + window.location.search).toBe(
+    '/admin/analytics/visitors?range=7d',
+  );
+  expect(menu().value).toBe('7d');
+  expect(asked.addresses()).toContain('/api/admin/analytics/funnel?range=7d');
+
+  await choose(menu(), '30d');
+  expect(window.location.search).toBe('');
+});
+
+it('takes dates of its own, and asks for none that are not valid', async () => {
+  const asked = await open('/admin/analytics/errors?range=custom&from=2026-12-01&to=2026-12-05');
+  const date = (i: number) => document.querySelectorAll('input[type="date"]')[i];
+  const errors = (dates: string) => `/api/admin/analytics/client-errors?range=custom&${dates}`;
+  expect(asked.addresses()).toContain(errors('from=2026-12-01&to=2026-12-05'));
+
+  await choose(date(0), '2026-12-09');
+  expect(pageText()).toContain('Choose a first day');
+  expect(window.location.search).toContain('from=2026-12-01');
+  await choose(date(1), '2026-12-10');
+  expect(pageText()).not.toContain('Choose a first day');
+  expect(asked.addresses()).toContain(errors('from=2026-12-09&to=2026-12-10'));
+});
+
+it('shows the numbers of the period, where the accounts started and the name of each site', async () => {
+  await open('/admin/analytics');
+  const text = pageText();
+  expect(text).toContain('New accounts3Period before: 1All time: 37');
+  // A number that is not known is not a zero.
+  expect(text).toContain('Active accounts2Scans');
+  expect(text).toContain('7 of 92 failed');
+  expect(text).toContain('Claude2');
+  expect(text).toContain('shop.example');
 });
 
 it('has the menu behind a button on a phone, and closes it after a choice', async () => {

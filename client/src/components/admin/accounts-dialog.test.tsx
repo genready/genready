@@ -24,6 +24,7 @@ const ROWS: AccountRow[] = [
     plan: 'pro1',
     createdAt: '2026-12-08T09:00:00.000Z',
     activated: true,
+    origin: 'claude',
     lastActiveAt: '2026-12-20T09:00:00.000Z',
     channels: ['web', 'agent'],
   },
@@ -33,6 +34,7 @@ const ROWS: AccountRow[] = [
     plan: 'free',
     createdAt: '2026-12-09T09:00:00.000Z',
     activated: false,
+    origin: 'web',
     lastActiveAt: null,
     channels: [],
   },
@@ -40,10 +42,10 @@ const ROWS: AccountRow[] = [
 
 function render(filter: AccountFilter | null, rows?: AccountRow[], key = ''): string {
   const client = new QueryClient();
-  if (rows) client.setQueryData([`/api/admin/analytics/accounts?${key}`], rows);
+  if (rows) client.setQueryData([`/api/admin/analytics/accounts?${key}&range=7d`], rows);
   return renderToString(
     <QueryClientProvider client={client}>
-      <AccountsDialog title="Not activated" filter={filter} onClose={() => {}} />
+      <AccountsDialog title="Not activated" filter={filter} period="range=7d" onClose={() => {}} />
     </QueryClientProvider>,
   ).replace(/<!-- -->/g, '');
 }
@@ -63,8 +65,16 @@ describe('AccountsDialog', () => {
     );
     expect(html).toContain('Not activated');
     expect(cells(html)).toEqual([
-      ...['ann@example.com', 'pro1', '2026-12-08', 'Yes', '2026-12-20', 'Website, AI agent'],
-      ...['bob@example.com', 'free', '2026-12-09', 'No', '-', '-'],
+      ...[
+        'ann@example.com',
+        'pro1',
+        '2026-12-08',
+        'Claude',
+        'Yes',
+        '2026-12-20',
+        'Website, AI agent',
+      ],
+      ...['bob@example.com', 'free', '2026-12-09', 'Website', 'No', '-', '-'],
     ]);
   });
 

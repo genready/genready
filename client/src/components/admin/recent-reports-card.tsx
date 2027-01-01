@@ -1,9 +1,10 @@
 import type { JSX } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { withPeriod, type Period } from '@/lib/analytics-period';
+import { useNumbers } from './use-numbers';
 import { withWho, type Who } from './traffic-switch';
 
 /** One row of GET /api/admin/analytics/recent-reports. */
@@ -17,22 +18,27 @@ interface RecentReport {
   createdAt: string;
 }
 
-/** The last 50 scans of a page. */
-export function RecentReportsCard({ who }: { who: Who }): JSX.Element {
-  const { data: reports = [], isLoading } = useQuery<RecentReport[]>({
-    queryKey: [withWho('/api/admin/analytics/recent-reports?limit=50', who)],
-  });
+interface RecentReportsCardProps {
+  who: Who;
+  period: Period;
+}
+
+/** The last 50 scans of a page in the period. */
+export function RecentReportsCard({ who, period }: RecentReportsCardProps): JSX.Element {
+  const { data: reports = [], isLoading } = useNumbers<RecentReport[]>(
+    withPeriod(withWho('/api/admin/analytics/recent-reports?limit=50', who), period),
+  );
   return (
     <Card>
       <CardHeader>
         <CardTitle>Recent Reports</CardTitle>
-        <CardDescription>Latest analysis reports with target URLs and results</CardDescription>
+        <CardDescription>The last 50 page scans of this period</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <div className="text-center py-8 text-slate-500">Loading...</div>
         ) : reports.length === 0 ? (
-          <div className="text-center py-8 text-slate-500">No reports yet</div>
+          <div className="text-center py-8 text-slate-500">No reports in this period</div>
         ) : (
           <div className="overflow-x-auto max-h-96 overflow-y-auto">
             <table className="w-full text-sm">

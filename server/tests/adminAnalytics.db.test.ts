@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
+import type { Overview } from '../services/adminOverview';
 
 /**
  * The SQL of the admin analytics charts, which the mocked route suites cannot
@@ -71,15 +72,21 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     await m.pool.end();
   }, TIMEOUT_MS);
 
-  it.each(['signups', 'reports', 'active_users'])('charts %s by week', async (metric) => {
-    const res = await request(m.app)
-      .get('/api/admin/analytics/timeseries')
-      .query({ metric, period: 'week', days: 30 });
-
-    expect(res.status).toBe(200);
-    const thisWeek = res.body.at(-1);
-    expect(thisWeek).toEqual({ date: expect.any(String), value: expect.any(Number) });
-    expect(thisWeek.value).toBeGreaterThan(0);
+  it('has a column for each day, week or month of the period', async () => {
+    const overview = async (query: string) =>
+      (await request(m.app).get(`/api/admin/analytics/overview?${query}`)).body as Overview;
+    const month = await overview('range=30d');
+    expect(month.bucket).toBe('day');
+    expect(month.columns).toHaveLength(30);
+    expect(month.columns.at(-1)!.date).toBe(new Date().toISOString().slice(0, 10));
+    expect(month.columns.at(-1)!.scans).toBeGreaterThanOrEqual(SCANS);
+    expect((await overview('range=90d')).bucket).toBe('week');
+    const all = await overview('range=all&who=all');
+    expect(all.scans).toEqual({ now: all.totalScans, before: null });
+    expect(all.accounts).toEqual({ now: all.totalAccounts, before: null });
+    const sum = (key: 'scans' | 'web') => all.columns.reduce((n, column) => n + column[key], 0);
+    expect(sum('scans')).toBe(all.totalScans);
+    expect(sum('web')).toBe(all.origins.web);
   });
 
   it('counts each scan of a power user once, not once per event', async () => {
@@ -89,6 +96,8 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
     const row = res.body.find((r: { id: string }) => r.id === userId);
     expect(row).toMatchObject({ email, totalScans: SCANS });
     expect(row.lastActive).not.toBeNull();
+    const yesterday = await request(m.app).get('/api/admin/analytics/power-users?range=yesterday');
+    expect(yesterday.body.map((r: { id: string }) => r.id)).not.toContain(userId);
   });
 
   it('gives the score of a complete scan in the list of recent scans', async () => {
@@ -136,8 +145,8 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
           VALUES (${type}, ${traffic}, ${`${run}-${session}`}, ${JSON.stringify(data)}::jsonb, ${user ?? null})`);
       }
     };
-    const funnel = async () => {
-      const res = await request(m.app).get('/api/admin/analytics/funnel');
+    const funnel = async (range = '30d') => {
+      const res = await request(m.app).get(`/api/admin/analytics/funnel?range=${range}`);
       expect(res.status).toBe(200);
       return res.body as {
         days: (Totals & { date: string })[];
@@ -168,6 +177,15 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       expect(days).toHaveLength(30);
       expect(days.map(({ date }) => date)).toEqual(days.map(({ date }) => date).sort());
       expect(days.at(-1)!.date).toBe(new Date().toISOString().slice(0, 10));
+    });
+
+    it('has the days of another period, and all days from the first event on', async () => {
+      const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+      expect((await funnel('yesterday')).days.map(({ date }) => date)).toEqual([yesterday]);
+      const all = (await funnel('all')).days;
+      expect(all.length).toBeGreaterThan(0);
+      expect(all.length).toBeLessThan(5000);
+      expect(all.at(-1)!.date).toBe(new Date().toISOString().slice(0, 10));
     });
 
     it('counts a visitor once a day', async () => {
@@ -315,7 +333,7 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
         VALUES ('mcp_tool_call', ${traffic}, ${userId}, ${JSON.stringify({ tool, ok, ms })}::jsonb,
           now() - ${ageDays} * interval '1 day')`);
 
-    it('have calls, errors, accounts and the usual duration of 30 days, without our own', async () => {
+    it('have calls, errors, accounts and the usual duration of the period, without our own', async () => {
       await call(100, true);
       await call(200, false);
       await call(900, true);
@@ -325,7 +343,6 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       const res = await request(m.app).get('/api/admin/analytics/mcp-tools');
 
       expect(res.status).toBe(200);
-      expect(res.body.days).toBe(30);
       expect(res.body.tools.filter((row: { tool: string }) => row.tool === tool)).toEqual([
         { tool, calls: 3, errors: 1, accounts: 1, medianMs: 200 },
       ]);
@@ -444,8 +461,12 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
   });
 
   describe('the scan success rate', () => {
-    const rate = async () =>
-      (await request(m.app).get('/api/admin/analytics/overview')).body.scanSuccessRate as number;
+    const rate = async () => {
+      const { complete, failed } = (
+        (await request(m.app).get('/api/admin/analytics/overview?range=30d')).body as Overview
+      ).finished;
+      return complete / (complete + failed);
+    };
     const scan = (status: string) =>
       m.db.execute(m.sql`
       INSERT INTO analysis_reports (url, user_id, status)
@@ -477,25 +498,20 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       return res.body;
     };
     const totals = async (who: string) => {
-      const o = await get(`overview?who=${who}`);
-      const last = async (metric: string) =>
-        (await get(`timeseries?metric=${metric}&days=2&who=${who}`)).find(
-          ({ date }: { date: string }) => date === new Date().toISOString().slice(0, 10),
-        )?.value ?? 0;
+      const o: Overview = await get(`overview?range=today&who=${who}`);
+      const sum = (numbers: Record<string, number>) =>
+        Object.values(numbers).reduce((a, b) => a + b, 0);
       return {
-        users: o.totalUsers,
-        signupsToday: o.signupsToday,
-        plans: Object.values(o.planDistribution as Record<string, number>).reduce(
-          (a, b) => a + b,
-          0,
-        ),
-        methods: o.authMethodSplit.google + o.authMethodSplit.password,
-        reports: o.totalReports,
-        reportsToday: o.reportsToday,
-        active: o.activeUsersToday,
-        signupLine: await last('signups'),
-        reportLine: await last('reports'),
-        activeLine: await last('active_users'),
+        users: o.totalAccounts,
+        signups: o.accounts.now,
+        plans: sum(o.planDistribution),
+        origins: sum(o.origins),
+        originColumn: o.columns[0].web,
+        reports: o.totalScans,
+        reportsToday: o.scans.now,
+        reportColumn: o.columns[0].scans,
+        active: o.active.now,
+        web: o.channels.web,
       };
     };
     const added = async (who: string, steps: () => Promise<unknown>) => {
@@ -532,7 +548,10 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
         await anonymousScan('person', from - 40);
         await anonymousScan(null, from - 60);
       };
-      expect(await added('people', () => scans(3600))).toMatchObject({ reports: 2 });
+      expect(await added('people', () => scans(3600))).toMatchObject({
+        reports: 2,
+        reportColumn: 2,
+      });
       expect(await added('all', () => scans(3000))).toMatchObject({ reports: 4 });
 
       const urls = async (who: string) =>
@@ -552,15 +571,16 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
         const without = await totals('people');
         for (const key of [
           'users',
-          'signupsToday',
+          'signups',
           'plans',
-          'methods',
+          'origins',
+          'originColumn',
           'active',
-          'activeLine',
+          'web',
         ] as const)
           expect([key, people[key] - without[key]]).toEqual([key, 1]);
         expect(people.reports - without.reports).toBeGreaterThanOrEqual(SCANS);
-        expect(people.reportLine - without.reportLine).toBeGreaterThanOrEqual(SCANS);
+        expect(people.reportColumn - without.reportColumn).toBeGreaterThanOrEqual(SCANS);
         expect(await totals('all')).toEqual(all);
 
         const domains = (await get('overview')).topDomains as { domain: string; count: number }[];
@@ -575,6 +595,51 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
         expect(isListed(await get('power-users?who=all'))).toBe(true);
         expect(isListed(await get('recent-reports?limit=100'))).toBe(false);
         expect(isListed(await get('recent-reports?limit=100&who=all'))).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+        resetInternalAccounts();
+      }
+    });
+  });
+
+  describe('the scans of our own sites', () => {
+    const own = `own-${run}.example`;
+    const other = `notown-${run}.example`;
+    const scans = async (who: string) => {
+      const res = await request(m.app).get(
+        `/api/admin/analytics/recent-reports?limit=100&who=${who}`,
+      );
+      return res.body
+        .map(({ url }: { url: string }) => url)
+        .filter((url: string) => url.includes(run) && !url.includes('filter-'))
+        .sort();
+    };
+
+    afterAll(async () => {
+      await m.db.execute(m.sql`DELETE FROM analysis_reports WHERE session_id = ${`${run}-own`}`);
+    });
+
+    it('are ours, with an account and without, but not those of the product itself', async () => {
+      const { resetInternalAccounts } = await import('../services/internalAccounts');
+      const urls = {
+        ours: [
+          `https://${own}/`,
+          `http://WWW.${own}:8080/a?b=https://${other}`,
+          `https://a.${own}/`,
+        ],
+        theirs: [`https://${other}/`, `https://${other}/${own}`, `https://genready.ai/?${run}`],
+      };
+      for (const url of [...urls.ours, ...urls.theirs])
+        for (const account of [userId, null])
+          await m.db.execute(m.sql`
+            INSERT INTO analysis_reports (url, session_id, user_id)
+            VALUES (${url}, ${`${run}-own`}, ${account})`);
+      vi.stubEnv('INTERNAL_ACCOUNTS', `@${own},@genready.ai`);
+      resetInternalAccounts();
+      try {
+        const twice = (list: string[]) => [...list, ...list].sort();
+        expect(await scans('people')).toEqual(twice(urls.theirs));
+        expect(await scans('all')).toEqual(twice([...urls.ours, ...urls.theirs]));
       } finally {
         vi.unstubAllEnvs();
         resetInternalAccounts();
