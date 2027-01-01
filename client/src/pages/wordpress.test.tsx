@@ -1,7 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { staticPageMeta } from '@shared/pageMeta';
 import { PLANS } from '@shared/plans';
 import WordPress from './wordpress';
 
@@ -30,6 +32,35 @@ describe('WordPress page', () => {
     .replace(/\s+/g, ' ');
   /** The text of the page from one heading to the next. */
   const part = (from: string, to: string) => text.slice(text.indexOf(from), text.indexOf(to));
+
+  it('leads with the AI bots: headline, numbers, first card and its picture', () => {
+    expect(html.match(/<h1[^>]*>([^<]*)<\/h1>/)?.[1]).toBe(
+      'See which AI bots visit your WordPress site, and which ones get blocked',
+    );
+    const hero = text.slice(0, text.indexOf('What you get without an account'));
+    expect(hero).toContain('GenReady counts the visits of 17 AI and search bots');
+    expect(hero).toContain('17 AI and search bots');
+    expect(hero).not.toContain('robots.txt parsers');
+
+    const free = part('What you get without an account', 'A free account in one click');
+    expect(free.indexOf('Which AI bots visit your site')).toBeLessThan(
+      free.indexOf('A score for any public page'),
+    );
+    expect(free).toContain('To count the bots, open the "AI bots" tab and click "Turn on".');
+    const picture = html.match(/<img[^>]*wordpress-ai-bots\.webp[^>]*>/)?.[0] ?? '';
+    expect(picture).toMatch(/alt="[^"]{20,}"/);
+    expect(picture).toContain('width="1098"');
+    expect(picture).toContain('height="650"');
+    expect(existsSync('client/public/images/wordpress-ai-bots.webp')).toBe(true);
+  });
+
+  it('has the same title and description in the browser and on the server', () => {
+    const source = readFileSync('client/src/pages/wordpress.tsx', 'utf8');
+    const meta = staticPageMeta('/wordpress');
+    expect(meta?.title).toBe('AI Bot Tracker for WordPress | Free Plugin by GenReady');
+    expect(source).toContain(`'${meta?.title}'`);
+    expect(source).toContain(`'${meta?.description}'`);
+  });
 
   it('shows the "AI bots" check as a free feature, with its limits', () => {
     const free = part('What you get without an account', 'A free account in one click');
@@ -84,8 +115,8 @@ describe('WordPress page', () => {
     }
   });
 
-  it('describes version 1.4.0 of the plugin', () => {
-    expect(text).toContain('Version 1.4.0');
+  it('describes version 1.4.1 of the plugin', () => {
+    expect(text).toContain('Version 1.4.1');
     expect(text).toContain('tested up to 7.2');
     expect(text).toContain('"Check AI readiness"');
     expect(text).not.toContain('Check this page');
