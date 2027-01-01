@@ -17,7 +17,7 @@ describe('Links to Sources checklist item', () => {
       structural_analysis: { link_analysis: { external_links: 14 } },
       helpful_content_signals: { word_count: 1375 },
     });
-    expect(problem).toBe('Only 0 source links in the content (1,375 words).');
+    expect(problem).toBe('No source links in the content (1,375 words).');
   });
 
   it('says link, not links, for one', () => {

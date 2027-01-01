@@ -20,7 +20,7 @@ exports[`fix checklist golden output > fixture: content-failing page > server ou
     "category": "content",
     "fix": "Add a link to the source where you make a claim or give a number: a study, official documentation or a report.",
     "metric": "Links to Sources",
-    "problem": "Only 0 source links in the content (1,200 words).",
+    "problem": "No source links in the content (1,200 words).",
     "severity": "high",
   },
   {
