@@ -19,16 +19,21 @@ const CHOICES: { who: Who; label: string; text: string }[] = [
 export const withWho = (address: string, who: Who): string =>
   `${address}${address.includes('?') ? '&' : '?'}who=${who}`;
 
+/** The choice of the analytics page, for a part that has the switch. */
+export interface WhoChoice {
+  who: Who;
+  onWhoChange: (who: Who) => void;
+}
+
 interface TrafficSwitchProps {
   who: Who;
   onChange: (who: Who) => void;
 }
 
-/** Chooses whose accounts and scans the numbers below it have. */
+/** Chooses whose accounts and scans the numbers below it have. All tabs share one choice. */
 export function TrafficSwitch({ who, onChange }: TrafficSwitchProps): JSX.Element {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <h2 className="text-lg font-semibold">Accounts and scans</h2>
       <div
         role="group"
         aria-label="Whose numbers"

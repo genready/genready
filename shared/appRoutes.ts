@@ -33,6 +33,8 @@ export const APP_ROUTE_PATTERNS: readonly string[] = [
   '/client/sites/:domainId',
   '/invite/:token',
   '/admin',
+  '/admin/:section',
+  '/admin/analytics/:tab',
   '/profile',
   '/profile/:section',
   '/blog',

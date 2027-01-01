@@ -18,7 +18,12 @@ describe('the recorded address of a page', () => {
     const withValue = APP_ROUTE_PATTERNS.filter((route) =>
       recordedAddress(addressOf(route), HOST).includes(SECRET),
     );
-    expect(withValue).toEqual(['/profile/:section', '/blog/:slug', '/help/:slug']);
+    expect(withValue).toEqual([
+      '/admin/:section',
+      '/profile/:section',
+      '/blog/:slug',
+      '/help/:slug',
+    ]);
   });
 
   it.each(APP_ROUTE_PATTERNS)('of %s keeps the campaign and nothing else of the query', (route) => {

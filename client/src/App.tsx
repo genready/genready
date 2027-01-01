@@ -183,7 +183,10 @@ function Routes() {
       <Route path="/client" component={ClientHomeRoute} />
       <Route path="/client/sites/:domainId" component={ClientSiteRoute} />
       <Route path="/invite/:token" component={InviteRoute} />
+      {/* React keeps the page between these three, so a text that is not saved stays. */}
       <Route path="/admin" component={AdminRoute} />
+      <Route path="/admin/:section" component={AdminRoute} />
+      <Route path="/admin/analytics/:tab" component={AdminRoute} />
       <Route path="/blog" component={BlogList} />
       <Route path="/blog/:slug" component={ArticlePage} />
       <Route path="/help" component={HelpList} />

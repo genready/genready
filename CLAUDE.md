@@ -21,6 +21,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - The sidebar lists up to 10 sites and 10 page scans below their entries (`client/src/components/app-sidebar/sidebar-lists.tsx`). Its width on a desktop is the choice of the person (`resizable-sidebar.tsx` there, limits in `client/src/lib/sidebar-width.ts`). The rules for which list is open and which items it shows are in `client/src/lib/sidebar-lists.ts`.
 - Each part of a site has its own address, `/dashboard/domains/:id/:part` (`shared/siteParts.ts`). Each tab of a page report has `?tab=` (`client/src/lib/report-tabs.ts`).
 - `/help`, its articles, `/docs/api`, `/docs/mcp` and `/support` share one frame, `client/src/components/docs-shell.tsx`, with one index (`docs-index.tsx`). A new page of docs goes into that index. `/docs/mcp#chatgpt`, `#claude` and `#hermes` have the steps for the agents that the home page names (`client/src/lib/agents.ts`).
+- The admin panel has its own layout (`client/src/components/admin/admin-layout.tsx`). Each section has an address, `/admin/:section`, and each tab of the analytics too, `/admin/analytics/:tab`. Both lists are in `client/src/lib/admin-nav.ts`. A new number goes into the tab of its subject (`components/admin/analytics.tsx`), and only the open tab loads its data.
 - The texts say "site". Addresses, API fields and table names say "domain".
 
 ## Commands
