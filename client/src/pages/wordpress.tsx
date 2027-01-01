@@ -31,7 +31,7 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.5.0). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.6.0). */
 
 const STEPS = [
   {
@@ -59,7 +59,7 @@ const FREE_FEATURES = [
   },
   {
     title: 'Findings',
-    body: 'A list of findings that tells you what to fix, and why.',
+    body: 'A list of findings that tells you what to fix, and why. In the WordPress editor, you see it next to your text.',
   },
   {
     title: '3 scans a day for each site',
@@ -95,6 +95,10 @@ const DATA_SENT = [
   {
     when: '"Check AI readiness" and "Scan again", without an account',
     what: 'Your site address, the page address, the plugin version and the WordPress version. GenReady then loads that public page from the internet, like a crawler, and keeps the result. The plugin keeps a random key for each result, so it can show the result to you.',
+  },
+  {
+    when: '"Scan this page" in the editor, and the list of its problems',
+    what: 'The same data as for a scan on the GenReady page. The address is the public address of the page, and your text in the editor is not sent. When you open the list of problems of an earlier scan, the plugin asks GenReady for that result.',
   },
   {
     when: '"How AI sees this page"',
@@ -151,7 +155,7 @@ const REQUIREMENTS = [
   { label: 'WordPress', value: '6.5 or newer, tested up to 7.2' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.5.0' },
+  { label: 'Version', value: '1.6.0' },
 ] as const;
 
 const FAQS = [
@@ -546,7 +550,7 @@ export default function WordPressPlugin() {
             <SectionHeading id="privacy">What the plugin sends, and when</SectionHeading>
             <ul className="mt-6 mb-10 grid gap-3 sm:grid-cols-3">
               {[
-                'Nothing until an administrator clicks a button on the GenReady page.',
+                'Nothing until an administrator clicks a button on the GenReady page or in the editor.',
                 'Never any data about your visitors.',
                 'No JavaScript, no cookies and no requests to GenReady on your public pages.',
               ].map((t) => (
