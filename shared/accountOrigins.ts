@@ -10,7 +10,9 @@ export const ORIGINS = [
 ] as const;
 export type Origin = (typeof ORIGINS)[number]['id'];
 
-/** Where an account works. */
+export const isOrigin = (value: unknown): value is Origin => ORIGINS.some(({ id }) => id === value);
+
+/** Where an account works, and where somebody starts a scan. */
 export const CHANNELS = [
   { id: 'web', label: 'Website' },
   { id: 'agent', label: 'AI agent' },

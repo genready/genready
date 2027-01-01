@@ -8,9 +8,11 @@ import {
   activity,
   each,
   isoDay,
+  ofOrigin,
   originOf,
   readAccounts,
   rowsOf,
+  scanChannel,
 } from './accountInsights';
 import { hostOf, userScope, type Who } from './realUsers';
 
@@ -38,13 +40,18 @@ export interface Overview {
   origins: Record<Origin, number>;
   /** The active accounts by where they work. An account can be in more than one. */
   channels: Record<Channel, number>;
-  columns: ({ date: string; scans: number } & Record<Origin, number>)[];
+  /** The new accounts of each day, week or month, by where they started. */
+  accountColumns: ({ date: string } & Record<Origin, number>)[];
+  /** The scans of the period by where somebody started them. */
+  scanChannels: Record<Channel, number>;
+  scanColumns: ({ date: string } & Record<Channel, number>)[];
   topDomains: { domain: string; count: number }[];
   planDistribution: ReturnType<typeof countUsersByPlan>;
 }
 
 interface DayRow {
   date: string;
+  channel: Channel;
   scans: number;
   complete: number;
   failed: number;
@@ -53,23 +60,24 @@ interface DayRow {
 const TOP_DOMAINS = 10;
 const utcDay = (column: ReturnType<typeof sql>) => sql`(${column} at time zone 'utc')::date::text`;
 
-export async function getOverview(period: Period, who: Who): Promise<Overview> {
-  const scope = await userScope(who);
+export async function getOverview(
+  period: Period,
+  who: Who,
+  origin: Origin | null = null,
+): Promise<Overview> {
+  const scope = await userScope(who, origin);
   const before = periodBefore(period);
-  const scanRow = scope.scan({
-    userId: sql`r.user_id`,
-    createdAt: sql`r.created_at`,
-    url: sql`r.url`,
-  });
+  const scanRow = scope.scan(sql`r`);
   const isNow = inPeriod(sql`at`, period);
   const isBefore = before ? inPeriod(sql`at`, before) : sql`false`;
 
-  const [scanDays, users, accounts, active, topDomains, plans] = await Promise.all([
+  const [scanDays, users, started, active, topDomains, plans] = await Promise.all([
     rowsOf<DayRow>(sql`
-      select ${utcDay(sql`r.created_at`)} as date, count(*)::int as scans,
+      select ${utcDay(sql`r.created_at`)} as date, ${scanChannel(sql`r`)} as channel,
+        count(*)::int as scans,
         count(*) filter (where status = 'complete')::int as complete,
         count(*) filter (where status = 'failed')::int as failed
-      from analysis_reports r where ${scanRow} group by 1 order by 1`),
+      from analysis_reports r where ${scanRow} group by 1, 2 order by 1`),
     rowsOf<{ total: number; before: number }>(sql`
       select count(*)::int as total, count(*) filter (where ${isBefore})::int as before
       from (select id, created_at as at from users) u where ${scope.account(sql`id`)}`),
@@ -92,6 +100,8 @@ export async function getOverview(period: Period, who: Who): Promise<Overview> {
       select plan, count(*)::int as count from users where ${scope.account(sql`id`)} group by plan`),
   ]);
 
+  const accounts = ofOrigin(started, origin);
+
   const scansIn = (days: { from: string | null; to: string }) =>
     scanDays.filter(({ date }) => date >= (days.from ?? '') && date <= days.to);
   const sum = (rows: DayRow[], key: 'scans' | 'complete' | 'failed') =>
@@ -105,13 +115,18 @@ export async function getOverview(period: Period, who: Who): Promise<Overview> {
   // All time starts with the first account or scan.
   const from = period.from ?? [...starts, ...now].map(({ date }) => date).sort()[0] ?? period.to;
   const bucket = bucketFor(from, period.to);
-  const none = each(ORIGINS, () => 0);
-  const columns = groupDays(
-    [
-      ...now.map(({ date, scans }) => ({ ...none, date, scans })),
-      ...starts.map(({ date, origin }) => ({ ...none, date, scans: 0, [origin]: 1 })),
-    ],
-    ['scans', ...ORIGINS.map(({ id }) => id)],
+  const noOrigin = each(ORIGINS, () => 0);
+  const noChannel = each(CHANNELS, () => 0);
+  const accountColumns = groupDays(
+    starts.map((start) => ({ ...noOrigin, date: start.date, [start.origin]: 1 })),
+    ORIGINS.map(({ id }) => id),
+    from,
+    period.to,
+    bucket,
+  );
+  const scanColumns = groupDays(
+    now.map(({ date, channel, scans }) => ({ ...noChannel, date, [channel]: scans })),
+    CHANNELS.map(({ id }) => id),
     from,
     period.to,
     bucket,
@@ -132,9 +147,16 @@ export async function getOverview(period: Period, who: Who): Promise<Overview> {
     },
     activeFrom: RETURN_EXACT_FROM,
     finished: { complete: sum(now, 'complete'), failed: sum(now, 'failed') },
-    origins: each(ORIGINS, (id) => starts.filter(({ origin }) => origin === id).length),
+    origins: each(ORIGINS, (id) => starts.filter((start) => start.origin === id).length),
     channels: each(CHANNELS, (id) => ofChannel(id)?.now ?? 0),
-    columns,
+    accountColumns,
+    scanChannels: each(CHANNELS, (id) =>
+      sum(
+        now.filter(({ channel }) => channel === id),
+        'scans',
+      ),
+    ),
+    scanColumns,
     topDomains,
     planDistribution: countUsersByPlan(plans),
   };

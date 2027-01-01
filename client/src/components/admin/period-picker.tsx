@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react';
 import { PERIODS } from '@shared/analyticsPeriod';
 import { ownDates, periodDays, periodText, rangeOf, type Period } from '@/lib/analytics-period';
 
-const FIELD =
+export const FIELD =
   'h-11 rounded-md border border-input bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-10';
 
 interface PeriodPickerProps {

@@ -112,9 +112,10 @@ export const isPaid = (plan: SQL) => sql`${plan} not in ('free', 'internal', 'se
 export const PLAN_ENDED = sql`(${isPaid(sql`from_plan`)}
   and (kind = 'deleted' or (kind = 'plan_changed' and to_plan = 'free')))`;
 
-export async function notOurs(): Promise<(userId: SQL) => SQL> {
-  const ids = await internalUserIds();
-  return (userId) => sql`${userId} <> all(${sql.param(ids)}::uuid[])`;
+/** With an origin: only the accounts that started there. */
+export async function notOurs(origin: Origin | null = null): Promise<(userId: SQL) => SQL> {
+  const [ids, isFrom] = await Promise.all([internalUserIds(), startedAt(origin)]);
+  return (userId) => sql`(${userId} <> all(${sql.param(ids)}::uuid[]) and ${isFrom(userId)})`;
 }
 
 /** Finished scans of a person: single pages, and whole sites. The pages of a site scan are no scans. */
@@ -130,6 +131,27 @@ const IS_WORDPRESS_CALL = sql`user_agent like 'GenReady-WordPress/%'`;
 /** The MCP server names itself since 2026-12-30. Before, it sent the name of Node. */
 const IS_AGENT_CALL = sql`(user_agent like 'genready-mcp/%'
   or (user_agent = 'node' and created_at < '2026-12-30'::timestamptz))`;
+/**
+ * Where somebody started the scan `row` of analysis_reports. A scan over the API
+ * has its call in the log at the same second. Without one (some days of November
+ * 2026 have no log), an account with an agent used the agent.
+ */
+export const scanChannel = (row: SQL): SQL => sql`case coalesce(${row}.final_scores->>'source', '')
+  when 'wordpress' then 'wordpress'
+  when 'api' then coalesce((
+    select case when ${IS_AGENT_CALL} then 'agent' when ${IS_WORDPRESS_CALL} then 'wordpress'
+      else 'api' end
+    from api_usage_log
+    where user_id = ${row}.user_id and method = 'POST' and endpoint = '/analyze'
+      and created_at between ${row}.created_at - interval '10 seconds'
+        and ${row}.created_at + interval '10 seconds'
+    -- The newer scans have the ID of their call.
+    order by id::text is not distinct from ${row}.final_scores->>'apiUsageLogId' desc,
+      abs(extract(epoch from created_at - ${row}.created_at)) limit 1
+  ), case when exists (
+    select 1 from oauth_tokens where user_id = ${row}.user_id and domain_id is null
+  ) then 'agent' else 'api' end)
+  else 'web' end`;
 const IS_OTHER_CALL = sql`(${IS_AGENT_CALL} or ${IS_WORDPRESS_CALL}) is not true`;
 
 const events = (since: Date, ...types: string[]) => sql`
@@ -216,11 +238,33 @@ const AGENT_ORIGINS: Record<string, Origin> = {
 };
 
 /** An account that connects an agent directly after the sign-up came because of the agent. */
-export function originOf({ createdVia, firstAgent, agent, signedUp }: Account): Origin {
+export function originOf({
+  createdVia,
+  firstAgent,
+  agent,
+  signedUp,
+}: Pick<Account, 'createdVia' | 'firstAgent' | 'agent' | 'signedUp'>): Origin {
   if (createdVia === 'wordpress' || createdVia === 'invite') return createdVia;
   if (firstAgent === null || firstAgent > signedUp + 10 * 60 * 1000) return 'web';
   return AGENT_ORIGINS[knownClient(agent)] ?? 'other_agent';
 }
+
+/** The condition for the accounts that started at `origin`, or for all accounts. */
+export async function startedAt(origin: Origin | null): Promise<(userId: SQL) => SQL> {
+  if (origin === null) return () => sql`true`;
+  const accounts = await rowsOf<Account>(sql`
+    select u.id, u.created_via as "createdVia", ${ms(sql`u.created_at`)} as "signedUp",
+      ${ms(sql`a.at`)} as "firstAgent", a.client as agent
+    from users u left join (${firstAgents()}) a on a.user_id = u.id`);
+  const ids = accounts.filter((account) => originOf(account) === origin).map(({ id }) => id);
+  return (userId) => sql`${userId} = any(${sql.param(ids)}::uuid[])`;
+}
+
+/** The source of a deleted account is not known, so it is in no filter. */
+export const ofOrigin = (accounts: Account[], origin: Origin | null): Account[] =>
+  origin === null
+    ? accounts
+    : accounts.filter((account) => account.id !== null && originOf(account) === origin);
 
 /** One value for each origin or channel. */
 export const each = <Id extends string, T>(list: readonly { id: Id }[], value: (id: Id) => T) =>
@@ -252,8 +296,8 @@ const completeWeeks = (start: number) =>
   Math.min(RETURN_WEEKS, Math.max(0, weeksAfter(weekStart(Date.now()), start) - 1));
 
 /** The accounts that signed up in a period: how many got a result, and how many came back. */
-export async function getCohorts(period: Period): Promise<Cohorts> {
-  const accounts = await readAccounts(signups(period));
+export async function getCohorts(period: Period, origin: Origin | null = null): Promise<Cohorts> {
+  const accounts = ofOrigin(await readAccounts(signups(period)), origin);
   const last = weekStart(period.until.getTime() - 1);
   // All time starts with the first account.
   const oldest = accounts.at(-1)?.signedUp ?? last;
@@ -388,8 +432,11 @@ const FEATURES: Record<string, Feature> = {
 export const isFeature = (id: string): boolean => Object.hasOwn(FEATURES, id);
 
 /** How many accounts used each feature in a period. */
-export async function getFeatureUse(period: Period): Promise<FeatureRow[]> {
-  const isCustomer = await notOurs();
+export async function getFeatureUse(
+  period: Period,
+  origin: Origin | null = null,
+): Promise<FeatureRow[]> {
+  const isCustomer = await notOurs(origin);
   const counts = await rowsOf<Omit<FeatureRow, 'label'>>(sql`
     select id, count(distinct user_id)::int as accounts
     from (${sql.join(
@@ -421,12 +468,17 @@ interface PlanCounts {
 }
 
 /** The customers, the trials and who left. A deleted account counts too: its rows stay. */
-export async function getPlansView(period: Period): Promise<PlansView> {
-  const isCustomer = await notOurs();
+export async function getPlansView(
+  period: Period,
+  origin: Origin | null = null,
+): Promise<PlansView> {
+  const isCustomer = await notOurs(origin);
   const now = new Date();
   const month = at(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
   const recent = inPeriod(sql`created_at`, period);
-  const known = sql`not internal and (user_id is null or ${isCustomer(sql`user_id`)})`;
+  // The source of a deleted account is not known.
+  const isDeleted = origin === null ? sql`user_id is null` : sql`false`;
+  const known = sql`not internal and (${isDeleted} or ${isCustomer(sql`user_id`)})`;
   // The plan of a deleted account is in its last row.
   const [[counts], reasons, rows] = await Promise.all([
     rowsOf<PlanCounts>(sql`
@@ -493,10 +545,14 @@ function featureUsers(id: string, period: Period): SQL {
 }
 
 /** The accounts behind a number, the newest first. A deleted account has no row. */
-export async function getAccounts(filter: AccountFilter, period: Period): Promise<AccountRow[]> {
+export async function getAccounts(
+  filter: AccountFilter,
+  period: Period,
+  origin: Origin | null = null,
+): Promise<AccountRow[]> {
   const start = filter.week ? Date.parse(`${filter.week}T00:00:00Z`) : 0;
   const starts = filter.feature ? featureUsers(filter.feature, period) : signups(period);
-  const accounts = (await readAccounts(starts))
+  const accounts = ofOrigin(await readAccounts(starts), origin)
     .filter(
       (account) =>
         account.id !== null &&

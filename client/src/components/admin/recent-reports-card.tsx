@@ -1,4 +1,5 @@
 import type { JSX } from 'react';
+import { CHANNELS, type Channel } from '@shared/accountOrigins';
 import { Eye } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,8 @@ interface RecentReport {
   status: string;
   overallScore: number | null;
   userEmail: string | null;
+  /** Where somebody started it. */
+  channel: Channel;
   sessionId: string | null;
   createdAt: string;
 }
@@ -46,6 +49,7 @@ export function RecentReportsCard({ who, period }: RecentReportsCardProps): JSX.
                 <tr>
                   <th className="text-left p-2 font-medium">URL</th>
                   <th className="text-left p-2 font-medium">User</th>
+                  <th className="text-left p-2 font-medium">Source</th>
                   <th className="text-left p-2 font-medium">Score</th>
                   <th className="text-left p-2 font-medium">Status</th>
                   <th className="text-left p-2 font-medium">Date</th>
@@ -69,6 +73,9 @@ export function RecentReportsCard({ who, period }: RecentReportsCardProps): JSX.
                     <td className="p-2 text-slate-600">
                       {r.userEmail ||
                         (r.sessionId ? `Session: ${r.sessionId.slice(0, 8)}...` : '\u2014')}
+                    </td>
+                    <td className="whitespace-nowrap p-2 text-slate-600">
+                      {CHANNELS.find(({ id }) => id === r.channel)?.label}
                     </td>
                     <td className="p-2 font-medium">
                       {r.overallScore != null ? `${r.overallScore}/100` : '\u2014'}
