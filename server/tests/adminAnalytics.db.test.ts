@@ -78,16 +78,18 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       (await request(m.app).get(`/api/admin/analytics/overview?${query}`)).body as Overview;
     const month = await overview('range=30d');
     expect(month.bucket).toBe('day');
-    expect(month.columns).toHaveLength(30);
-    expect(month.columns.at(-1)!.date).toBe(new Date().toISOString().slice(0, 10));
-    expect(month.columns.at(-1)!.scans).toBeGreaterThanOrEqual(SCANS);
+    expect(month.accountColumns).toHaveLength(30);
+    expect(month.scanColumns).toHaveLength(30);
+    expect(month.scanColumns.at(-1)!.date).toBe(new Date().toISOString().slice(0, 10));
+    expect(month.scanColumns.at(-1)!.web).toBeGreaterThanOrEqual(SCANS);
     expect((await overview('range=90d')).bucket).toBe('week');
     const all = await overview('range=all&who=all');
     expect(all.scans).toEqual({ now: all.totalScans, before: null });
     expect(all.accounts).toEqual({ now: all.totalAccounts, before: null });
-    const sum = (key: 'scans' | 'web') => all.columns.reduce((n, column) => n + column[key], 0);
-    expect(sum('scans')).toBe(all.totalScans);
-    expect(sum('web')).toBe(all.origins.web);
+    const sum = (columns: { web: number }[]) => columns.reduce((n, { web }) => n + web, 0);
+    expect(sum(all.scanColumns)).toBe(all.scanChannels.web);
+    expect(sum(all.accountColumns)).toBe(all.origins.web);
+    expect(Object.values(all.scanChannels).reduce((a, b) => a + b, 0)).toBe(all.totalScans);
   });
 
   it('counts each scan of a power user once, not once per event', async () => {
@@ -335,6 +337,75 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
         expect(JSON.stringify(await sources())).not.toMatch(/spam|other/);
       });
 
+      it('can be one kind, for the steps, the sources and the countries', async () => {
+        const buyer = `source-buyer-${run}@example.com`;
+        const { rows } = await m.db.execute(
+          m.sql`INSERT INTO users (email, name) VALUES (${buyer}, 'b') RETURNING id`,
+        );
+        const { id } = rows[0] as { id: string };
+        const numbers = async (source: string) => {
+          const get = async (name: string) => {
+            const res = await request(m.app).get(
+              `/api/admin/analytics/${name}?range=today${source && `&source=${source}`}`,
+            );
+            expect(res.status).toBe(200);
+            return res.body;
+          };
+          const { totals, days } = (await get('funnel')) as { totals: Totals; days: Totals[] };
+          expect(days).toHaveLength(1);
+          expect(days[0]).toMatchObject(totals);
+          const { sources: list, countries } = (await get('sources')) as Sources;
+          const sum = (values: { visitors: number }[]) =>
+            values.reduce((all, { visitors }) => all + visitors, 0);
+          return { ...totals, listed: sum(list), people: sum(countries), kinds: list };
+        };
+        const all = async () =>
+          Promise.all(['', 'social', 'direct', 'ai'].map((source) => numbers(source)));
+        const before = await all();
+        await insert(
+          ...['k1', 'k2', 'k3'].map(active),
+          from('https://www.linkedin.com/', 'k1'),
+          from('https://chatgpt.com/', 'k2'),
+          ...['k1', 'k2', 'k3'].map((session) => ({
+            type: 'scan_started',
+            traffic: 'person',
+            session,
+          })),
+          { type: 'report_viewed', traffic: 'person', session: 'k1' },
+          { type: 'signup_gate_shown', traffic: 'person', session: 'k1' },
+          { type: 'signup', traffic: 'person', user: id, data: { source: 'linkedin.com' } },
+          // From the payment service: the source is that of the sign-up.
+          { type: 'plan_started', traffic: null, user: id },
+        );
+        const after = await all();
+        await m.db.execute(m.sql`DELETE FROM app_events WHERE user_id = ${id}`);
+        await m.db.execute(m.sql`DELETE FROM users WHERE id = ${id}`);
+        const keys = [
+          'visitors',
+          'scans',
+          'reports',
+          'gate',
+          'signups',
+          'paid',
+          'listed',
+          'people',
+        ] as const;
+        expect(after.map((now, i) => keys.map((key) => now[key] - before[i][key]))).toEqual([
+          [3, 3, 1, 1, 1, 1, 3, 3],
+          [1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 0, 0, 0, 0, 1, 1],
+          [1, 1, 0, 0, 0, 0, 1, 1],
+        ]);
+        expect(after[1].kinds.every(({ kind }) => kind === 'social')).toBe(true);
+      });
+
+      it('must be one of the list', async () => {
+        for (const name of ['funnel', 'sources'])
+          expect(
+            (await request(m.app).get(`/api/admin/analytics/${name}?source=claude`)).status,
+          ).toBe(400);
+      });
+
       it('have one row for all addresses of Google, and one without a source', async () => {
         const named = (name: string) => (body: Sources) =>
           body.sources.find((row) => row.name === name);
@@ -556,10 +627,10 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
         signups: o.accounts.now,
         plans: sum(o.planDistribution),
         origins: sum(o.origins),
-        originColumn: o.columns[0].web,
+        originColumn: o.accountColumns[0].web,
         reports: o.totalScans,
         reportsToday: o.scans.now,
-        reportColumn: o.columns[0].scans,
+        reportColumn: o.scanColumns[0].web,
         active: o.active.now,
         web: o.channels.web,
       };
@@ -648,6 +719,123 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       } finally {
         vi.unstubAllEnvs();
         resetInternalAccounts();
+      }
+    });
+  });
+
+  describe('the source', () => {
+    const site = `https://source-${run}.example/`;
+    const get = async (path: string) => {
+      const res = await request(m.app).get(`/api/admin/analytics/${path}`);
+      expect(res.status).toBe(200);
+      return res.body;
+    };
+    const newUser = async (name: string, client?: string) => {
+      const { rows } = await m.db.execute(m.sql`
+        INSERT INTO users (email, name) VALUES (${`source-${name}-${run}@example.com`}, 'source')
+        RETURNING id`);
+      const { id } = rows[0] as { id: string };
+      if (client)
+        await m.db.execute(m.sql`
+          INSERT INTO oauth_tokens (token_hash, kind, user_id, client_id, client_name, scopes, grant_id, expires_at)
+          VALUES (${randomBytes(32).toString('hex')}, 'access', ${id}, 'c', ${client}, '[]'::jsonb,
+            gen_random_uuid(), now())`);
+      return id;
+    };
+    /** `agent` is the program that made the API call of the scan. */
+    const scan = async (
+      path: string,
+      user: string | null,
+      {
+        source,
+        agent,
+        daysAgo = 0,
+        hasId = true,
+      }: { source?: string; agent?: string; daysAgo?: number; hasId?: boolean } = {},
+    ) => {
+      const time = m.sql`now() - ${daysAgo} * interval '1 day'`;
+      let apiUsageLogId: string | undefined;
+      if (agent) {
+        const { rows } = await m.db.execute(m.sql`
+          INSERT INTO api_usage_log (user_id, endpoint, method, status_code, response_time_ms, user_agent, created_at)
+          VALUES (${user}, '/analyze', 'POST', 202, 5, ${agent}, ${time}) RETURNING id`);
+        if (hasId) apiUsageLogId = String((rows[0] as { id: string }).id);
+      }
+      await m.db.execute(m.sql`
+        INSERT INTO analysis_reports (url, user_id, session_id, final_scores, created_at)
+        VALUES (${`${site}${path}`}, ${user}, ${user || source ? null : `${run}-source`},
+          ${source ? JSON.stringify({ source, apiUsageLogId }) : null}::jsonb, ${time})`);
+    };
+    const scansOf = async (query: string) =>
+      Object.fromEntries(
+        (await get(`recent-reports?limit=100&${query}`))
+          .filter(({ url }: { url: string }) => url.startsWith(site))
+          .map(({ url, channel }: { url: string; channel: string }) => [
+            url.slice(site.length),
+            channel,
+          ]),
+      );
+
+    afterAll(async () => {
+      await m.db.execute(m.sql`DELETE FROM analysis_reports WHERE url LIKE ${`${site}%`}`);
+      await m.db.execute(
+        m.sql`DELETE FROM users WHERE email LIKE ${`source-%-${run}@example.com`}`,
+      );
+    });
+
+    it('of a scan is where somebody started it, and the filter takes the scans of its accounts', async () => {
+      const before = {
+        claude: (await get('overview?range=today&origin=claude')) as Overview,
+        wordpress: (await get('overview?range=today&origin=wordpress')) as Overview,
+      };
+      const claude = await newUser('claude', 'Claude');
+      const web = await newUser('web');
+      await scan('claude-page', claude);
+      await scan('claude-agent', claude, {
+        source: 'api',
+        agent: 'genready-mcp/1.3.0',
+        hasId: false,
+      });
+      // A scan from the days without a log of the calls.
+      await scan('claude-old', claude, { source: 'api', daysAgo: 0.001 });
+      await scan('web-page', web);
+      await scan('web-curl', web, { source: 'api', agent: 'curl/8' });
+      await scan('web-plugin', web, { source: 'api', agent: 'GenReady-WordPress/1.5' });
+      await scan('nobody', null);
+      await scan('nobody-plugin', null, { source: 'wordpress' });
+
+      const ofClaude = { 'claude-page': 'web', 'claude-agent': 'agent' };
+      const ofWeb = { 'web-page': 'web', 'web-curl': 'api', 'web-plugin': 'wordpress' };
+      expect(await scansOf('range=30d&origin=claude')).toEqual({
+        ...ofClaude,
+        'claude-old': 'agent',
+      });
+      expect(await scansOf('range=30d&origin=web')).toEqual({ ...ofWeb, nobody: 'web' });
+      expect(await scansOf('range=30d&origin=wordpress')).toEqual({ 'nobody-plugin': 'wordpress' });
+      expect(Object.keys(await scansOf('range=30d'))).toHaveLength(8);
+
+      const after = (await get('overview?range=today&origin=claude')) as Overview;
+      expect(after.accounts.now - before.claude.accounts.now).toBe(1);
+      expect(after.totalAccounts - before.claude.totalAccounts).toBe(1);
+      expect(after.origins.web).toBe(0);
+      expect(after.totalScans - before.claude.totalScans).toBe(3);
+      expect(after.scanChannels.agent - before.claude.scanChannels.agent).toBeGreaterThanOrEqual(1);
+      expect(after.topDomains.map(({ domain }) => domain)).toContain(`source-${run}.example`);
+      const plugin = (await get('overview?range=today&origin=wordpress')) as Overview;
+      expect(plugin.scans.now - before.wordpress.scans.now).toBe(1);
+
+      const ids = async (query: string) =>
+        (await get(`power-users?${query}`)).map(({ id }: { id: string }) => id);
+      expect(await ids('origin=claude')).toContain(claude);
+      expect(await ids('origin=claude')).not.toContain(userId);
+      expect(await ids('origin=chatgpt')).not.toContain(claude);
+    });
+
+    it('must be one of the list', async () => {
+      const paths = ['overview', 'cohorts', 'features', 'plans', 'mcp-tools', 'accounts'];
+      for (const path of [...paths, 'power-users', 'recent-reports']) {
+        const res = await request(m.app).get(`/api/admin/analytics/${path}?origin=x`);
+        expect([path, res.status]).toEqual([path, 400]);
       }
     });
   });

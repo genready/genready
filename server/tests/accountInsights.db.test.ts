@@ -326,6 +326,53 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
     });
   });
 
+  it('can be the numbers of the accounts of one source', async () => {
+    const [claude, web] = [await newUser({ plan: 'pro1' }), await newUser({ plan: 'pro1' })];
+    await grant(claude, signedUpAt + 60_000, 'Claude');
+    for (const id of [claude, web]) {
+      await scan(id, signedUpAt + HOUR_MS);
+      await event(id, 'page_view', signedUpAt + 7 * DAY_MS);
+      await event(id, 'pdf_downloaded');
+      await event(id, 'mcp_tool_call', Date.now(), { tool: `source-${run}`, ok: true, ms: 5 });
+      await history(id, { kind: 'plan_changed', from: 'free', to: 'pro1', trial: true });
+    }
+    await history(null, { kind: 'deleted', from: 'free' });
+    const numbers = async (origin: string) => {
+      const query = `range=30d${origin && `&origin=${origin}`}`;
+      const { total } = await get<Cohorts>(`cohorts?${query}`);
+      const used = await get<FeatureRow[]>(`features?${query}`);
+      const { period } = await get<PlansView>(`plans?${query}`);
+      const { tools } = await get<{ tools: { tool: string; calls: number }[] }>(
+        `mcp-tools?${query}`,
+      );
+      const list = await get<{ id: string }[]>(`accounts?feature=pdf&${query}`);
+      return {
+        accounts: total.accounts,
+        activated: total.activated,
+        others: total.accounts - (total.origins[origin as 'claude']?.accounts ?? 0),
+        back: total.active[0].active,
+        pdf: used.find(({ id }) => id === 'pdf')!.accounts,
+        started: period.started,
+        deleted: period.deleted,
+        calls: tools.find(({ tool }) => tool === `source-${run}`)?.calls,
+        listed: [claude, web].map((id) => list.some((row) => row.id === id)),
+      };
+    };
+    const [all, ofClaude, ofWeb] = [
+      await numbers(''),
+      await numbers('claude'),
+      await numbers('web'),
+    ];
+    expect(ofClaude).toMatchObject({ others: 0, deleted: 0, calls: 1, listed: [true, false] });
+    expect(ofWeb).toMatchObject({ others: 0, deleted: 0, calls: 1, listed: [false, true] });
+    expect(all).toMatchObject({ calls: 2, listed: [true, true] });
+    expect(all.deleted).toBeGreaterThanOrEqual(1);
+    for (const key of ['accounts', 'activated', 'back', 'pdf', 'started'] as const) {
+      expect([key, ofClaude[key] >= 1, ofWeb[key] >= 1]).toEqual([key, true, true]);
+      expect([key, all[key] >= ofClaude[key] + ofWeb[key]]).toEqual([key, true]);
+    }
+  });
+
   it('leave out our own accounts everywhere', async () => {
     const user = await newUser({ plan: 'pro1' });
     internal.push(user);

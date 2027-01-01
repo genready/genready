@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { dayText, type Period } from '@/lib/analytics-period';
 import { BarList } from './bar-list';
 import { ColumnChart } from './column-chart';
-import { ORIGIN_SERIES } from './origin-series';
+import { CHANNEL_SERIES, ORIGIN_SERIES } from './origin-series';
 import { RecentReportsCard } from './recent-reports-card';
 import { TopDomainsCard } from './top-domains-card';
 import { TrafficSwitch, type WhoChoice } from './traffic-switch';
@@ -81,8 +81,9 @@ interface PartProps {
   children: ReactNode;
 }
 
+/** The last one of an odd number has the whole row. */
 const Part = ({ title, text, children }: PartProps) => (
-  <Card>
+  <Card className="xl:last:odd:col-span-2">
     <CardHeader>
       <CardTitle>{title}</CardTitle>
       {text && <CardDescription>{text}</CardDescription>}
@@ -91,30 +92,52 @@ const Part = ({ title, text, children }: PartProps) => (
   </Card>
 );
 
-const SCANS = [{ id: 'scans', label: 'Page scans', color: '#257de0' }];
-
-function Charts({ overview }: { overview: Overview }) {
-  const { columns, bucket, origins, channels } = overview;
+/** `hasOrigins` is false when all accounts started at the same place. */
+function Charts({ overview, hasOrigins }: { overview: Overview; hasOrigins: boolean }) {
+  const { accountColumns, scanColumns, bucket, origins, channels, scanChannels } = overview;
+  const scanned = CHANNEL_SERIES.filter(
+    ({ id }) => scanChannels[id as keyof typeof scanChannels] > 0,
+  );
   const started = ORIGIN_SERIES.filter(({ id }) => origins[id as keyof typeof origins] > 0);
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <Part title="New accounts">
         {started.length > 0 ? (
-          <ColumnChart title="New accounts" rows={columns} series={started} bucket={bucket} />
+          <ColumnChart
+            title="New accounts"
+            rows={accountColumns}
+            series={started}
+            bucket={bucket}
+          />
         ) : (
           <p className="text-sm text-slate-500">Nobody signed up in this period.</p>
         )}
       </Part>
       <Part title="Page scans">
-        <ColumnChart title="Page scans" rows={columns} series={SCANS} bucket={bucket} />
+        {scanned.length > 0 ? (
+          <ColumnChart title="Page scans" rows={scanColumns} series={scanned} bucket={bucket} />
+        ) : (
+          <p className="text-sm text-slate-500">No scan in this period.</p>
+        )}
       </Part>
+      {hasOrigins && (
+        <Part
+          title="Where new accounts started"
+          text="Claude: our plugin or the connector. Both connect in the same way, so GenReady cannot tell them apart. An account that connects an agent more than 10 minutes after the sign-up counts as Website."
+        >
+          <BarList
+            label="Where new accounts started"
+            rows={ORIGINS.map(({ id, label }) => ({ id, label, value: origins[id] }))}
+          />
+        </Part>
+      )}
       <Part
-        title="Where new accounts started"
-        text="Claude: our plugin or the connector. Both connect in the same way, so GenReady cannot tell them apart. An account that connects an agent more than 10 minutes after the sign-up counts as Website."
+        title="Where scans were started"
+        text="AI agent: a scan that Claude or another agent started. An account that started with Claude can also scan on the website."
       >
         <BarList
-          label="Where new accounts started"
-          rows={ORIGINS.map(({ id, label }) => ({ id, label, value: origins[id] }))}
+          label="Where scans were started"
+          rows={CHANNELS.map(({ id, label }) => ({ id, label, value: scanChannels[id] }))}
         />
       </Part>
       <Part
@@ -145,7 +168,7 @@ export function AccountsAndScans({
       {overview && (
         <>
           <Tiles overview={overview} />
-          <Charts overview={overview} />
+          <Charts overview={overview} hasOrigins={!new URLSearchParams(period).has('origin')} />
           <TopDomainsCard domains={overview.topDomains} />
         </>
       )}

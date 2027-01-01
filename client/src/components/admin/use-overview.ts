@@ -24,7 +24,11 @@ export interface Overview {
   finished: { complete: number; failed: number };
   origins: Record<Origin, number>;
   channels: Record<Channel, number>;
-  columns: ({ date: string; scans: number } & Record<Origin, number>)[];
+  /** The new accounts of each day, week or month, by where they started. */
+  accountColumns: ({ date: string } & Record<Origin, number>)[];
+  /** The scans of the period by where somebody started them. */
+  scanChannels: Record<Channel, number>;
+  scanColumns: ({ date: string } & Record<Channel, number>)[];
   topDomains: { domain: string; count: number }[];
   /** Now, not in the period. */
   planDistribution: Record<string, number>;

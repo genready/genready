@@ -9,6 +9,9 @@ export const SOURCE_KINDS = [
 ] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number]['id'];
 
+export const isSourceKind = (value: unknown): value is SourceKind =>
+  SOURCE_KINDS.some(({ id }) => id === value);
+
 interface VisitCounts {
   visitors: number;
   scans: number;

@@ -1,6 +1,9 @@
 import { DEFAULT_PERIOD, daysOf, type Days } from '@shared/analyticsPeriod';
 
-/** The period of the analytics as the server and the address of the page have it: `range=7d`. */
+/**
+ * The period of the analytics as the server and the address of the page have it:
+ * `range=7d`. For the numbers of a tab, the source can follow (analytics-source.ts).
+ */
 export type Period = string;
 
 export const DEFAULT: Period = `range=${DEFAULT_PERIOD}`;

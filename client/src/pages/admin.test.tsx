@@ -28,6 +28,7 @@ const report = (status: string) => ({
   status,
   overallScore: null,
   userEmail: 'ada@example.com',
+  channel: 'agent',
   sessionId: null,
   createdAt: '2026-12-30T10:00:00Z',
 });
@@ -52,7 +53,9 @@ const OVERVIEW: Overview = {
     invite: 0,
   },
   channels: { web: 1, agent: 1, wordpress: 0, api: 0 },
-  columns: [],
+  accountColumns: [],
+  scanChannels: { web: 4, agent: 5, wordpress: 0, api: 0 },
+  scanColumns: [],
   topDomains: [{ domain: 'shop.example', count: 5 }],
   planDistribution: {},
 };
@@ -232,6 +235,49 @@ it('asks for the period of the address, and keeps it from tab to tab', async () 
   expect(window.location.search).toBe('');
 });
 
+it('asks for the source of the address, and keeps it from tab to tab', async () => {
+  const asked = await open('/admin/analytics');
+  const source = () => document.querySelectorAll('select')[1];
+  const place = () => window.location.pathname + window.location.search;
+  const choices = () => [...source().options].map(({ text }) => text);
+  expect(source().value).toBe('');
+  expect(choices()).toEqual(expect.arrayContaining(['All', 'Website', 'Claude']));
+  expect(pageText()).toContain('Where new accounts started');
+
+  await choose(source(), 'claude');
+  expect(place()).toBe('/admin/analytics?origin=claude');
+  expect(pageText()).toContain('Only accounts that started there');
+  // One bar says nothing.
+  expect(pageText()).not.toContain('Where new accounts started');
+  for (const address of ['overview?who=people', 'recent-reports?limit=50&who=people'])
+    expect(asked.addresses()).toContain(`/api/admin/analytics/${address}&range=30d&origin=claude`);
+
+  await choose(document.querySelector('select')!, '7d');
+  expect(place()).toBe('/admin/analytics?range=7d&origin=claude');
+
+  // A visitor has other sources than an account.
+  await click(linkOf('Analytics', 'Visitors'));
+  expect(source().value).toBe('');
+  expect(choices()).toEqual(expect.arrayContaining(['All', 'Search engines', 'AI assistants']));
+  await choose(source(), 'ai');
+  expect(asked.addresses()).toContain('/api/admin/analytics/funnel?range=7d&source=ai');
+
+  await click(linkOf('Analytics', 'Errors'));
+  expect(document.querySelectorAll('select')).toHaveLength(1);
+  expect(asked.addresses()).toContain('/api/admin/analytics/client-errors?range=7d');
+
+  await click(linkOf('Analytics', 'Features'));
+  expect(source().value).toBe('claude');
+  expect(asked.addresses()).toContain('/api/admin/analytics/features?range=7d&origin=claude');
+  await choose(source(), '');
+  expect(place()).toBe('/admin/analytics/features?range=7d&source=ai');
+});
+
+it('leaves out a source that is not in the list', async () => {
+  const asked = await open('/admin/analytics?origin=x');
+  expect(asked.addresses()).toContain('/api/admin/analytics/overview?who=people&range=30d');
+});
+
 it('takes dates of its own, and asks for none that are not valid', async () => {
   const asked = await open('/admin/analytics/errors?range=custom&from=2026-12-01&to=2026-12-05');
   const date = (i: number) => document.querySelectorAll('input[type="date"]')[i];
@@ -254,6 +300,8 @@ it('shows the numbers of the period, where the accounts started and the name of 
   expect(text).toContain('Active accounts2Scans');
   expect(text).toContain('7 of 92 failed');
   expect(text).toContain('Claude2');
+  expect(text).toContain('Where scans were started');
+  expect(text).toContain('AI agent5');
   expect(text).toContain('shop.example');
 });
 
@@ -271,7 +319,7 @@ it('has the menu behind a button on a phone, and closes it after a choice', asyn
 it('gives a complete scan another badge color than a scan that runs', async () => {
   await open('/admin/analytics');
   const colors = [...document.querySelectorAll('tbody tr')].flatMap((row) => {
-    const badge = row.querySelector('td:nth-child(4) > div');
+    const badge = row.querySelector('td:nth-child(5) > div');
     return badge ? [[badge.textContent, badge.className]] : [];
   });
   expect(colors).toEqual([

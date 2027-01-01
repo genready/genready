@@ -10,6 +10,8 @@ import {
 import { CLIENT_ERROR_EVENT, SERVER_ERROR_EVENT } from '@shared/clientErrors';
 import { MCP_TOOL_EVENT } from '../mcp/trackTools';
 import { dailyVisitorId, truncateIp } from './analyticsPrivacy';
+import type { Origin } from '@shared/accountOrigins';
+import { startedAt } from './accountInsights';
 import { internalUserIds } from './internalAccounts';
 import { inPeriod, type Period } from '../utils/analyticsPeriod';
 import { classifyTraffic, type TrafficSignals } from './traffic';
@@ -236,7 +238,11 @@ export interface McpToolInsight {
 }
 
 /** The tools that agents called over MCP, most calls first. Our own accounts do not count. */
-export async function getMcpToolInsights(period: Period): Promise<McpToolInsight[]> {
+export async function getMcpToolInsights(
+  period: Period,
+  origin: Origin | null = null,
+): Promise<McpToolInsight[]> {
+  const isFrom = await startedAt(origin);
   const tool = sql<string>`${appEvents.eventData}->>'tool'`;
   const calls = sql<number>`count(*)::int`;
   const ms = sql`(${appEvents.eventData}->>'ms')::numeric`;
@@ -254,6 +260,7 @@ export async function getMcpToolInsights(period: Period): Promise<McpToolInsight
         eq(appEvents.eventType, MCP_TOOL_EVENT),
         inPeriod(sql`${appEvents.createdAt}`, period),
         sql`${appEvents.traffic} is distinct from 'internal'`,
+        isFrom(sql`${appEvents.userId}`),
       ),
     )
     .groupBy(tool)

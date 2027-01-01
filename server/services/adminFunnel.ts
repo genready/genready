@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import type { SourceRow, Sources } from '@shared/trafficSources';
+import { sql, type SQL } from 'drizzle-orm';
+import type { SourceKind, SourceRow, Sources } from '@shared/trafficSources';
 import { db } from '../db';
 import { inPeriod, type Period } from '../utils/analyticsPeriod';
 import { countryOf } from '../utils/ipCountry';
@@ -34,12 +34,42 @@ export const IS_VISITOR = sql`event_type = 'visitor_active' and traffic = 'perso
 /** When the count of the visitors started. Null before the first one. */
 export const VISITORS_START = sql`(select min(created_at) from app_events where event_type = 'visitor_active')`;
 
+const CAMPAIGN = sql`nullif(trim(event_data->'utm'->>'utm_source'), '')`;
+
+/** The campaign and the site of a sign-up. They are in its event. */
+const OF_SIGNUP = sql`${CAMPAIGN} as campaign,
+  regexp_replace(event_data->>'source', '^www\\.', '') as host`;
+
+/** The campaign and the site before ours of each visitor: the first ones of the day. */
+function visitorSources(isIn: SQL): SQL {
+  const product = new URL(ownAddress()).hostname.replace(/^www\./, '');
+  // A sign-in with Google comes back from accounts.google.com.
+  const own = sql`${sql.param([product, 'localhost', '127.0.0.1', 'accounts.google.com'])}::text[]`;
+  return sql`
+    select distinct on (session_id) session_id, campaign, host
+    from (
+      select session_id, created_at, ${CAMPAIGN} as campaign,
+        substring(event_data->>'referrer' from '^https?://(?:www\\.)?([^/:?#]+)') as host
+      from app_events
+      where event_type = 'page_view' and traffic = 'person' and ${isIn}
+    ) views
+    where campaign is not null or host <> all(${own})
+    order by session_id, created_at`;
+}
+
+interface From {
+  campaign: string | null;
+  host: string | null;
+}
+/** With a kind: only what came from there. */
+const isFrom = (row: From, kind: SourceKind | null) => kind === null || sourceOf(row).kind === kind;
+
 /**
  * Visitors, scans and reports count people only. Sign-ups and paid plans leave
  * out only our own accounts, because a sign-up can come from the WordPress
- * plugin or from an agent.
+ * plugin or from an agent. The source of a paid plan is that of its sign-up.
  */
-export async function getFunnel(period: Period): Promise<Funnel> {
+export async function getFunnel(period: Period, kind: SourceKind | null = null): Promise<Funnel> {
   const isIn = inPeriod(sql`created_at`, period);
   const { rows } = await db.execute(sql`
     with days as (
@@ -51,21 +81,38 @@ export async function getFunnel(period: Period): Promise<Funnel> {
         interval '1 day'
       )::date as day
     ),
+    sources as (${visitorSources(isIn)}),
+    steps as (
+      select created_at, event_type, session_id, campaign, host
+      from app_events left join sources using (session_id)
+      where event_type in ('visitor_active', 'scan_started', 'report_viewed', 'signup_gate_shown')
+        and traffic = 'person' and ${isIn}
+      union all
+      select created_at, event_type, null, ${OF_SIGNUP} from app_events
+      where event_type = 'signup' and traffic is distinct from 'internal' and ${isIn}
+      union all
+      select paid.created_at, 'plan_started', null, signup.campaign, signup.host
+      from (
+        select user_id, created_at from app_events
+        where event_type = 'plan_started' and traffic is distinct from 'internal' and ${isIn}
+      ) paid
+      left join lateral (
+        select ${OF_SIGNUP} from app_events
+        where event_type = 'signup' and user_id = paid.user_id
+        order by created_at limit 1
+      ) signup on true
+    ),
     counts as (
-      select
-        (created_at at time zone 'utc')::date as day,
-        count(distinct session_id) filter (where ${IS_VISITOR}) as visitors,
-        count(distinct session_id) filter (where event_type = 'scan_started' and traffic = 'person') as scans,
-        count(distinct session_id) filter (where event_type = 'report_viewed' and traffic = 'person') as reports,
-        count(distinct session_id) filter (where event_type = 'signup_gate_shown' and traffic = 'person') as gate,
-        count(*) filter (where event_type = 'signup' and traffic is distinct from 'internal') as signups,
-        count(*) filter (where event_type = 'plan_started' and traffic is distinct from 'internal') as paid
-      from app_events
-      where event_type in ('visitor_active', 'scan_started', 'report_viewed', 'signup_gate_shown', 'signup', 'plan_started')
-        and ${isIn}
-      group by 1
+      select (created_at at time zone 'utc')::date as day, campaign, host,
+        count(distinct session_id) filter (where event_type = 'visitor_active') as visitors,
+        count(distinct session_id) filter (where event_type = 'scan_started') as scans,
+        count(distinct session_id) filter (where event_type = 'report_viewed') as reports,
+        count(distinct session_id) filter (where event_type = 'signup_gate_shown') as gate,
+        count(*) filter (where event_type = 'signup') as signups,
+        count(*) filter (where event_type = 'plan_started') as paid
+      from steps group by 1, 2, 3
     )
-    select days.day::text as date,
+    select days.day::text as date, campaign, host,
       coalesce(visitors, 0)::int as visitors,
       coalesce(scans, 0)::int as scans,
       coalesce(reports, 0)::int as reports,
@@ -75,7 +122,23 @@ export async function getFunnel(period: Period): Promise<Funnel> {
     from days left join counts on counts.day = days.day
     order by days.day
   `);
-  const list = rows as unknown as FunnelDay[];
+  const parts = rows as unknown as (FunnelDay & From)[];
+  const byDay = new Map<string, FunnelDay>();
+  for (const part of parts) {
+    const counts = isFrom(part, kind);
+    const old = byDay.get(part.date);
+    const sum = (step: keyof Funnel['totals']) => (old?.[step] ?? 0) + (counts ? part[step] : 0);
+    byDay.set(part.date, {
+      date: part.date,
+      visitors: sum('visitors'),
+      scans: sum('scans'),
+      reports: sum('reports'),
+      gate: sum('gate'),
+      signups: sum('signups'),
+      paid: sum('paid'),
+    });
+  }
+  const list = [...byDay.values()];
   const start = await db.execute(
     sql`select (${VISITORS_START} at time zone 'utc')::date::text as day`,
   );
@@ -128,29 +191,15 @@ function addUp<T extends object>(
  * first source of the day. A sign-up has its own source, also when it is not
  * from a browser.
  */
-export async function getSources(period: Period): Promise<Sources> {
-  const product = new URL(ownAddress()).hostname.replace(/^www\./, '');
-  // A sign-in with Google comes back from accounts.google.com.
-  const own = sql`${sql.param([product, 'localhost', '127.0.0.1', 'accounts.google.com'])}::text[]`;
+export async function getSources(period: Period, kind: SourceKind | null = null): Promise<Sources> {
   const isIn = inPeriod(sql`created_at`, period);
-  const campaign = sql`nullif(trim(event_data->'utm'->>'utm_source'), '')`;
   const { rows } = await db.execute(sql`
     with visitors as (
       select session_id, min(ip_address) as ip from app_events
       where ${IS_VISITOR} and session_id is not null and ${isIn}
       group by session_id
     ),
-    views as (
-      select session_id, created_at, ${campaign} as campaign,
-        substring(event_data->>'referrer' from '^https?://(?:www\\.)?([^/:?#]+)') as host
-      from app_events
-      where event_type = 'page_view' and traffic = 'person' and ${isIn}
-    ),
-    sources as (
-      select distinct on (session_id) session_id, campaign, host from views
-      where campaign is not null or host <> all(${own})
-      order by session_id, created_at
-    ),
+    sources as (${visitorSources(isIn)}),
     scans as (
       select distinct session_id from app_events
       where event_type = 'scan_started' and traffic = 'person' and ${isIn}
@@ -159,31 +208,26 @@ export async function getSources(period: Period): Promise<Sources> {
       select campaign, host, ip, 1 as visitor, (scans.session_id is not null)::int as scan, 0 as signup
       from visitors left join sources using (session_id) left join scans using (session_id)
       union all
-      select ${campaign}, regexp_replace(event_data->>'source', '^www\\.', ''), ip_address, 0, 0, 1
+      select ${OF_SIGNUP}, ip_address, 0, 0, 1
       from app_events
       where event_type = 'signup' and traffic is distinct from 'internal' and ${isIn}
     )
-    select grouping(ip) = 1 as "isSource", campaign, host, ip,
+    select campaign, host, ip,
       sum(visitor)::int as visitors, sum(scan)::int as scans, sum(signup)::int as signups
     from counts
-    group by grouping sets ((campaign, host), (ip))
+    group by campaign, host, ip
   `);
-  const all = rows as unknown as (Counts & {
-    isSource: boolean;
-    campaign: string | null;
-    host: string | null;
-    ip: string | null;
-  })[];
+  const all = (rows as unknown as (Counts & From & { ip: string | null })[]).filter((row) =>
+    isFrom(row, kind),
+  );
   const numbers = ({ visitors, scans, signups }: Counts) => ({ visitors, scans, signups });
   return {
     sources: addUp(
-      all.filter((row) => row.isSource).map((row) => ({ ...sourceOf(row), ...numbers(row) })),
-      ({ kind, name }) => `${kind} ${name}`,
+      all.map((row) => ({ ...sourceOf(row), ...numbers(row) })),
+      (row) => `${row.kind} ${row.name}`,
     ),
     countries: addUp(
-      all
-        .filter((row) => !row.isSource)
-        .map((row) => ({ country: countryOf(row.ip), ...numbers(row) })),
+      all.map((row) => ({ country: countryOf(row.ip), ...numbers(row) })),
       ({ country }) => country ?? '',
     ),
   };
