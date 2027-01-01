@@ -24,10 +24,11 @@ import { createLoopbackApi, resolveLoopbackApiUrl } from './apiClient';
 import { registerGenReadyTools } from './tools';
 import { MCP_TOOL_EVENT, withToolTracking, type ToolCall } from './trackTools';
 import { registerGenReadyPrompts } from './prompts';
+import { serverInstructions } from './instructions';
 import { MCP_SERVER_VERSION } from './version';
 import { getClientIpKey } from '../utils/clientIpKey';
 import { errorKind } from '../utils/logSafeError';
-import { trackEvent } from '../services/analyticsService';
+import { trackEvent, trackEventOnce } from '../services/analyticsService';
 import { visitorOf } from '../services/visitor';
 
 const mcpRouter = Router();
@@ -106,8 +107,33 @@ function callRecorder(req: Request, userId: string): (call: ToolCall) => void {
   };
 }
 
+/**
+ * Keeps the first time that an agent of this account loads the tools. It tells
+ * an account whose agent never sees the tools from one that never uses them.
+ */
+function recordToolList(req: Request, userId: string): void {
+  const messages: unknown[] = Array.isArray(req.body) ? req.body : [req.body];
+  const asksForTools = messages.some(
+    (message) => (message as { method?: unknown } | null)?.method === 'tools/list',
+  );
+  if (!asksForTools) return;
+  const { ipAddress, userAgent } = visitorOf(req);
+  trackEventOnce({
+    userId,
+    eventType: 'mcp_tools_listed',
+    ipAddress,
+    userAgent,
+    signals: { viaMcp: true },
+  }).catch((err: unknown) => {
+    console.error('[MCP] Could not store that the tools were loaded:', errorKind(err));
+  });
+}
+
 function createMcpServer(apiKey: string, record: (call: ToolCall) => void): McpServer {
-  const server = new McpServer({ name: 'genready', version: MCP_SERVER_VERSION });
+  const server = new McpServer(
+    { name: 'genready', version: MCP_SERVER_VERSION },
+    { instructions: serverInstructions() },
+  );
   registerGenReadyTools(
     withToolTracking(server, record),
     createLoopbackApi(apiKey, LOOPBACK_API_URL),
@@ -176,6 +202,8 @@ mcpRouter.post('/', perKeyLimiter(bearerKey), async (req: Request, res: Response
     jsonRpcError(res, 403, -32001, BOUND_CREDENTIAL_MESSAGE);
     return;
   }
+
+  recordToolList(req, credential.userId);
 
   // The tools forward this same credential to /api/v1 over loopback, where
   // apiKeyAuth accepts either kind, so scopes and metering apply unchanged.

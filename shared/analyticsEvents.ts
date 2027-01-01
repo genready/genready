@@ -55,6 +55,8 @@ export const SERVER_EVENTS = [
   'scan_started',
   'checkout_started',
   'plan_started',
+  // Does the agent of an account see our tools at all? Only the first time.
+  'mcp_tools_listed',
   'mcp_tool_call',
   'search_console_connected',
   'search_console_property_matched',

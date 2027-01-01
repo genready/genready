@@ -325,6 +325,13 @@ describe('the MCP tools', () => {
     },
   );
 
+  it('name no credit in the text of the handshake', async () => {
+    const { serverInstructions } = await import('../mcp/instructions');
+    expect(serverInstructions()).not.toMatch(PLAN_TEXT);
+    vi.stubEnv('SELF_HOSTED', undefined);
+    expect(serverInstructions()).toContain('Each scan uses one credit.');
+  });
+
   it('count the API calls in get_usage', async () => {
     const answers = Object.fromEntries(await toolAnswers('completed'));
     expect(answers.get_usage).toBe(

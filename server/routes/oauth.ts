@@ -339,6 +339,18 @@ function scopeRows(scopes: readonly string[]): string {
     .join('');
 }
 
+/**
+ * What a person can ask after "Allow". The agent gets the person back at once,
+ * so no later page of ours can say it. Short, because it moves the buttons down.
+ */
+function firstQuestion(scopes: readonly string[]): string {
+  if (!scopes.includes('analyze')) return '';
+  return (
+    `<p style="line-height:1.6">After you allow it, start a new chat and ask about your own page: ` +
+    `<em>"Check example.com with GenReady and tell me what to fix first."</em></p>`
+  );
+}
+
 function consentPage(params: {
   client: ClientMetadata;
   scopes: string[];
@@ -362,6 +374,7 @@ function consentPage(params: {
     `<p style="color:#64748b;font-size:.85rem;line-height:1.6">It identifies itself as ` +
     `<span style="font-family:ui-monospace,monospace">${escapeHtml(params.client.clientId)}</span>. ` +
     `Only continue if you started this.</p>` +
+    firstQuestion(params.scopes) +
     `<form method="post" action="/oauth/authorize" style="display:flex;gap:.75rem;margin-top:1.5rem">` +
     `<input type="hidden" name="consent" value="${escapeHtml(params.consent)}">` +
     // This POST is cookie-authenticated, so it keeps the app's CSRF

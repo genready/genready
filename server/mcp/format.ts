@@ -340,11 +340,25 @@ export function formatStatus(apiResponse: unknown): string {
   return lines.join('\n');
 }
 
-export function formatReportList(apiResponse: unknown, requestedPage: number): string {
+/** An empty list is often the first answer that the agent of a new account gets. */
+function noReports(pagination: Json, requestedPage: number, filtered: boolean): string {
+  if (Number(pagination.total) > 0) {
+    return `No reports found on page ${requestedPage}. There are ${pagination.total} reports on ${pagination.totalPages} pages.`;
+  }
+  return filtered
+    ? 'No reports found for this filter.\n\nNext: call list_reports without a filter to see all reports, or analyze_website to scan the page.'
+    : 'No reports found. This account has not scanned a page yet.\n\nNext: call analyze_website with the public address of a page, for example the home page of the user.';
+}
+
+export function formatReportList(
+  apiResponse: unknown,
+  requestedPage: number,
+  filtered = false,
+): string {
   const data = unwrap(apiResponse);
   const reports: Json[] = Array.isArray(data.reports) ? data.reports : [];
   const pagination = (data.pagination ?? {}) as Json;
-  if (reports.length === 0) return 'No reports found.';
+  if (reports.length === 0) return noReports(pagination, requestedPage, filtered);
 
   const lines = [
     `## Your reports (page ${pagination.page ?? requestedPage} of ${pagination.totalPages ?? '?'})`,
@@ -762,7 +776,7 @@ export function domainsStructuredContent(apiResponse: unknown): { domains: Domai
 export function formatDomains(apiResponse: unknown): string {
   const { domains } = domainsStructuredContent(apiResponse);
   if (domains.length === 0) {
-    return `No monitored domains on this account. Add one from the GenReady dashboard (${ownAddress()}/dashboard) and run a site analysis there, then call get_fix_plan.`;
+    return `No monitored domains on this account. Add one from the GenReady dashboard (${ownAddress()}/dashboard) and run a site analysis there, then call get_fix_plan.\n\nTo check one page, no monitored domain is needed: call analyze_website with its public address.`;
   }
   const lines = ['## Monitored domains', ''];
   for (const d of domains) {

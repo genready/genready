@@ -62,7 +62,7 @@ declare module '@modelcontextprotocol/sdk/server/mcp.js' {
   }
 
   export class McpServer {
-    constructor(info: { name: string; version: string });
+    constructor(info: { name: string; version: string }, options?: { instructions?: string });
     registerTool(
       name: string,
       config: ToolConfig,
