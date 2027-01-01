@@ -65,7 +65,7 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'lib/search-console.ts': [1, 'used through cloudPage()'],
   'lib/section-curation-utils.ts': [4, 'selfHost() picks the other text'],
   'lib/site-run-errors.ts': [2, NOT_FOR_SELFHOST],
-  'pages/admin.tsx': [4, 'the switch inside <CloudOnly>, and the key of a tab'],
+  'pages/admin.tsx': [2, 'the switch inside <CloudOnly>'],
   'pages/home.tsx': [1, 'the homepage of the cloud'],
   'pages/mcp-docs.tsx': [1, 'an example of a report'],
   'pages/domains.tsx': [1, 'only for a site with a client'],

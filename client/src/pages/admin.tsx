@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
-import { ownText } from '@shared/planSentences';
-import { PLANS, getPlanLabel, type PlanName } from '@shared/plans';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AuthGuard } from '@/components/auth-guard';
-import { useAuth, useLogout } from '@/hooks/use-auth';
+import { useAuth } from '@/hooks/use-auth';
 import { ApiError, apiRequest, fetchWithCsrf } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,16 +31,12 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import {
-  Settings,
-  User,
   Bot,
   FileText,
   Trash2,
   Plus,
-  LogOut,
   CheckCircle,
   XCircle,
-  ArrowLeft,
   Image as ImageIcon,
   Upload,
   Edit,
@@ -56,35 +50,17 @@ import {
   Tags,
   X,
 } from 'lucide-react';
-import { Link } from 'wouter';
-import { Footer } from '@/components/footer';
+import { useLocation } from 'wouter';
 import { DomainAnalysisReset } from '@/components/admin/domain-analysis-reset';
 import { RateLimitReset } from '@/components/admin/rate-limit-reset';
 import { HelpInsightsCard } from '@/components/admin/help-insights-card';
-import { ClientErrorsCard } from '@/components/admin/client-errors-card';
-import { CohortsCard } from '@/components/admin/cohorts-card';
-import { FeaturesCard } from '@/components/admin/features-card';
-import { FunnelCard } from '@/components/admin/funnel-card';
-import { PlansCard } from '@/components/admin/plans-card';
-import { McpToolsCard } from '@/components/admin/mcp-tools-card';
-import { TrafficSwitch, withWho, type Who } from '@/components/admin/traffic-switch';
+import { AdminLayout } from '@/components/admin/admin-layout';
+import { Analytics } from '@/components/admin/analytics';
+import NotFound from '@/pages/not-found';
+import { adminPlace, type AdminPlace } from '@/lib/admin-nav';
 import { RichTextEditor } from '@/components/rich-text-editor';
 import { HELP_CATEGORIES } from '@shared/helpCategories';
 import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip as RechartsTooltip,
-  CartesianGrid,
-  PieChart,
-  Pie,
-  Cell,
-  BarChart,
-  Bar,
-} from 'recharts';
 import { CloudOnly } from '@/components/cloud-only';
 
 interface Article {
@@ -175,14 +151,25 @@ interface AIProviderModels {
 export default function AdminPage() {
   return (
     <AuthGuard requireCmsAccess>
-      <AdminContent />
+      <AdminPanel />
     </AuthGuard>
   );
 }
 
-function AdminContent() {
-  const { user, isAdmin } = useAuth();
-  const logout = useLogout();
+function AdminPanel() {
+  const { isAdmin } = useAuth();
+  const [location] = useLocation();
+  const place = adminPlace(location, isAdmin);
+  if (!place) return <NotFound />;
+  return (
+    <AdminLayout section={place.section}>
+      <AdminContent {...place} />
+    </AdminLayout>
+  );
+}
+
+/** Stays mounted from section to section, so an article that is not saved stays too. */
+function AdminContent({ section, tab }: AdminPlace) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -829,1078 +816,972 @@ function AdminContent() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50">
-      {/* Header */}
-      <div className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-h-16 py-2">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/">
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back to Home
-                </Link>
-              </Button>
-              <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-                <Settings className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <h1 className="text-xl font-semibold text-slate-900">Admin Panel</h1>
-                <p className="text-sm text-slate-500">Generative Readiness Management</p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div className="flex items-center space-x-2">
-                <User className="w-4 h-4 text-slate-400" />
-                <span className="text-sm text-slate-600">{user?.name}</span>
-                <Badge variant="outline" className="text-xs">
-                  {user?.role}
-                </Badge>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => logout.mutate()}
-                disabled={logout.isPending}
-              >
-                <LogOut className="w-4 h-4 mr-2" />
-                Sign out
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
-        <Tabs defaultValue={isAdmin ? 'ai-settings' : 'content-management'} className="space-y-6">
-          <TabsList
-            className={`flex h-auto w-full flex-wrap justify-start lg:grid lg:h-10 ${isAdmin ? 'lg:grid-cols-6' : 'lg:grid-cols-1'}`}
-          >
-            {isAdmin && (
-              <TabsTrigger value="ai-settings" className="flex items-center space-x-2">
-                <Bot className="w-4 h-4" />
-                <span>AI Settings</span>
-              </TabsTrigger>
-            )}
-            {isAdmin && (
-              <TabsTrigger value="ai-prompts" className="flex items-center space-x-2">
-                <Bot className="w-4 h-4" />
-                <span>AI Prompts</span>
-              </TabsTrigger>
-            )}
-            <TabsTrigger value="content-management" className="flex items-center space-x-2">
-              <BookOpen className="w-4 h-4" />
-              <span>Articles</span>
-            </TabsTrigger>
-            {isAdmin && (
-              <TabsTrigger value="users-credits" className="flex items-center space-x-2">
-                <User className="w-4 h-4" />
-                <span>{ownText('Users & Credits', 'Users')}</span>
-              </TabsTrigger>
-            )}
-            {isAdmin && (
-              <TabsTrigger value="analytics" className="flex items-center space-x-2">
-                <Globe className="w-4 h-4" />
-                <span>Analytics</span>
-              </TabsTrigger>
-            )}
-            {isAdmin && (
-              <TabsTrigger value="domain-reset" className="flex items-center space-x-2">
-                <RefreshCw className="w-4 h-4" />
-                <span>Resets</span>
-              </TabsTrigger>
-            )}
-          </TabsList>
-
-          {/* AI Settings Tab */}
-          <TabsContent value="ai-settings" className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>AI Provider Configuration</CardTitle>
-                <CardDescription>Manage AI provider settings for content analysis</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                {aiLoading ? (
-                  <div className="text-center py-8 text-slate-500">Loading AI providers...</div>
-                ) : (
-                  <div className="space-y-6">
-                    {/* Provider Selection */}
-                    <div className="space-y-2">
-                      <Label>AI Provider</Label>
-                      <Select
-                        value={currentConfig.provider}
-                        onValueChange={(value) => handleConfigChange('provider', value)}
-                        disabled={updateAIConfigMutation.isPending}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {aiData?.available?.map((provider) => (
-                            <SelectItem key={provider.type} value={provider.type}>
-                              <div className="flex items-center space-x-2">
-                                <span>{provider.name}</span>
-                                {provider.configured ? (
-                                  <CheckCircle className="w-4 h-4 text-green-500" />
-                                ) : (
-                                  <XCircle className="w-4 h-4 text-red-500" />
-                                )}
-                              </div>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {/* Provider Configuration */}
-                    {currentConfig.provider !== '' && (
-                      <div className="space-y-4 p-4 bg-slate-50 rounded-lg">
-                        <div className="flex items-center justify-between">
-                          <h3 className="font-medium text-slate-900">
-                            {
-                              aiData?.available?.find((p) => p.type === currentConfig.provider)
-                                ?.name
-                            }{' '}
-                            Settings
-                          </h3>
-                          <Badge
-                            variant={
-                              aiData?.available?.find((p) => p.type === currentConfig.provider)
-                                ?.configured
-                                ? 'default'
-                                : 'destructive'
-                            }
-                          >
-                            {aiData?.available?.find((p) => p.type === currentConfig.provider)
-                              ?.configured
-                              ? 'Configured'
-                              : 'Not Configured'}
-                          </Badge>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                          {/* Model Selection */}
-                          <div className="space-y-2">
-                            <Label>Model</Label>
-                            <Select
-                              value={currentConfig.model}
-                              onValueChange={(value) => handleConfigChange('model', value)}
-                              disabled={modelsLoading || updateAIConfigMutation.isPending}
-                            >
-                              <SelectTrigger>
-                                <SelectValue
-                                  placeholder={modelsLoading ? 'Loading models...' : 'Select model'}
-                                />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {availableModels.map((model) => (
-                                  <SelectItem key={model} value={model}>
-                                    {model}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-
-                          {/* Temperature */}
-                          <div className="space-y-2">
-                            <Label>Temperature</Label>
-                            <Input
-                              type="number"
-                              min="0"
-                              max="2"
-                              step="0.1"
-                              value={currentConfig.temperature}
-                              onChange={(e) =>
-                                handleConfigChange('temperature', parseFloat(e.target.value))
-                              }
-                              disabled={updateAIConfigMutation.isPending}
-                            />
-                          </div>
-
-                          {/* Max Tokens */}
-                          <div className="space-y-2">
-                            <Label>Max Tokens</Label>
-                            <Input
-                              type="number"
-                              min="1"
-                              max="4000"
-                              value={currentConfig.maxTokens}
-                              onChange={(e) =>
-                                handleConfigChange('maxTokens', parseInt(e.target.value))
-                              }
-                              disabled={updateAIConfigMutation.isPending}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Action Buttons */}
-                    <div className="flex items-center space-x-4">
-                      <Button
-                        onClick={handleUpdateConfig}
-                        disabled={updateAIConfigMutation.isPending || !currentConfig.provider}
-                        className="flex-1"
-                      >
-                        {updateAIConfigMutation.isPending ? 'Updating...' : 'Update Configuration'}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={handleTestProvider}
-                        disabled={testAIMutation.isPending}
-                        className="flex-1"
-                      >
-                        {testAIMutation.isPending ? 'Testing...' : 'Test Provider'}
-                      </Button>
-                    </div>
-
-                    {/* Test Text Area */}
-                    <div className="space-y-2">
-                      <Label>Test Text</Label>
-                      <Textarea
-                        value={testText}
-                        onChange={(e) => setTestText(e.target.value)}
-                        placeholder="Enter text to test AI analysis..."
-                        rows={3}
-                        disabled={testAIMutation.isPending}
-                      />
-                    </div>
-
-                    {/* Status Information */}
-                    <div className="p-4 bg-blue-50 rounded-lg">
-                      <div className="flex items-center space-x-2">
-                        <Bot className="w-5 h-5 text-blue-600" />
-                        <span className="font-medium text-blue-900">
-                          Status:{' '}
-                          {aiData?.hasRealProvider ? 'Real AI Available' : 'No AI key is set'}
-                        </span>
-                      </div>
-                      <p className="text-sm text-blue-700 mt-1">
-                        Current Provider: {aiData?.currentProviderName || 'None'}
-                        {aiData?.hasRealProvider
-                          ? ' - Ready for content analysis'
-                          : ' - Configure API keys for real AI analysis'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Logo Upload Card */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <ImageIcon className="w-5 h-5" />
-                  Custom Logo
-                </CardTitle>
-                <CardDescription>Upload a custom logo for your application</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {/* Current Logo Preview */}
-                  {logoData?.logoUrl && !logoPreview && (
-                    <div className="space-y-2">
-                      <Label>Current Logo</Label>
-                      <div className="flex items-center gap-4 p-4 border border-slate-200 rounded-md bg-slate-50">
-                        <img
-                          src={logoData.logoUrl}
-                          alt="Current logo"
-                          className="h-16 w-16 object-contain"
-                        />
-                        <div className="text-sm text-slate-600">Active logo</div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* New Logo Preview */}
-                  {logoPreview && (
-                    <div className="space-y-2">
-                      <Label>New Logo Preview</Label>
-                      <div className="flex items-center gap-4 p-4 border border-slate-200 rounded-md bg-slate-50">
-                        <img
-                          src={logoPreview}
-                          alt="Logo preview"
-                          className="h-16 w-16 object-contain"
-                        />
-                        <div className="text-sm text-slate-600">{logoFile?.name}</div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* File Upload */}
+    <>
+      {/* AI settings */}
+      {section === 'ai-settings' && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>AI Provider Configuration</CardTitle>
+              <CardDescription>Manage AI provider settings for content analysis</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {aiLoading ? (
+                <div className="text-center py-8 text-slate-500">Loading AI providers...</div>
+              ) : (
+                <div className="space-y-6">
+                  {/* Provider Selection */}
                   <div className="space-y-2">
-                    <Label htmlFor="logo-upload">
-                      {logoPreview ? 'Change Logo' : 'Upload Logo'}
-                    </Label>
-                    <div className="flex gap-2">
-                      <Input
-                        id="logo-upload"
-                        type="file"
-                        accept="image/*"
-                        onChange={handleLogoFileChange}
-                        className="flex-1"
-                        data-testid="input-logo-upload"
-                      />
-                      {logoFile && (
-                        <Button
-                          onClick={handleLogoUpload}
-                          disabled={uploadLogoMutation.isPending}
-                          data-testid="button-upload-logo"
-                        >
-                          <Upload className="w-4 h-4 mr-2" />
-                          {uploadLogoMutation.isPending ? 'Uploading...' : 'Upload'}
-                        </Button>
-                      )}
-                    </div>
-                    <p className="text-sm text-slate-500">
-                      Recommended: Square image, PNG or JPG, max 5MB
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <CloudOnly>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Upgrade Nudge</CardTitle>
-                  <CardDescription>
-                    Show the upgrade prompt (header pill and profile badge) to free-plan users. Turn
-                    off to run free-only until paid plans are ready. This persists across restarts.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="upgrade-nudge-switch">Show upgrade nudge</Label>
-                    <Switch
-                      id="upgrade-nudge-switch"
-                      checked={publicSettings?.upgradeNudgeEnabled ?? false}
-                      disabled={upgradeNudgeMutation.isPending}
-                      onCheckedChange={(checked) => upgradeNudgeMutation.mutate(checked)}
-                      data-testid="switch-upgrade-nudge"
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            </CloudOnly>
-
-            <DevToolsCard />
-          </TabsContent>
-
-          {/* AI Prompts Tab */}
-          <TabsContent value="ai-prompts" className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>AI Prompts Management</CardTitle>
-                <CardDescription>
-                  Manage custom AI prompts for semantic analysis and other AI-powered features
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                {/* Add New Prompt */}
-                <div className="space-y-4 p-4 border border-slate-200 rounded-lg">
-                  <h3 className="font-medium text-slate-900">Create New Prompt</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label>Prompt Name (ID)</Label>
-                      <Input
-                        placeholder="e.g., semantic_summary"
-                        value={newPrompt.name}
-                        onChange={(e) => setNewPrompt({ ...newPrompt, name: e.target.value })}
-                      />
-                      <p className="text-xs text-slate-500">Use lowercase with underscores</p>
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Description</Label>
-                      <Input
-                        placeholder="e.g., Summarizes content in one sentence"
-                        value={newPrompt.description}
-                        onChange={(e) =>
-                          setNewPrompt({ ...newPrompt, description: e.target.value })
-                        }
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Prompt Template</Label>
-                    <Textarea
-                      placeholder="Enter your prompt template. Use {{content}} as a placeholder for the input content."
-                      value={newPrompt.prompt}
-                      onChange={(e) => setNewPrompt({ ...newPrompt, prompt: e.target.value })}
-                      rows={4}
-                      className="font-mono text-sm"
-                    />
-                    <p className="text-xs text-slate-500">
-                      Use {'{{content}}'} where the webpage content should be inserted
-                    </p>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <input
-                        type="checkbox"
-                        id="prompt-active"
-                        checked={newPrompt.isActive === true}
-                        onChange={(e) => setNewPrompt({ ...newPrompt, isActive: e.target.checked })}
-                        className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                      />
-                      <Label htmlFor="prompt-active">Active</Label>
-                    </div>
-                    <Button onClick={handleCreatePrompt} disabled={createPromptMutation.isPending}>
-                      {createPromptMutation.isPending ? 'Creating...' : 'Create Prompt'}
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Existing Prompts List */}
-                <div className="space-y-4">
-                  <h3 className="font-medium text-slate-900">Existing Prompts</h3>
-                  {promptsLoading ? (
-                    <div className="text-center py-8 text-slate-500">Loading prompts...</div>
-                  ) : promptsData?.length === 0 ? (
-                    <div className="text-center py-8 text-slate-500">
-                      No prompts found. Create your first prompt above.
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {promptsData?.map((prompt) => (
-                        <div
-                          key={prompt.id}
-                          className="p-4 border border-slate-200 rounded-lg space-y-3"
-                        >
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <h4 className="font-medium text-slate-900">{prompt.name}</h4>
-                              <p className="text-sm text-slate-600">{prompt.description}</p>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                              <Badge variant={prompt.isActive ? 'default' : 'secondary'}>
-                                {prompt.isActive ? 'Active' : 'Inactive'}
-                              </Badge>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  if (editingPrompt === prompt.id) {
-                                    handleUpdatePrompt(prompt.id);
-                                  } else {
-                                    setEditingPrompt(prompt.id);
-                                    setEditedPrompts({
-                                      ...editedPrompts,
-                                      [prompt.id]: { ...prompt },
-                                    });
-                                  }
-                                }}
-                                disabled={updatePromptMutation.isPending}
-                              >
-                                {editingPrompt === prompt.id ? 'Save' : 'Edit'}
-                              </Button>
-                              {editingPrompt === prompt.id && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => {
-                                    setEditingPrompt(null);
-                                    const { [prompt.id]: _, ...rest } = editedPrompts;
-                                    setEditedPrompts(rest);
-                                  }}
-                                >
-                                  Cancel
-                                </Button>
-                              )}
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                onClick={() => handleDeletePrompt(prompt.id)}
-                                disabled={deletePromptMutation.isPending}
-                              >
-                                Delete
-                              </Button>
-                            </div>
-                          </div>
-                          {editingPrompt === prompt.id ? (
-                            <div className="space-y-3">
-                              <div className="space-y-2">
-                                <Label>Description</Label>
-                                <Input
-                                  value={editedPrompts[prompt.id]?.description || ''}
-                                  onChange={(e) =>
-                                    setEditedPrompts({
-                                      ...editedPrompts,
-                                      [prompt.id]: {
-                                        ...editedPrompts[prompt.id],
-                                        description: e.target.value,
-                                      },
-                                    })
-                                  }
-                                />
-                              </div>
-                              <div className="space-y-2">
-                                <Label>Prompt Template</Label>
-                                <Textarea
-                                  value={editedPrompts[prompt.id]?.prompt || ''}
-                                  onChange={(e) =>
-                                    setEditedPrompts({
-                                      ...editedPrompts,
-                                      [prompt.id]: {
-                                        ...editedPrompts[prompt.id],
-                                        prompt: e.target.value,
-                                      },
-                                    })
-                                  }
-                                  rows={6}
-                                  className="font-mono text-sm"
-                                />
-                              </div>
-                              <div className="flex items-center space-x-2">
-                                <input
-                                  type="checkbox"
-                                  id={`prompt-active-${prompt.id}`}
-                                  checked={editedPrompts[prompt.id]?.isActive === true}
-                                  onChange={(e) =>
-                                    setEditedPrompts({
-                                      ...editedPrompts,
-                                      [prompt.id]: {
-                                        ...editedPrompts[prompt.id],
-                                        isActive: e.target.checked,
-                                      },
-                                    })
-                                  }
-                                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                />
-                                <Label htmlFor={`prompt-active-${prompt.id}`}>Active</Label>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="bg-slate-50 p-3 rounded-md">
-                              <pre className="text-sm text-slate-700 whitespace-pre-wrap font-mono">
-                                {prompt.prompt}
-                              </pre>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Test Semantic Analysis */}
-                <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
-                  <h3 className="font-medium text-blue-900">Test AI Prompts with Content</h3>
-
-                  {/* Mode Selection */}
-                  <div className="space-y-2">
-                    <Label>Content Source</Label>
+                    <Label>AI Provider</Label>
                     <Select
-                      value={testMode}
-                      onValueChange={(value: 'raw' | 'analyzed') => setTestMode(value)}
+                      value={currentConfig.provider}
+                      onValueChange={(value) => handleConfigChange('provider', value)}
+                      disabled={updateAIConfigMutation.isPending}
                     >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="raw">Raw Content</SelectItem>
-                        <SelectItem value="analyzed">Analyzed URL</SelectItem>
+                        {aiData?.available?.map((provider) => (
+                          <SelectItem key={provider.type} value={provider.type}>
+                            <div className="flex items-center space-x-2">
+                              <span>{provider.name}</span>
+                              {provider.configured ? (
+                                <CheckCircle className="w-4 h-4 text-green-500" />
+                              ) : (
+                                <XCircle className="w-4 h-4 text-red-500" />
+                              )}
+                            </div>
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
 
-                  {/* Prompt Selection */}
-                  <div className="space-y-2">
-                    <Label>AI Prompt</Label>
-                    <Select value={selectedPromptName} onValueChange={setSelectedPromptName}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {promptsData
-                          ?.filter((p) => p.isActive)
-                          .map((prompt) => (
-                            <SelectItem key={prompt.name} value={prompt.name}>
-                              {prompt.name} - {prompt.description}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  {/* Provider Configuration */}
+                  {currentConfig.provider !== '' && (
+                    <div className="space-y-4 p-4 bg-slate-50 rounded-lg">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-medium text-slate-900">
+                          {aiData?.available?.find((p) => p.type === currentConfig.provider)?.name}{' '}
+                          Settings
+                        </h3>
+                        <Badge
+                          variant={
+                            aiData?.available?.find((p) => p.type === currentConfig.provider)
+                              ?.configured
+                              ? 'default'
+                              : 'destructive'
+                          }
+                        >
+                          {aiData?.available?.find((p) => p.type === currentConfig.provider)
+                            ?.configured
+                            ? 'Configured'
+                            : 'Not Configured'}
+                        </Badge>
+                      </div>
 
-                  {/* Content Input - Raw Text */}
-                  {testMode === 'raw' && (
-                    <div className="space-y-2">
-                      <Label>Test Content</Label>
-                      <Textarea
-                        value={testSemanticText}
-                        onChange={(e) => setTestSemanticText(e.target.value)}
-                        placeholder="Enter content to test AI prompt..."
-                        rows={4}
-                      />
-                    </div>
-                  )}
-
-                  {/* Content Input - Analyzed URL Selection */}
-                  {testMode === 'analyzed' && (
-                    <div className="space-y-2">
-                      <Label>Select Analyzed URL</Label>
-                      {recentAnalysesLoading ? (
-                        <div className="text-sm text-slate-500">Loading recent analyses...</div>
-                      ) : recentAnalysesData?.length === 0 ? (
-                        <div className="text-sm text-slate-500">
-                          No analyzed URLs available. Analyze some URLs first.
-                        </div>
-                      ) : (
-                        <Select value={selectedAnalysisId} onValueChange={setSelectedAnalysisId}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select an analyzed URL..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {recentAnalysesData?.map((analysis) => (
-                              <SelectItem key={analysis.id} value={analysis.id}>
-                                <div className="flex flex-col">
-                                  <span className="font-medium">{analysis.url}</span>
-                                  <span className="text-xs text-slate-500">
-                                    {new Date(analysis.createdAt).toLocaleDateString()}
-                                  </span>
-                                </div>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    </div>
-                  )}
-
-                  <Button
-                    onClick={handleTestSemanticAnalysis}
-                    disabled={
-                      testSemanticMutation.isPending ||
-                      (testMode === 'raw' && !testSemanticText.trim()) ||
-                      (testMode === 'analyzed' && !selectedAnalysisId)
-                    }
-                    className="w-full"
-                  >
-                    {testSemanticMutation.isPending ? 'Testing...' : 'Test AI Prompt'}
-                  </Button>
-
-                  {testSemanticResult && (
-                    <div className="p-3 bg-white rounded-md">
-                      <p className="text-sm font-medium text-slate-700">Result:</p>
-                      <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">
-                        {testSemanticResult}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Articles Tab */}
-          <TabsContent value="content-management" className="space-y-6">
-            {isEditingArticle || isCreatingArticle ? (
-              <ArticleEditor
-                formData={articleFormData}
-                setFormData={setArticleFormData}
-                subcategories={subcategories}
-                onTitleChange={handleArticleTitleChange}
-                onTitleBlur={handleArticleTitleBlur}
-                onGenerateSlug={handleGenerateSlug}
-                onSubmit={handleSubmitArticle}
-                onCancel={() => {
-                  setIsEditingArticle(false);
-                  setIsCreatingArticle(false);
-                  setSelectedArticle(null);
-                  resetArticleForm();
-                }}
-                isLoading={createArticleMutation.isPending || updateArticleMutation.isPending}
-                isGeneratingSlug={generateSlugMutation.isPending}
-                isNew={isCreatingArticle}
-              />
-            ) : (
-              <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
-                  <div>
-                    <h2 className="text-2xl font-bold text-slate-900">Articles</h2>
-                    <p className="text-slate-600">Manage your blog posts and help articles</p>
-                  </div>
-                  <Button
-                    onClick={() => {
-                      resetArticleForm();
-                      setIsCreatingArticle(true);
-                    }}
-                  >
-                    <Plus className="w-4 h-4 mr-2" />
-                    New Article
-                  </Button>
-                </div>
-
-                <HelpInsightsCard />
-
-                {/* ── Blog topics (subcategories) manager ─────────────────────── */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <Tags className="w-4 h-4" />
-                      Blog Topics
-                    </CardTitle>
-                    <CardDescription>
-                      Categories used to organize blog posts. Assign one to a post in its editor.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {subcategories.length === 0 && (
-                      <p className="text-sm text-slate-500">No topics yet. Add your first below.</p>
-                    )}
-
-                    {subcategories.map((s) =>
-                      editingSubcategoryId === s.id ? (
-                        <div key={s.id} className="flex flex-wrap items-center gap-2">
-                          <Input
-                            className="w-40"
-                            value={editedSubcategory.name}
-                            onChange={(e) =>
-                              setEditedSubcategory((prev) => ({ ...prev, name: e.target.value }))
-                            }
-                            placeholder="Name"
-                          />
-                          <Input
-                            className="w-40"
-                            value={editedSubcategory.slug}
-                            onChange={(e) =>
-                              setEditedSubcategory((prev) => ({ ...prev, slug: e.target.value }))
-                            }
-                            placeholder="slug"
-                          />
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {/* Model Selection */}
+                        <div className="space-y-2">
+                          <Label>Model</Label>
                           <Select
-                            value={editedSubcategory.color}
-                            onValueChange={(value: string) =>
-                              setEditedSubcategory((prev) => ({ ...prev, color: value }))
-                            }
+                            value={currentConfig.model}
+                            onValueChange={(value) => handleConfigChange('model', value)}
+                            disabled={modelsLoading || updateAIConfigMutation.isPending}
                           >
-                            <SelectTrigger className="w-28">
-                              <SelectValue />
+                            <SelectTrigger>
+                              <SelectValue
+                                placeholder={modelsLoading ? 'Loading models...' : 'Select model'}
+                              />
                             </SelectTrigger>
                             <SelectContent>
-                              {SUBCATEGORY_COLORS.map((c) => (
-                                <SelectItem key={c} value={c}>
-                                  {c}
+                              {availableModels.map((model) => (
+                                <SelectItem key={model} value={model}>
+                                  {model}
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              updateSubcategoryMutation.mutate({
-                                id: s.id,
-                                data: editedSubcategory,
-                              })
+                        </div>
+
+                        {/* Temperature */}
+                        <div className="space-y-2">
+                          <Label>Temperature</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            max="2"
+                            step="0.1"
+                            value={currentConfig.temperature}
+                            onChange={(e) =>
+                              handleConfigChange('temperature', parseFloat(e.target.value))
                             }
-                            disabled={updateSubcategoryMutation.isPending}
-                          >
-                            <Save className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setEditingSubcategoryId(null)}
-                          >
-                            <X className="w-4 h-4" />
-                          </Button>
+                            disabled={updateAIConfigMutation.isPending}
+                          />
                         </div>
-                      ) : (
-                        <div key={s.id} className="flex items-center gap-3">
-                          <Badge variant="secondary" className="min-w-[7rem] justify-center">
-                            {s.name}
-                          </Badge>
-                          <span className="text-xs text-slate-500 flex-1">/{s.slug}</span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setEditingSubcategoryId(s.id);
-                              setEditedSubcategory({ name: s.name, slug: s.slug, color: s.color });
-                            }}
-                          >
-                            <Edit className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Delete "${s.name}"? Posts using it will become uncategorized.`,
-                                )
-                              ) {
-                                deleteSubcategoryMutation.mutate(s.id);
-                              }
-                            }}
-                            disabled={deleteSubcategoryMutation.isPending}
-                          >
-                            <Trash2 className="w-4 h-4 text-red-600" />
-                          </Button>
-                        </div>
-                      ),
-                    )}
 
-                    {/* Add new topic */}
-                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-                      <Input
-                        className="w-40"
-                        value={newSubcategory.name}
-                        onChange={(e) => handleNewSubcategoryName(e.target.value)}
-                        placeholder="New topic name"
-                      />
-                      <Input
-                        className="w-40"
-                        value={newSubcategory.slug}
-                        onChange={(e) =>
-                          setNewSubcategory((prev) => ({ ...prev, slug: e.target.value }))
-                        }
-                        placeholder="slug"
-                      />
-                      <Select
-                        value={newSubcategory.color}
-                        onValueChange={(value: string) =>
-                          setNewSubcategory((prev) => ({ ...prev, color: value }))
-                        }
-                      >
-                        <SelectTrigger className="w-28">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {SUBCATEGORY_COLORS.map((c) => (
-                            <SelectItem key={c} value={c}>
-                              {c}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        size="sm"
-                        onClick={() => createSubcategoryMutation.mutate(newSubcategory)}
-                        disabled={
-                          createSubcategoryMutation.isPending ||
-                          !newSubcategory.name ||
-                          !newSubcategory.slug
-                        }
-                      >
-                        <Plus className="w-4 h-4 mr-1" />
-                        Add
-                      </Button>
+                        {/* Max Tokens */}
+                        <div className="space-y-2">
+                          <Label>Max Tokens</Label>
+                          <Input
+                            type="number"
+                            min="1"
+                            max="4000"
+                            value={currentConfig.maxTokens}
+                            onChange={(e) =>
+                              handleConfigChange('maxTokens', parseInt(e.target.value))
+                            }
+                            disabled={updateAIConfigMutation.isPending}
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </CardContent>
-                </Card>
+                  )}
 
-                <div className="flex flex-col sm:flex-row gap-4">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <Input
-                      placeholder="Search articles..."
-                      value={articleSearchQuery}
-                      onChange={(e) => setArticleSearchQuery(e.target.value)}
-                      className="pl-10"
+                  {/* Action Buttons */}
+                  <div className="flex flex-wrap items-center gap-4">
+                    <Button
+                      onClick={handleUpdateConfig}
+                      disabled={updateAIConfigMutation.isPending || !currentConfig.provider}
+                      className="flex-1"
+                    >
+                      {updateAIConfigMutation.isPending ? 'Updating...' : 'Update Configuration'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={handleTestProvider}
+                      disabled={testAIMutation.isPending}
+                      className="flex-1"
+                    >
+                      {testAIMutation.isPending ? 'Testing...' : 'Test Provider'}
+                    </Button>
+                  </div>
+
+                  {/* Test Text Area */}
+                  <div className="space-y-2">
+                    <Label>Test Text</Label>
+                    <Textarea
+                      value={testText}
+                      onChange={(e) => setTestText(e.target.value)}
+                      placeholder="Enter text to test AI analysis..."
+                      rows={3}
+                      disabled={testAIMutation.isPending}
                     />
                   </div>
-                  <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                    <SelectTrigger className="w-[150px]">
-                      <SelectValue placeholder="Category" />
+
+                  {/* Status Information */}
+                  <div className="p-4 bg-blue-50 rounded-lg">
+                    <div className="flex items-center space-x-2">
+                      <Bot className="w-5 h-5 text-blue-600" />
+                      <span className="font-medium text-blue-900">
+                        Status: {aiData?.hasRealProvider ? 'Real AI Available' : 'No AI key is set'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-blue-700 mt-1">
+                      Current Provider: {aiData?.currentProviderName || 'None'}
+                      {aiData?.hasRealProvider
+                        ? ' - Ready for content analysis'
+                        : ' - Configure API keys for real AI analysis'}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Logo Upload Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ImageIcon className="w-5 h-5" />
+                Custom Logo
+              </CardTitle>
+              <CardDescription>Upload a custom logo for your application</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {/* Current Logo Preview */}
+                {logoData?.logoUrl && !logoPreview && (
+                  <div className="space-y-2">
+                    <Label>Current Logo</Label>
+                    <div className="flex items-center gap-4 p-4 border border-slate-200 rounded-md bg-slate-50">
+                      <img
+                        src={logoData.logoUrl}
+                        alt="Current logo"
+                        className="h-16 w-16 object-contain"
+                      />
+                      <div className="text-sm text-slate-600">Active logo</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* New Logo Preview */}
+                {logoPreview && (
+                  <div className="space-y-2">
+                    <Label>New Logo Preview</Label>
+                    <div className="flex items-center gap-4 p-4 border border-slate-200 rounded-md bg-slate-50">
+                      <img
+                        src={logoPreview}
+                        alt="Logo preview"
+                        className="h-16 w-16 object-contain"
+                      />
+                      <div className="text-sm text-slate-600">{logoFile?.name}</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* File Upload */}
+                <div className="space-y-2">
+                  <Label htmlFor="logo-upload">{logoPreview ? 'Change Logo' : 'Upload Logo'}</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="logo-upload"
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoFileChange}
+                      className="flex-1"
+                      data-testid="input-logo-upload"
+                    />
+                    {logoFile && (
+                      <Button
+                        onClick={handleLogoUpload}
+                        disabled={uploadLogoMutation.isPending}
+                        data-testid="button-upload-logo"
+                      >
+                        <Upload className="w-4 h-4 mr-2" />
+                        {uploadLogoMutation.isPending ? 'Uploading...' : 'Upload'}
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-sm text-slate-500">
+                    Recommended: Square image, PNG or JPG, max 5MB
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <CloudOnly>
+            <Card>
+              <CardHeader>
+                <CardTitle>Upgrade Nudge</CardTitle>
+                <CardDescription>
+                  Show the upgrade prompt (header pill and profile badge) to free-plan users. Turn
+                  off to run free-only until paid plans are ready. This persists across restarts.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="upgrade-nudge-switch">Show upgrade nudge</Label>
+                  <Switch
+                    id="upgrade-nudge-switch"
+                    checked={publicSettings?.upgradeNudgeEnabled ?? false}
+                    disabled={upgradeNudgeMutation.isPending}
+                    onCheckedChange={(checked) => upgradeNudgeMutation.mutate(checked)}
+                    data-testid="switch-upgrade-nudge"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          </CloudOnly>
+
+          <DevToolsCard />
+        </div>
+      )}
+
+      {/* AI prompts */}
+      {section === 'ai-prompts' && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>AI Prompts Management</CardTitle>
+              <CardDescription>
+                Manage custom AI prompts for semantic analysis and other AI-powered features
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Add New Prompt */}
+              <div className="space-y-4 p-4 border border-slate-200 rounded-lg">
+                <h3 className="font-medium text-slate-900">Create New Prompt</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Prompt Name (ID)</Label>
+                    <Input
+                      placeholder="e.g., semantic_summary"
+                      value={newPrompt.name}
+                      onChange={(e) => setNewPrompt({ ...newPrompt, name: e.target.value })}
+                    />
+                    <p className="text-xs text-slate-500">Use lowercase with underscores</p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Description</Label>
+                    <Input
+                      placeholder="e.g., Summarizes content in one sentence"
+                      value={newPrompt.description}
+                      onChange={(e) => setNewPrompt({ ...newPrompt, description: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Prompt Template</Label>
+                  <Textarea
+                    placeholder="Enter your prompt template. Use {{content}} as a placeholder for the input content."
+                    value={newPrompt.prompt}
+                    onChange={(e) => setNewPrompt({ ...newPrompt, prompt: e.target.value })}
+                    rows={4}
+                    className="font-mono text-sm"
+                  />
+                  <p className="text-xs text-slate-500">
+                    Use {'{{content}}'} where the webpage content should be inserted
+                  </p>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="prompt-active"
+                      checked={newPrompt.isActive === true}
+                      onChange={(e) => setNewPrompt({ ...newPrompt, isActive: e.target.checked })}
+                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <Label htmlFor="prompt-active">Active</Label>
+                  </div>
+                  <Button onClick={handleCreatePrompt} disabled={createPromptMutation.isPending}>
+                    {createPromptMutation.isPending ? 'Creating...' : 'Create Prompt'}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Existing Prompts List */}
+              <div className="space-y-4">
+                <h3 className="font-medium text-slate-900">Existing Prompts</h3>
+                {promptsLoading ? (
+                  <div className="text-center py-8 text-slate-500">Loading prompts...</div>
+                ) : promptsData?.length === 0 ? (
+                  <div className="text-center py-8 text-slate-500">
+                    No prompts found. Create your first prompt above.
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {promptsData?.map((prompt) => (
+                      <div
+                        key={prompt.id}
+                        className="p-4 border border-slate-200 rounded-lg space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <h4 className="break-words font-medium text-slate-900">
+                              {prompt.name}
+                            </h4>
+                            <p className="text-sm text-slate-600">{prompt.description}</p>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Badge variant={prompt.isActive ? 'default' : 'secondary'}>
+                              {prompt.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                if (editingPrompt === prompt.id) {
+                                  handleUpdatePrompt(prompt.id);
+                                } else {
+                                  setEditingPrompt(prompt.id);
+                                  setEditedPrompts({
+                                    ...editedPrompts,
+                                    [prompt.id]: { ...prompt },
+                                  });
+                                }
+                              }}
+                              disabled={updatePromptMutation.isPending}
+                            >
+                              {editingPrompt === prompt.id ? 'Save' : 'Edit'}
+                            </Button>
+                            {editingPrompt === prompt.id && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingPrompt(null);
+                                  const { [prompt.id]: _, ...rest } = editedPrompts;
+                                  setEditedPrompts(rest);
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            )}
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => handleDeletePrompt(prompt.id)}
+                              disabled={deletePromptMutation.isPending}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </div>
+                        {editingPrompt === prompt.id ? (
+                          <div className="space-y-3">
+                            <div className="space-y-2">
+                              <Label>Description</Label>
+                              <Input
+                                value={editedPrompts[prompt.id]?.description || ''}
+                                onChange={(e) =>
+                                  setEditedPrompts({
+                                    ...editedPrompts,
+                                    [prompt.id]: {
+                                      ...editedPrompts[prompt.id],
+                                      description: e.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label>Prompt Template</Label>
+                              <Textarea
+                                value={editedPrompts[prompt.id]?.prompt || ''}
+                                onChange={(e) =>
+                                  setEditedPrompts({
+                                    ...editedPrompts,
+                                    [prompt.id]: {
+                                      ...editedPrompts[prompt.id],
+                                      prompt: e.target.value,
+                                    },
+                                  })
+                                }
+                                rows={6}
+                                className="font-mono text-sm"
+                              />
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <input
+                                type="checkbox"
+                                id={`prompt-active-${prompt.id}`}
+                                checked={editedPrompts[prompt.id]?.isActive === true}
+                                onChange={(e) =>
+                                  setEditedPrompts({
+                                    ...editedPrompts,
+                                    [prompt.id]: {
+                                      ...editedPrompts[prompt.id],
+                                      isActive: e.target.checked,
+                                    },
+                                  })
+                                }
+                                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                              />
+                              <Label htmlFor={`prompt-active-${prompt.id}`}>Active</Label>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="bg-slate-50 p-3 rounded-md">
+                            <pre className="whitespace-pre-wrap break-words font-mono text-sm text-slate-700">
+                              {prompt.prompt}
+                            </pre>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Test Semantic Analysis */}
+              <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
+                <h3 className="font-medium text-blue-900">Test AI Prompts with Content</h3>
+
+                {/* Mode Selection */}
+                <div className="space-y-2">
+                  <Label>Content Source</Label>
+                  <Select
+                    value={testMode}
+                    onValueChange={(value: 'raw' | 'analyzed') => setTestMode(value)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All Categories</SelectItem>
-                      <SelectItem value="blog">Blog</SelectItem>
-                      <SelectItem value="help">Help</SelectItem>
+                      <SelectItem value="raw">Raw Content</SelectItem>
+                      <SelectItem value="analyzed">Analyzed URL</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
-                <Tabs defaultValue="published" className="space-y-4">
-                  <TabsList className="grid w-full max-w-xs grid-cols-2">
-                    <TabsTrigger value="published" className="flex items-center gap-1.5">
-                      <Globe className="w-3.5 h-3.5" />
-                      Published
-                      {!articlesLoading && (
-                        <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
-                          {filteredArticles.filter((a) => a.status === 'published').length}
-                        </Badge>
-                      )}
-                    </TabsTrigger>
-                    <TabsTrigger value="drafts" className="flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5" />
-                      Drafts
-                      {!articlesLoading && (
-                        <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
-                          {filteredArticles.filter((a) => a.status === 'draft').length}
-                        </Badge>
-                      )}
-                    </TabsTrigger>
-                  </TabsList>
+                {/* Prompt Selection */}
+                <div className="space-y-2">
+                  <Label>AI Prompt</Label>
+                  <Select value={selectedPromptName} onValueChange={setSelectedPromptName}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {promptsData
+                        ?.filter((p) => p.isActive)
+                        .map((prompt) => (
+                          <SelectItem key={prompt.name} value={prompt.name}>
+                            {prompt.name} - {prompt.description}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                  {(['published', 'drafts'] as const).map((tab) => {
-                    const statusValue = tab === 'drafts' ? 'draft' : 'published';
-                    const tabArticles = filteredArticles.filter((a) => a.status === statusValue);
+                {/* Content Input - Raw Text */}
+                {testMode === 'raw' && (
+                  <div className="space-y-2">
+                    <Label>Test Content</Label>
+                    <Textarea
+                      value={testSemanticText}
+                      onChange={(e) => setTestSemanticText(e.target.value)}
+                      placeholder="Enter content to test AI prompt..."
+                      rows={4}
+                    />
+                  </div>
+                )}
 
-                    return (
-                      <TabsContent key={tab} value={tab} className="mt-4">
-                        {articlesLoading ? (
-                          <div className="text-center py-12 text-slate-600">
-                            Loading articles...
-                          </div>
-                        ) : tabArticles.length === 0 ? (
-                          <Card>
-                            <CardContent className="text-center py-12">
-                              <FileText className="w-12 h-12 text-slate-400 mx-auto mb-4" />
-                              <h3 className="text-lg font-medium text-slate-900 mb-2">
-                                No {tab === 'drafts' ? 'draft' : 'published'} articles
-                              </h3>
-                              <p className="text-slate-600 mb-4">
-                                {articleSearchQuery
-                                  ? 'Try a different search term'
-                                  : tab === 'drafts'
-                                    ? 'Articles saved as drafts will appear here'
-                                    : 'Publish an article to see it here'}
-                              </p>
-                              {!articleSearchQuery && (
-                                <Button
-                                  onClick={() => {
-                                    resetArticleForm();
-                                    setIsCreatingArticle(true);
-                                  }}
-                                >
-                                  <Plus className="w-4 h-4 mr-2" />
-                                  Create Article
-                                </Button>
-                              )}
-                            </CardContent>
-                          </Card>
-                        ) : (
-                          <div className="grid gap-4">
-                            {tabArticles.map((article) => (
-                              <Card key={article.id} className="hover:shadow-md transition-shadow">
-                                <CardContent className="p-4">
-                                  <div className="flex items-start justify-between gap-4">
-                                    <div className="flex-1 min-w-0">
-                                      <div className="flex items-center gap-2 mb-1">
-                                        {article.category === 'blog' ? (
-                                          <BookOpen className="w-4 h-4 text-blue-500" />
-                                        ) : (
-                                          <HelpCircle className="w-4 h-4 text-green-500" />
-                                        )}
-                                        <Badge variant="outline" className="capitalize">
-                                          {article.category}
-                                        </Badge>
-                                      </div>
-                                      <h3 className="font-semibold text-slate-900 truncate">
-                                        {article.title}
-                                      </h3>
-                                      <p className="text-sm text-slate-500 mt-1">
-                                        /{article.category}/{article.slug}
-                                      </p>
-                                      {article.excerpt && (
-                                        <p className="text-sm text-slate-600 mt-2 line-clamp-2">
-                                          {article.excerpt}
-                                        </p>
-                                      )}
-                                      <p className="text-xs text-slate-400 mt-2">
-                                        Updated {new Date(article.updatedAt).toLocaleDateString()}
-                                      </p>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                      {article.status === 'published' && (
-                                        <a
-                                          href={getArticleUrl(article)}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                        >
-                                          <Button variant="ghost" size="sm">
-                                            <Eye className="w-4 h-4" />
-                                          </Button>
-                                        </a>
-                                      )}
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => handleEditArticle(article)}
-                                      >
-                                        <Edit className="w-4 h-4" />
-                                      </Button>
-                                      <AlertDialog>
-                                        <AlertDialogTrigger asChild>
-                                          <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            className="text-red-600 hover:text-red-700"
-                                          >
-                                            <Trash2 className="w-4 h-4" />
-                                          </Button>
-                                        </AlertDialogTrigger>
-                                        <AlertDialogContent>
-                                          <AlertDialogHeader>
-                                            <AlertDialogTitle>Delete Article</AlertDialogTitle>
-                                            <AlertDialogDescription>
-                                              Are you sure you want to delete "{article.title}"?
-                                              This action cannot be undone.
-                                            </AlertDialogDescription>
-                                          </AlertDialogHeader>
-                                          <AlertDialogFooter>
-                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                            <AlertDialogAction
-                                              onClick={() =>
-                                                deleteArticleMutation.mutate(article.id)
-                                              }
-                                              className="bg-red-600 hover:bg-red-700"
-                                            >
-                                              Delete
-                                            </AlertDialogAction>
-                                          </AlertDialogFooter>
-                                        </AlertDialogContent>
-                                      </AlertDialog>
-                                    </div>
-                                  </div>
-                                </CardContent>
-                              </Card>
-                            ))}
-                          </div>
-                        )}
-                      </TabsContent>
-                    );
-                  })}
-                </Tabs>
+                {/* Content Input - Analyzed URL Selection */}
+                {testMode === 'analyzed' && (
+                  <div className="space-y-2">
+                    <Label>Select Analyzed URL</Label>
+                    {recentAnalysesLoading ? (
+                      <div className="text-sm text-slate-500">Loading recent analyses...</div>
+                    ) : recentAnalysesData?.length === 0 ? (
+                      <div className="text-sm text-slate-500">
+                        No analyzed URLs available. Analyze some URLs first.
+                      </div>
+                    ) : (
+                      <Select value={selectedAnalysisId} onValueChange={setSelectedAnalysisId}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select an analyzed URL..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {recentAnalysesData?.map((analysis) => (
+                            <SelectItem key={analysis.id} value={analysis.id}>
+                              <div className="flex flex-col">
+                                <span className="font-medium">{analysis.url}</span>
+                                <span className="text-xs text-slate-500">
+                                  {new Date(analysis.createdAt).toLocaleDateString()}
+                                </span>
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                )}
+
+                <Button
+                  onClick={handleTestSemanticAnalysis}
+                  disabled={
+                    testSemanticMutation.isPending ||
+                    (testMode === 'raw' && !testSemanticText.trim()) ||
+                    (testMode === 'analyzed' && !selectedAnalysisId)
+                  }
+                  className="w-full"
+                >
+                  {testSemanticMutation.isPending ? 'Testing...' : 'Test AI Prompt'}
+                </Button>
+
+                {testSemanticResult && (
+                  <div className="p-3 bg-white rounded-md">
+                    <p className="text-sm font-medium text-slate-700">Result:</p>
+                    <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">
+                      {testSemanticResult}
+                    </p>
+                  </div>
+                )}
               </div>
-            )}
-          </TabsContent>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
-          {/* Users & Credits Tab */}
-          {isAdmin && (
-            <TabsContent value="users-credits" className="space-y-6">
-              <UsersCreditsTab />
-            </TabsContent>
+      {/* Articles */}
+      {section === 'articles' && (
+        <div className="space-y-6">
+          {isEditingArticle || isCreatingArticle ? (
+            <ArticleEditor
+              formData={articleFormData}
+              setFormData={setArticleFormData}
+              subcategories={subcategories}
+              onTitleChange={handleArticleTitleChange}
+              onTitleBlur={handleArticleTitleBlur}
+              onGenerateSlug={handleGenerateSlug}
+              onSubmit={handleSubmitArticle}
+              onCancel={() => {
+                setIsEditingArticle(false);
+                setIsCreatingArticle(false);
+                setSelectedArticle(null);
+                resetArticleForm();
+              }}
+              isLoading={createArticleMutation.isPending || updateArticleMutation.isPending}
+              isGeneratingSlug={generateSlugMutation.isPending}
+              isNew={isCreatingArticle}
+            />
+          ) : (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
+                <p className="text-slate-600">Manage your blog posts and help articles</p>
+                <Button
+                  onClick={() => {
+                    resetArticleForm();
+                    setIsCreatingArticle(true);
+                  }}
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  New Article
+                </Button>
+              </div>
+
+              <HelpInsightsCard />
+
+              {/* ── Blog topics (subcategories) manager ─────────────────────── */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Tags className="w-4 h-4" />
+                    Blog Topics
+                  </CardTitle>
+                  <CardDescription>
+                    Categories used to organize blog posts. Assign one to a post in its editor.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {subcategories.length === 0 && (
+                    <p className="text-sm text-slate-500">No topics yet. Add your first below.</p>
+                  )}
+
+                  {subcategories.map((s) =>
+                    editingSubcategoryId === s.id ? (
+                      <div key={s.id} className="flex flex-wrap items-center gap-2">
+                        <Input
+                          className="w-40"
+                          value={editedSubcategory.name}
+                          onChange={(e) =>
+                            setEditedSubcategory((prev) => ({ ...prev, name: e.target.value }))
+                          }
+                          placeholder="Name"
+                        />
+                        <Input
+                          className="w-40"
+                          value={editedSubcategory.slug}
+                          onChange={(e) =>
+                            setEditedSubcategory((prev) => ({ ...prev, slug: e.target.value }))
+                          }
+                          placeholder="slug"
+                        />
+                        <Select
+                          value={editedSubcategory.color}
+                          onValueChange={(value: string) =>
+                            setEditedSubcategory((prev) => ({ ...prev, color: value }))
+                          }
+                        >
+                          <SelectTrigger className="w-28">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {SUBCATEGORY_COLORS.map((c) => (
+                              <SelectItem key={c} value={c}>
+                                {c}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            updateSubcategoryMutation.mutate({
+                              id: s.id,
+                              data: editedSubcategory,
+                            })
+                          }
+                          disabled={updateSubcategoryMutation.isPending}
+                        >
+                          <Save className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setEditingSubcategoryId(null)}
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <div key={s.id} className="flex items-center gap-3">
+                        <Badge variant="secondary" className="min-w-[7rem] justify-center">
+                          {s.name}
+                        </Badge>
+                        <span className="text-xs text-slate-500 flex-1">/{s.slug}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setEditingSubcategoryId(s.id);
+                            setEditedSubcategory({ name: s.name, slug: s.slug, color: s.color });
+                          }}
+                        >
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Delete "${s.name}"? Posts using it will become uncategorized.`,
+                              )
+                            ) {
+                              deleteSubcategoryMutation.mutate(s.id);
+                            }
+                          }}
+                          disabled={deleteSubcategoryMutation.isPending}
+                        >
+                          <Trash2 className="w-4 h-4 text-red-600" />
+                        </Button>
+                      </div>
+                    ),
+                  )}
+
+                  {/* Add new topic */}
+                  <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                    <Input
+                      className="w-40"
+                      value={newSubcategory.name}
+                      onChange={(e) => handleNewSubcategoryName(e.target.value)}
+                      placeholder="New topic name"
+                    />
+                    <Input
+                      className="w-40"
+                      value={newSubcategory.slug}
+                      onChange={(e) =>
+                        setNewSubcategory((prev) => ({ ...prev, slug: e.target.value }))
+                      }
+                      placeholder="slug"
+                    />
+                    <Select
+                      value={newSubcategory.color}
+                      onValueChange={(value: string) =>
+                        setNewSubcategory((prev) => ({ ...prev, color: value }))
+                      }
+                    >
+                      <SelectTrigger className="w-28">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SUBCATEGORY_COLORS.map((c) => (
+                          <SelectItem key={c} value={c}>
+                            {c}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      size="sm"
+                      onClick={() => createSubcategoryMutation.mutate(newSubcategory)}
+                      disabled={
+                        createSubcategoryMutation.isPending ||
+                        !newSubcategory.name ||
+                        !newSubcategory.slug
+                      }
+                    >
+                      <Plus className="w-4 h-4 mr-1" />
+                      Add
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Input
+                    placeholder="Search articles..."
+                    value={articleSearchQuery}
+                    onChange={(e) => setArticleSearchQuery(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger className="w-[150px]">
+                    <SelectValue placeholder="Category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    <SelectItem value="blog">Blog</SelectItem>
+                    <SelectItem value="help">Help</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <Tabs defaultValue="published" className="space-y-4">
+                <TabsList className="grid w-full max-w-xs grid-cols-2">
+                  <TabsTrigger value="published" className="flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5" />
+                    Published
+                    {!articlesLoading && (
+                      <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
+                        {filteredArticles.filter((a) => a.status === 'published').length}
+                      </Badge>
+                    )}
+                  </TabsTrigger>
+                  <TabsTrigger value="drafts" className="flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5" />
+                    Drafts
+                    {!articlesLoading && (
+                      <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">
+                        {filteredArticles.filter((a) => a.status === 'draft').length}
+                      </Badge>
+                    )}
+                  </TabsTrigger>
+                </TabsList>
+
+                {(['published', 'drafts'] as const).map((tab) => {
+                  const statusValue = tab === 'drafts' ? 'draft' : 'published';
+                  const tabArticles = filteredArticles.filter((a) => a.status === statusValue);
+
+                  return (
+                    <TabsContent key={tab} value={tab} className="mt-4">
+                      {articlesLoading ? (
+                        <div className="text-center py-12 text-slate-600">Loading articles...</div>
+                      ) : tabArticles.length === 0 ? (
+                        <Card>
+                          <CardContent className="text-center py-12">
+                            <FileText className="w-12 h-12 text-slate-400 mx-auto mb-4" />
+                            <h3 className="text-lg font-medium text-slate-900 mb-2">
+                              No {tab === 'drafts' ? 'draft' : 'published'} articles
+                            </h3>
+                            <p className="text-slate-600 mb-4">
+                              {articleSearchQuery
+                                ? 'Try a different search term'
+                                : tab === 'drafts'
+                                  ? 'Articles saved as drafts will appear here'
+                                  : 'Publish an article to see it here'}
+                            </p>
+                            {!articleSearchQuery && (
+                              <Button
+                                onClick={() => {
+                                  resetArticleForm();
+                                  setIsCreatingArticle(true);
+                                }}
+                              >
+                                <Plus className="w-4 h-4 mr-2" />
+                                Create Article
+                              </Button>
+                            )}
+                          </CardContent>
+                        </Card>
+                      ) : (
+                        <div className="grid gap-4">
+                          {tabArticles.map((article) => (
+                            <Card key={article.id} className="hover:shadow-md transition-shadow">
+                              <CardContent className="p-4">
+                                <div className="flex items-start justify-between gap-4">
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 mb-1">
+                                      {article.category === 'blog' ? (
+                                        <BookOpen className="w-4 h-4 text-blue-500" />
+                                      ) : (
+                                        <HelpCircle className="w-4 h-4 text-green-500" />
+                                      )}
+                                      <Badge variant="outline" className="capitalize">
+                                        {article.category}
+                                      </Badge>
+                                    </div>
+                                    <h3 className="font-semibold text-slate-900 truncate">
+                                      {article.title}
+                                    </h3>
+                                    <p className="text-sm text-slate-500 mt-1">
+                                      /{article.category}/{article.slug}
+                                    </p>
+                                    {article.excerpt && (
+                                      <p className="text-sm text-slate-600 mt-2 line-clamp-2">
+                                        {article.excerpt}
+                                      </p>
+                                    )}
+                                    <p className="text-xs text-slate-400 mt-2">
+                                      Updated {new Date(article.updatedAt).toLocaleDateString()}
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {article.status === 'published' && (
+                                      <a
+                                        href={getArticleUrl(article)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                      >
+                                        <Button variant="ghost" size="sm">
+                                          <Eye className="w-4 h-4" />
+                                        </Button>
+                                      </a>
+                                    )}
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleEditArticle(article)}
+                                    >
+                                      <Edit className="w-4 h-4" />
+                                    </Button>
+                                    <AlertDialog>
+                                      <AlertDialogTrigger asChild>
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          className="text-red-600 hover:text-red-700"
+                                        >
+                                          <Trash2 className="w-4 h-4" />
+                                        </Button>
+                                      </AlertDialogTrigger>
+                                      <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                          <AlertDialogTitle>Delete Article</AlertDialogTitle>
+                                          <AlertDialogDescription>
+                                            Are you sure you want to delete "{article.title}"? This
+                                            action cannot be undone.
+                                          </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                          <AlertDialogAction
+                                            onClick={() => deleteArticleMutation.mutate(article.id)}
+                                            className="bg-red-600 hover:bg-red-700"
+                                          >
+                                            Delete
+                                          </AlertDialogAction>
+                                        </AlertDialogFooter>
+                                      </AlertDialogContent>
+                                    </AlertDialog>
+                                  </div>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          ))}
+                        </div>
+                      )}
+                    </TabsContent>
+                  );
+                })}
+              </Tabs>
+            </div>
           )}
+        </div>
+      )}
 
-          {isAdmin && (
-            <TabsContent value="analytics" className="space-y-6">
-              <AnalyticsTab />
-            </TabsContent>
-          )}
-
-          {isAdmin && (
-            <TabsContent value="domain-reset" className="space-y-6">
-              <RateLimitReset />
-              <DomainAnalysisReset />
-            </TabsContent>
-          )}
-        </Tabs>
-      </div>
-
-      <Footer />
-    </div>
+      {section === 'users' && <UsersCreditsTab />}
+      {section === 'analytics' && tab && <Analytics tab={tab} />}
+      {section === 'resets' && (
+        <div className="space-y-6">
+          <RateLimitReset />
+          <DomainAnalysisReset />
+        </div>
+      )}
+    </>
   );
 }
 
-// ── Users & Credits Tab Component ─────────────────────────────────────────────
+// ── Users and credits ─────────────────────────────────────────────
 
 function UsersCreditsTab() {
   const { toast } = useToast();
@@ -2517,332 +2398,6 @@ function ArticleEditor({
           </Card>
         </TabsContent>
       </Tabs>
-    </div>
-  );
-}
-
-/** Chart slice name: sizes of a family share a label, so add the site count. */
-function planChartName(plan: string): string {
-  const config = PLANS[plan as PlanName];
-  if (!config || config.family === 'free' || config.monitoredDomains === null) {
-    return getPlanLabel(plan);
-  }
-  return `${config.label} ${config.monitoredDomains}${config.sold ? '' : ' (legacy)'}`;
-}
-
-/** The server gives today and its difference from yesterday. */
-function newToday(today = 0, change = 0): string {
-  return `New today: ${today} (yesterday: ${today - change})`;
-}
-
-function AnalyticsTab() {
-  const [who, setWho] = useState<Who>('people');
-  const { data: overview } = useQuery<any>({
-    queryKey: [withWho('/api/admin/analytics/overview', who)],
-  });
-  const { data: signupsSeries = [] } = useQuery<any[]>({
-    queryKey: ['/api/admin/analytics/timeseries', 'signups', who],
-    queryFn: async () => {
-      const res = await fetch(
-        withWho('/api/admin/analytics/timeseries?metric=signups&period=day&days=30', who),
-        {
-          credentials: 'include',
-        },
-      );
-      if (!res.ok) throw new Error('Failed to load signups timeseries');
-      return res.json();
-    },
-  });
-  const { data: reportsSeries = [] } = useQuery<any[]>({
-    queryKey: ['/api/admin/analytics/timeseries', 'reports', who],
-    queryFn: async () => {
-      const res = await fetch(
-        withWho('/api/admin/analytics/timeseries?metric=reports&period=day&days=30', who),
-        {
-          credentials: 'include',
-        },
-      );
-      if (!res.ok) throw new Error('Failed to load reports timeseries');
-      return res.json();
-    },
-  });
-  const { data: powerUsers = [] } = useQuery<any[]>({
-    queryKey: [withWho('/api/admin/analytics/power-users', who)],
-  });
-  const { data: recentReports = [], isLoading: reportsLoading } = useQuery<any[]>({
-    queryKey: ['/api/admin/analytics/recent-reports', who],
-    queryFn: async () => {
-      const res = await fetch(withWho('/api/admin/analytics/recent-reports?limit=50', who), {
-        credentials: 'include',
-      });
-      if (!res.ok) throw new Error('Failed to load recent reports');
-      return res.json();
-    },
-  });
-
-  const pieData = overview
-    ? Object.entries(overview.planDistribution || {}).map(([plan, value]) => ({
-        name: planChartName(plan),
-        value,
-      }))
-    : [];
-  const domainData = overview?.topDomains || [];
-
-  return (
-    <div className="space-y-6">
-      <FunnelCard />
-      <CohortsCard />
-      <FeaturesCard />
-      <CloudOnly>
-        <PlansCard />
-      </CloudOnly>
-      <ClientErrorsCard />
-      <TrafficSwitch who={who} onChange={setWho} />
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader>
-            <CardDescription>Total Users</CardDescription>
-            <CardTitle>{overview?.totalUsers ?? '-'}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-slate-500">
-            {newToday(overview?.signupsToday, overview?.usersDailyChange)}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Total Reports</CardDescription>
-            <CardTitle>{overview?.totalReports ?? '-'}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-slate-500">
-            {newToday(overview?.reportsToday, overview?.reportsDailyChange)}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Active Users Today</CardDescription>
-            <CardTitle>{overview?.activeUsersToday ?? '-'}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Scan Success Rate (30d)</CardDescription>
-            <CardTitle>
-              {overview?.scanSuccessRate == null ? '-' : `${overview.scanSuccessRate}%`}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Signups (30d)</CardTitle>
-          </CardHeader>
-          <CardContent className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={signupsSeries}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" />
-                <YAxis />
-                <RechartsTooltip />
-                <Line
-                  type="monotone"
-                  dataKey="value"
-                  stroke="#2563eb"
-                  strokeWidth={2}
-                  label={{ position: 'top', fill: '#2563eb', fontSize: 12 }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Reports (30d)</CardTitle>
-          </CardHeader>
-          <CardContent className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={reportsSeries}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" />
-                <YAxis />
-                <RechartsTooltip />
-                <Line
-                  type="monotone"
-                  dataKey="value"
-                  stroke="#16a34a"
-                  strokeWidth={2}
-                  label={{ position: 'top', fill: '#16a34a', fontSize: 12 }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <CloudOnly>
-          <Card>
-            <CardHeader>
-              <CardTitle>Plan Distribution</CardTitle>
-            </CardHeader>
-            <CardContent className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    dataKey="value"
-                    nameKey="name"
-                    outerRadius={100}
-                    label={({ name, value }: { name: string; value: number }) =>
-                      `${name}: ${value}`
-                    }
-                  >
-                    {pieData.map((_: any, i: number) => (
-                      <Cell key={i} fill={['#94a3b8', '#60a5fa', '#34d399', '#f59e0b'][i % 4]} />
-                    ))}
-                  </Pie>
-                  <RechartsTooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-        </CloudOnly>
-        <Card>
-          <CardHeader>
-            <CardTitle>Top Domains</CardTitle>
-          </CardHeader>
-          <CardContent className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={domainData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="domain" hide />
-                <YAxis />
-                <RechartsTooltip />
-                <Bar
-                  dataKey="count"
-                  fill="#2563eb"
-                  label={{ position: 'top', fill: '#2563eb', fontSize: 12 }}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      </div>
-
-      <McpToolsCard />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Power Users</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <table className="w-full text-sm">
-            <thead>
-              <tr>
-                <th className="text-left pr-4">Email</th>
-                <CloudOnly>
-                  <th className="text-left pr-4">Plan</th>
-                </CloudOnly>
-                <th className="text-left pr-4">Signup Date</th>
-                <th className="text-right pr-6">Total Scans</th>
-                <th className="text-left">Last Active</th>
-              </tr>
-            </thead>
-            <tbody>
-              {powerUsers.map((u: any) => (
-                <tr key={u.id} className="border-t">
-                  <td className="py-2 pr-4">{u.email}</td>
-                  <CloudOnly>
-                    <td className="pr-4">{u.plan}</td>
-                  </CloudOnly>
-                  <td className="pr-4">
-                    {u.signupDate ? new Date(u.signupDate).toLocaleDateString() : '-'}
-                  </td>
-                  <td className="text-right pr-6">{u.totalScans}</td>
-                  <td>{u.lastActive ? new Date(u.lastActive).toLocaleDateString() : '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Reports</CardTitle>
-          <CardDescription>Latest analysis reports with target URLs and results</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {reportsLoading ? (
-            <div className="text-center py-8 text-slate-500">Loading...</div>
-          ) : recentReports.length === 0 ? (
-            <div className="text-center py-8 text-slate-500">No reports yet</div>
-          ) : (
-            <div className="overflow-x-auto max-h-96 overflow-y-auto">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-white">
-                  <tr>
-                    <th className="text-left p-2 font-medium">URL</th>
-                    <th className="text-left p-2 font-medium">User</th>
-                    <th className="text-left p-2 font-medium">Score</th>
-                    <th className="text-left p-2 font-medium">Status</th>
-                    <th className="text-left p-2 font-medium">Date</th>
-                    <th className="text-left p-2 font-medium">View</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentReports.map((r: any) => (
-                    <tr key={r.id} className="border-t hover:bg-slate-50">
-                      <td className="p-2 max-w-xs truncate" title={r.url}>
-                        <a
-                          href={r.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-600 hover:underline"
-                        >
-                          {r.url.replace(/^https?:\/\//, '').slice(0, 50)}
-                          {r.url.replace(/^https?:\/\//, '').length > 50 ? '...' : ''}
-                        </a>
-                      </td>
-                      <td className="p-2 text-slate-600">
-                        {r.userEmail ||
-                          (r.sessionId ? `Session: ${r.sessionId.slice(0, 8)}...` : '\u2014')}
-                      </td>
-                      <td className="p-2 font-medium">
-                        {r.overallScore != null ? `${r.overallScore}/100` : '\u2014'}
-                      </td>
-                      <td className="p-2">
-                        <Badge
-                          variant={
-                            r.status === 'complete'
-                              ? 'default'
-                              : r.status === 'failed'
-                                ? 'destructive'
-                                : 'secondary'
-                          }
-                        >
-                          {r.status}
-                        </Badge>
-                      </td>
-                      <td className="p-2 text-slate-500">
-                        {new Date(r.createdAt).toLocaleString()}
-                      </td>
-                      <td className="p-2">
-                        <a href={`/report/${r.id}`} target="_blank" rel="noopener noreferrer">
-                          <Button variant="ghost" size="sm">
-                            <Eye className="w-4 h-4" />
-                          </Button>
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
     </div>
   );
 }

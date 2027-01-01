@@ -37,7 +37,7 @@ The output never shows a key. Keep the file `.env` private, because the keys are
 
 Do you run GenReady from a clone of the source code, without Docker? Then `.env` counts only when it has the line `SELF_HOSTED=1`, and the check is `npm run doctor`.
 
-**More than one AI key:** Gemini, Groq, OpenAI and Anthropic all write the same AI text, so one is enough. With more than one, GenReady uses the first one of this list: Groq, OpenAI, Anthropic, Gemini. To choose another one, click "Account" in the menu, then "Admin", then "AI Settings", and change "AI Provider".
+**More than one AI key:** Gemini, Groq, OpenAI and Anthropic all write the same AI text, so one is enough. With more than one, GenReady uses the first one of this list: Groq, OpenAI, Anthropic, Gemini. To choose another one, click "Account" in the menu, then "Admin", then "AI settings", and change "AI Provider".
 
 ## Gemini
 
@@ -57,7 +57,7 @@ With this key, GenReady sends text from the pages you scan to Google. On the fre
 
 You see the description in the report, in the part "How AI understands your page". Old reports do not change.
 
-A new key can need a minute before it works. GenReady uses the model `gemini-3.5-flash-lite`. For another model, add `GEMINI_MODEL` with its name. A Gemini model that you saved in the Admin Panel ("AI Settings", field "Model") wins over the default and over `GEMINI_MODEL`.
+A new key can need a minute before it works. GenReady uses the model `gemini-3.5-flash-lite`. For another model, add `GEMINI_MODEL` with its name. A Gemini model that you saved in the Admin Panel ("AI settings", field "Model") wins over the default and over `GEMINI_MODEL`.
 
 **How far a free key goes:** in our test in December 2026, Google allowed 15 requests per minute for this model. A page needs 2 or 3 requests, so that is 5 to 7 pages per minute. When you reach this limit, GenReady waits and tries again, and the scan takes longer. If the wait is too long, the report has no AI text.
 
