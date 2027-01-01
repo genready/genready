@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
-import type { CohortRow, FeatureRow, PlansView } from '../services/accountInsights';
+import type { CohortRow, Cohorts, FeatureRow, PlansView } from '../services/accountInsights';
 
 /**
  * The numbers of accounts on a real database. Runs only with WP_DB_TESTS=1
@@ -107,13 +107,18 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       VALUES (${randomBytes(32).toString('hex')}, 'access', ${id}, 'c', ${client}, '[]'::jsonb, gen_random_uuid(),
         now(), ${iso(at)})`);
 
-  const cohort = async (): Promise<CohortRow> => {
-    const { rows } = await get<{ rows: CohortRow[] }>('cohorts');
-    return rows.find((row) => row.week === week)!;
+  /** The week of the test accounts, and from the whole period where they start and work. */
+  const cohort = async (): Promise<CohortRow & Pick<Cohorts['total'], 'origins' | 'channels'>> => {
+    const { rows, total } = await get<Cohorts>('cohorts?range=30d');
+    const { origins, channels } = total;
+    return { ...rows.find((row) => row.week === week)!, origins, channels };
   };
-  const features = async () =>
-    Object.fromEntries((await get<FeatureRow[]>('features')).map((row) => [row.id, row]));
-  const plans = () => get<PlansView>('plans');
+  /** The accounts of each feature. */
+  const features = async (range = '30d') =>
+    Object.fromEntries(
+      (await get<FeatureRow[]>(`features?range=${range}`)).map((row) => [row.id, row.accounts]),
+    );
+  const plans = () => get<PlansView>('plans?range=90d');
 
   beforeAll(async () => {
     const testUrl = readFileSync(join(homedir(), '.genready-e2e-db'), 'utf8').trim();
@@ -146,12 +151,47 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
   }, TIMEOUT_MS);
 
   describe('the weeks of sign-ups', () => {
-    it('are 8, the newest first, with the date from which returns are exact', async () => {
-      const { exactFrom, rows } = await get<{ exactFrom: string; rows: CohortRow[] }>('cohorts');
+    it('are the weeks of the period, the newest first, with the date from which returns are exact', async () => {
+      const from = new Date(monday - 4 * 7 * DAY_MS).toISOString().slice(0, 10);
+      const to = today.toISOString().slice(0, 10);
+      const { exactFrom, rows } = await get<Cohorts & { exactFrom: string }>(
+        `cohorts?range=custom&from=${from}&to=${to}`,
+      );
       expect(exactFrom).toBe('2026-12-31');
       expect(rows).toHaveLength(8);
       expect(rows[3].week).toBe(week);
       expect(rows.map((row) => row.active.length)).toEqual([0, 0, 1, 2, 3, 4, 5, 6]);
+    });
+
+    it('have only the accounts of the period, and so has the list', async () => {
+      const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+      const own = `range=custom&from=${day(signedUpAt)}&to=${day(signedUpAt)}`;
+      const before = await get<Cohorts>(`cohorts?${own}`);
+      const [inside] = [await newUser(), await newUser({ signup: signedUpAt + DAY_MS })];
+      const after = await get<Cohorts>(`cohorts?${own}`);
+      expect(after.rows).toHaveLength(1);
+      expect(after.rows[0].accounts - before.rows[0].accounts).toBe(1);
+      expect(after.total.accounts - before.total.accounts).toBe(1);
+      const list = await get<{ id: string; email: string }[]>(`accounts?week=${week}&${own}`);
+      expect(list.filter(({ email }) => email.includes(run)).map(({ id }) => id)).toContain(inside);
+      expect(list).toHaveLength(after.total.accounts);
+    });
+
+    it('add up who came back, from the accounts whose week is complete', async () => {
+      const total = async () => (await get<Cohorts>('cohorts?range=30d')).total.active;
+      const before = await total();
+      const [back, recent] = [await newUser(), await newUser({ signup: monday + 8 * DAY_MS })];
+      await event(back, 'page_view', signedUpAt + 7 * DAY_MS);
+      // This week is not complete.
+      await event(recent, 'page_view', monday + 21 * DAY_MS);
+      const after = await total();
+      const more = after
+        .slice(0, 2)
+        .map((row, i) => [row.accounts - before[i].accounts, row.active - before[i].active]);
+      expect(more).toEqual([
+        [2, 1],
+        [1, 0],
+      ]);
     });
 
     it('count the accounts with a finished scan in 7 days', async () => {
@@ -175,12 +215,15 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       expect(after.accounts - before.accounts).toBe(6);
       expect(after.activated - before.activated).toBe(2);
       expect(after.origins.web.accounts - before.origins.web.accounts).toBe(6);
-      if (before.activated === 0) expect(after.medianHoursToFirstScan).toBe(1);
+      // The median of 2 hours and of 0 hours, when the database has no other account.
+      const { total } = await get<Cohorts>('cohorts?range=30d');
+      if (total.activated === 2) expect(total.medianHoursToFirstScan).toBe(1);
 
       const open = await get<{ id: string; email: string; activated: boolean }[]>(
-        `accounts?week=${week}&activated=false`,
+        `accounts?range=30d&week=${week}&activated=false`,
       );
-      const own = open.filter((row) => row.email.startsWith(`insights-${run}`));
+      const ids = [fast, late, none, failed, early];
+      const own = open.filter((row) => ids.includes(row.id));
       expect(own.map((row) => row.id).sort()).toEqual([late, none, failed].sort());
       const done = await get<{ id: string }[]>(`accounts?week=${week}&activated=true`);
       expect(done.map((row) => row.id)).toEqual(expect.arrayContaining([fast, early]));
@@ -222,36 +265,54 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
 
       await apiCall(user, 'genready-mcp/1.2.0', nextWeek + 7 * DAY_MS);
       await apiCall(user, 'curl/8.5.0', nextWeek + 7 * DAY_MS);
+      await apiCall(user, 'GenReady-WordPress/1.4.2; WordPress/6.9', nextWeek + 7 * DAY_MS);
       const all = await cohort();
       expect(all.active).toEqual([before.active[0] + 1, before.active[1] + 1]);
       expect(all.channels).toEqual({
         web: before.channels.web + 1,
         agent: before.channels.agent + 1,
+        wordpress: before.channels.wordpress + 1,
         api: before.channels.api + 1,
       });
     });
 
     it('tell where an account started', async () => {
       const [before, use] = [await cohort(), await features()];
-      const agent = await newUser();
-      await grant(agent, signedUpAt + 60_000);
-      const later = await newUser();
-      await grant(later, signedUpAt + 2 * DAY_MS);
+      const soon = signedUpAt + 60_000;
+      await grant(await newUser(), soon, 'Claude');
+      await grant(await newUser(), soon, 'Claude Code (genready)');
+      await grant(await newUser(), soon, 'ChatGPT');
+      await grant(await newUser(), soon, 'Cursor');
+      await grant(await newUser(), soon);
+      await grant(await newUser(), signedUpAt + 2 * DAY_MS, 'Claude');
       const plugin = await newUser({ via: 'wordpress' });
       await scan(plugin, signedUpAt);
       const byEvent = await newUser();
-      await event(byEvent, 'agent_connected', signedUpAt + 60_000, {}, 'internal');
-      await event(byEvent, 'agent_connected', signedUpAt + 60_000);
+      await event(byEvent, 'agent_connected', soon, { client: 'chatgpt' }, 'internal');
+      await event(byEvent, 'agent_connected', soon, { client: 'claude_code' });
+      // The first agent counts, not the last one.
+      await grant(byEvent, soon + 1000, 'Claude');
       const after = await cohort();
-      const more = (origin: 'web' | 'agent' | 'wordpress') => ({
-        accounts: after.origins[origin].accounts - before.origins[origin].accounts,
-        activated: after.origins[origin].activated - before.origins[origin].activated,
+      const more = Object.fromEntries(
+        Object.entries(after.origins)
+          .map(([id, { accounts, activated }]) => {
+            const old = before.origins[id as keyof typeof before.origins];
+            return [id, [accounts - old.accounts, activated - old.activated]] as const;
+          })
+          .filter(([, [accounts]]) => accounts !== 0),
+      );
+      expect(more).toEqual({
+        web: [1, 0],
+        claude: [1, 0],
+        claude_code: [2, 0],
+        chatgpt: [1, 0],
+        other_agent: [2, 0],
+        wordpress: [1, 1],
       });
-      expect(more('agent')).toEqual({ accounts: 2, activated: 0 });
-      expect(more('web')).toEqual({ accounts: 1, activated: 0 });
-      expect(more('wordpress')).toEqual({ accounts: 1, activated: 1 });
+      const list = await get<{ id: string; origin: string }[]>(`accounts?week=${week}&range=30d`);
+      expect(list.find(({ id }) => id === byEvent)?.origin).toBe('claude_code');
       const used = await features();
-      expect(used.agent_connected.accounts30 - use.agent_connected.accounts30).toBe(3);
+      expect(used.agent_connected - use.agent_connected).toBe(7);
       expect(used.agent_used).toEqual(use.agent_used);
     });
 
@@ -259,7 +320,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       const [before, use] = [await cohort(), await features()];
       await event(await newUser(), 'mcp_tools_listed', signedUpAt + 7 * DAY_MS);
       const used = await features();
-      expect(used.agent_loaded.accounts30 - use.agent_loaded.accounts30).toBe(1);
+      expect(used.agent_loaded - use.agent_loaded).toBe(1);
       expect(used.agent_used).toEqual(use.agent_used);
       expect((await cohort()).active).toEqual(before.active);
     });
@@ -283,7 +344,8 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
   describe('the features', () => {
     it('count an account once, with the old names of an event', async () => {
       const user = await newUser();
-      const before = await features();
+      const both = async () => [await features('7d'), await features()];
+      const before = await both();
       await event(user, 'fix_taken');
       await event(user, 'fix_taken');
       await event(user, 'pdf_downloaded', Date.now() - 20 * DAY_MS);
@@ -291,34 +353,32 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       await event(user, 'ai_bots_upgrade_prompt_seen');
       await apiCall(user, 'genready-mcp/1.2.0');
       await apiCall(user, null);
+      await apiCall(user, 'GenReady-WordPress/1.4.2; WordPress/6.9');
       await scan(user, Date.now());
-      const after = await features();
+      const after = await both();
       const more = Object.fromEntries(
-        Object.keys(after)
-          .map((id) => [
-            id,
-            [
-              after[id].accounts7 - before[id].accounts7,
-              after[id].accounts30 - before[id].accounts30,
-            ],
-          ])
-          .filter(([, [a, b]]) => (a as number) !== 0 || (b as number) !== 0),
+        Object.keys(after[0])
+          .map((id) => [id, [0, 1].map((i) => after[i][id] - before[i][id])] as const)
+          .filter(([, counts]) => counts.some((count) => count !== 0)),
       );
       expect(more).toEqual({
         page_scan: [1, 1],
         fix_taken: [1, 1],
         pdf: [0, 1],
         agent_used: [1, 1],
+        wordpress: [1, 1],
         // A client without a name is no agent.
         api: [1, 1],
         upgrade_prompt: [1, 1],
       });
+      const inWeek = await get<{ id: string }[]>('accounts?feature=pdf&range=7d');
+      expect(inWeek.map(({ id }) => id)).not.toContain(user);
       const list =
         await get<{ id: string; channels: string[]; lastActiveAt: string }[]>(
           'accounts?feature=pdf',
         );
       const row = list.find(({ id }) => id === user)!;
-      expect([...row.channels].sort()).toEqual(['agent', 'api']);
+      expect([...row.channels].sort()).toEqual(['agent', 'api', 'wordpress']);
       expect(Date.now() - Date.parse(row.lastActiveAt)).toBeLessThan(HOUR_MS);
     });
 
@@ -332,7 +392,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       const list = await get<{ id: string }[]>('accounts?feature=fix_taken');
       expect(list.map(({ id }) => id)).toContain(invited);
       expect(list.map(({ id }) => id)).not.toContain(ours);
-      expect(list).toHaveLength((await features()).fix_taken.accounts30);
+      expect(list).toHaveLength((await features()).fix_taken);
     });
 
     // Until 2026-12-29 the MCP server had the name of Node.
@@ -341,7 +401,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       const before = await features();
       await apiCall(user, 'node');
       const after = await features();
-      expect(after.api.accounts30 - before.api.accounts30).toBe(1);
+      expect(after.api - before.api).toBe(1);
       expect(after.agent_used).toEqual(before.agent_used);
     });
 
@@ -358,6 +418,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
         'agent_connected',
         'agent_loaded',
         'agent_used',
+        'wordpress',
         'api',
         'scheduled',
         'search_console',
@@ -376,7 +437,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       const view = await plans();
       return {
         ...view.now,
-        ...view.last90,
+        ...view.period,
         atMonthStart: view.customersAtMonthStart,
         endedThisMonth: view.customersEndedThisMonth,
       };
@@ -656,13 +717,13 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       await grant(old, ago(9), 'secret name');
       await grant(old, ago(8));
       await grant(fresh, ago(9), 'Claude Code');
-      await event(fresh, 'agent_connected', ago(9), { client: 'claude' });
+      await event(fresh, 'agent_connected', ago(9), { client: 'claude_code' });
       const agents = async (id: string) =>
         (await timeline(id)).filter(({ name }) => name === 'agent_connected');
       expect(await agents(old)).toEqual([
         { at: expect.any(String), kind: 'event', name: 'agent_connected', detail: 'other' },
       ]);
-      expect(await agents(fresh)).toMatchObject([{ detail: 'claude' }]);
+      expect(await agents(fresh)).toMatchObject([{ detail: 'claude_code' }]);
     });
 
     it('is empty for an unknown account, and refuses an ID that is none', async () => {
@@ -676,7 +737,20 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
     it('refuse a wrong filter and have no old retention', async () => {
       for (const bad of ['week=2026-13-40', 'week=x', 'activated=maybe', 'feature=toString'])
         expect((await request(m.app).get(`/api/admin/analytics/accounts?${bad}`)).status).toBe(400);
-      for (const gone of ['retention', 'referrers'])
+      for (const name of [
+        'overview',
+        'funnel',
+        'sources',
+        'cohorts',
+        'features',
+        'plans',
+        'accounts',
+      ])
+        expect([
+          name,
+          (await request(m.app).get(`/api/admin/analytics/${name}?range=x`)).status,
+        ]).toEqual([name, 400]);
+      for (const gone of ['retention', 'referrers', 'timeseries'])
         expect((await request(m.app).get(`/api/admin/analytics/${gone}`)).status).toBe(404);
     });
   });

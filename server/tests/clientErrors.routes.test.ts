@@ -164,12 +164,19 @@ describe('GET /api/admin/analytics/client-errors', () => {
     expect((await request(makeApp()).get('/api/admin/analytics/client-errors')).status).toBe(403);
   });
 
-  it('returns the grouped errors for the last 7 days by default', async () => {
+  it('returns the grouped errors of the period', async () => {
     authState.user = { id: 'admin-1', role: 'admin' };
     mockGetErrorInsights.mockResolvedValue([{ kind: 'render', message: 'm', count: 2 }]);
-    const res = await request(makeApp()).get('/api/admin/analytics/client-errors');
+    const res = await request(makeApp()).get(
+      '/api/admin/analytics/client-errors?range=custom&from=2026-12-01&to=2026-12-03',
+    );
     expect(res.status).toBe(200);
-    expect(res.body.days).toBe(7);
-    expect(mockGetErrorInsights).toHaveBeenCalledWith(7);
+    expect(res.body.errors).toHaveLength(1);
+    expect(mockGetErrorInsights).toHaveBeenCalledWith(
+      expect.objectContaining({
+        since: new Date('2026-12-01T00:00:00Z'),
+        until: new Date('2026-12-04T00:00:00Z'),
+      }),
+    );
   });
 });

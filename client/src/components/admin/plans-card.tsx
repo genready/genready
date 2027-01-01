@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { withPeriod, type Period } from '@/lib/analytics-period';
 import { CountCell } from './count-cell';
+import { useNumbers } from './use-numbers';
 
 interface PlanChange {
   at: string;
@@ -15,7 +16,7 @@ interface PlanChange {
 /** The answer of GET /api/admin/analytics/plans. */
 export interface PlansView {
   now: { customers: number; trials: number; cancelScheduled: number };
-  last90: { started: number; trialsEndedUnpaid: number; customersEnded: number; deleted: number };
+  period: { started: number; trialsEndedUnpaid: number; customersEnded: number; deleted: number };
   customersAtMonthStart: number;
   customersEndedThisMonth: number;
   reasons: { reason: string; count: number }[];
@@ -76,7 +77,7 @@ function Changes({ rows }: { rows: PlanChange[] }) {
 }
 
 function Plans({ view }: { view: PlansView }) {
-  const { now, last90, reasons, rows } = view;
+  const { now, period, reasons, rows } = view;
   return (
     <>
       <div className="grid gap-6 md:grid-cols-3">
@@ -97,21 +98,21 @@ function Plans({ view }: { view: PlansView }) {
           ]}
         />
         <Numbers
-          title="Last 90 days"
+          title="In this period"
           rows={[
-            ['Plans started', last90.started],
-            ['Trials ended without payment', last90.trialsEndedUnpaid],
-            ['Customers lost', last90.customersEnded],
-            ['Accounts deleted', last90.deleted],
+            ['Plans started', period.started],
+            ['Trials ended without payment', period.trialsEndedUnpaid],
+            ['Customers lost', period.customersEnded],
+            ['Accounts deleted', period.deleted],
           ]}
         />
         {reasons.length > 0 ? (
           <Numbers
-            title="Reasons, 90 days"
+            title="Reasons in this period"
             rows={reasons.map(({ reason, count }) => [words(reason), count])}
           />
         ) : (
-          <p className="text-sm text-slate-500">No cancellation with a reason yet.</p>
+          <p className="text-sm text-slate-500">No cancellation with a reason in this period.</p>
         )}
       </div>
       <Changes rows={rows} />
@@ -120,10 +121,10 @@ function Plans({ view }: { view: PlansView }) {
 }
 
 /** Who pays, who tries and who leaves. For the cloud only. */
-export function PlansCard() {
-  const { data, isLoading, isError } = useQuery<PlansView>({
-    queryKey: ['/api/admin/analytics/plans'],
-  });
+export function PlansCard({ period }: { period: Period }) {
+  const { data, isLoading, isError } = useNumbers<PlansView>(
+    withPeriod('/api/admin/analytics/plans', period),
+  );
 
   return (
     <Card>

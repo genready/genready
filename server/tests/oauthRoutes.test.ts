@@ -366,7 +366,7 @@ describe('agent_connected', () => {
 
   it.each([
     ['Claude', 'claude'],
-    ['Claude Code (genready)', 'claude'],
+    ['Claude Code (genready)', 'claude_code'],
     ['ChatGPT', 'chatgpt'],
     ['cursor-vscode', 'cursor'],
     ['My own <b>tool</b>', 'other'],

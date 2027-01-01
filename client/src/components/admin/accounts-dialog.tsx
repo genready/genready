@@ -1,4 +1,5 @@
 import { useState, type JSX } from 'react';
+import { CHANNELS, ORIGINS, type Channel, type Origin } from '@shared/accountOrigins';
 import { useQuery } from '@tanstack/react-query';
 import { CloudOnly } from '@/components/cloud-only';
 import {
@@ -8,9 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { withPeriod, type Period } from '@/lib/analytics-period';
 import { AccountTimeline } from './account-timeline';
-
-export type Channel = 'web' | 'agent' | 'api';
 
 /** One row of GET /api/admin/analytics/accounts. */
 export interface AccountRow {
@@ -19,6 +19,7 @@ export interface AccountRow {
   plan: string;
   createdAt: string;
   activated: boolean;
+  origin: Origin;
   lastActiveAt: string | null;
   channels: Channel[];
 }
@@ -29,19 +30,16 @@ export interface AccountFilter {
   feature?: string;
 }
 
-export const CHANNEL_LABELS: Record<Channel, string> = {
-  web: 'Website',
-  agent: 'AI agent',
-  api: 'API',
-};
+const labelOf = <Id extends string>(list: readonly { id: Id; label: string }[], id: Id) =>
+  list.find((entry) => entry.id === id)?.label;
 
 const day = (time: string) => time.slice(0, 10);
 
-function addressOf(filter: AccountFilter): string {
+function addressOf(filter: AccountFilter, period: Period): string {
   const query = new URLSearchParams(
     Object.entries(filter).map(([key, value]) => [key, String(value)]),
   );
-  return `/api/admin/analytics/accounts?${query}`;
+  return withPeriod(`/api/admin/analytics/accounts?${query}`, period);
 }
 
 function AccountTable({ rows, open }: { rows: AccountRow[]; open: (row: AccountRow) => void }) {
@@ -55,6 +53,7 @@ function AccountTable({ rows, open }: { rows: AccountRow[]; open: (row: AccountR
               <th className="pr-4">Plan</th>
             </CloudOnly>
             <th className="pr-4">Signed up</th>
+            <th className="pr-4">Started with</th>
             <th className="pr-4">Activated</th>
             <th className="pr-4">Last active</th>
             <th>Uses</th>
@@ -77,11 +76,12 @@ function AccountTable({ rows, open }: { rows: AccountRow[]; open: (row: AccountR
                 <td className="pr-4">{row.plan}</td>
               </CloudOnly>
               <td className="whitespace-nowrap pr-4">{day(row.createdAt)}</td>
+              <td className="pr-4">{labelOf(ORIGINS, row.origin)}</td>
               <td className="pr-4">{row.activated ? 'Yes' : 'No'}</td>
               <td className="whitespace-nowrap pr-4">
                 {row.lastActiveAt ? day(row.lastActiveAt) : '-'}
               </td>
-              <td>{row.channels.map((channel) => CHANNEL_LABELS[channel]).join(', ') || '-'}</td>
+              <td>{row.channels.map((channel) => labelOf(CHANNELS, channel)).join(', ') || '-'}</td>
             </tr>
           ))}
         </tbody>
@@ -90,8 +90,14 @@ function AccountTable({ rows, open }: { rows: AccountRow[]; open: (row: AccountR
   );
 }
 
-function Accounts({ filter }: { filter: AccountFilter }) {
-  const { data, isError } = useQuery<AccountRow[]>({ queryKey: [addressOf(filter)] });
+interface AccountsProps {
+  filter: AccountFilter;
+  /** The period of the number. */
+  period: Period;
+}
+
+function Accounts({ filter, period }: AccountsProps) {
+  const { data, isError } = useQuery<AccountRow[]>({ queryKey: [addressOf(filter, period)] });
   const [account, setAccount] = useState<AccountRow | null>(null);
   if (account)
     return (
@@ -115,10 +121,12 @@ function Accounts({ filter }: { filter: AccountFilter }) {
 export function AccountsDialog({
   title,
   filter,
+  period,
   onClose,
 }: {
   title: string;
   filter: AccountFilter | null;
+  period: Period;
   onClose: () => void;
 }): JSX.Element {
   return (
@@ -131,7 +139,7 @@ export function AccountsDialog({
             list.
           </DialogDescription>
         </DialogHeader>
-        {filter && <Accounts filter={filter} />}
+        {filter && <Accounts filter={filter} period={period} />}
       </DialogContent>
     </Dialog>
   );

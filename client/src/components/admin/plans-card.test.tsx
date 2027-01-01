@@ -5,7 +5,7 @@ import { PlansCard, type PlansView } from './plans-card';
 
 const PLANS: PlansView = {
   now: { customers: 4, trials: 1, cancelScheduled: 2 },
-  last90: { started: 3, trialsEndedUnpaid: 6, customersEnded: 7, deleted: 8 },
+  period: { started: 3, trialsEndedUnpaid: 6, customersEnded: 7, deleted: 8 },
   customersAtMonthStart: 25,
   customersEndedThisMonth: 5,
   reasons: [{ reason: 'too_expensive', count: 2 }],
@@ -23,10 +23,10 @@ const PLANS: PlansView = {
 
 function render(data: PlansView): string {
   const client = new QueryClient();
-  client.setQueryData(['/api/admin/analytics/plans'], data);
+  client.setQueryData(['/api/admin/analytics/plans?range=7d'], data);
   return renderToString(
     <QueryClientProvider client={client}>
-      <PlansCard />
+      <PlansCard period="range=7d" />
     </QueryClientProvider>,
   )
     .replace(/<!-- -->/g, '')
@@ -37,7 +37,7 @@ function render(data: PlansView): string {
 describe('PlansCard', () => {
   const text = render(PLANS);
 
-  it('shows the plans now and the last 90 days', () => {
+  it('shows the plans now and what happened in the period', () => {
     for (const pair of [
       'Customers|4',
       'Trials|1',
@@ -60,7 +60,9 @@ describe('PlansCard', () => {
 
   it('shows the reasons, or that there is none', () => {
     expect(text).toContain('Too expensive|2|');
-    expect(render({ ...PLANS, reasons: [] })).toContain('No cancellation with a reason yet.');
+    expect(render({ ...PLANS, reasons: [] })).toContain(
+      'No cancellation with a reason in this period.',
+    );
   });
 
   it('lists the changes', () => {

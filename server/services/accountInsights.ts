@@ -1,6 +1,10 @@
 import { sql, type SQL } from 'drizzle-orm';
+import { ORIGINS, CHANNELS, type Channel, type Origin } from '@shared/accountOrigins';
 import { db } from '../db';
+import { inPeriod, type Period } from '../utils/analyticsPeriod';
 import { internalUserIds } from './internalAccounts';
+import { knownClient } from './oauth/knownClient';
+import type { Who } from './realUsers';
 
 /**
  * The numbers of accounts for the admin page: how many start, get a result,
@@ -12,13 +16,10 @@ import { internalUserIds } from './internalAccounts';
 export const ACTIVATION_DAYS = 7;
 /** The first full UTC day with a `page_view` for the pages of the app. Before it, returns are missing. */
 export const RETURN_EXACT_FROM = '2026-12-31';
-export const COHORT_WEEKS = 8;
+/** How many weeks after the sign-up the page follows an account. */
+const RETURN_WEEKS = 8;
 const MAX_ACCOUNTS = 200;
 const PLAN_ROWS = 50;
-const PLAN_DAYS = 90;
-
-export type Channel = 'web' | 'agent' | 'api';
-export type Origin = 'web' | 'agent' | 'wordpress';
 
 interface Activation {
   accounts: number;
@@ -28,24 +29,34 @@ interface Activation {
 export interface CohortRow extends Activation {
   /** The Monday, UTC, 'YYYY-MM-DD'. */
   week: string;
-  origins: Record<Origin, Activation>;
-  medianHoursToFirstScan: number | null;
   /** Index 0 is week 1 after the week of the sign-up. Only weeks that are complete. */
   active: number[];
-  /** The accounts that are active in one of these weeks, by channel. */
-  channels: Record<Channel, number>;
+}
+
+/** The accounts that signed up in a period. */
+export interface Cohorts {
+  /** One row for each week of sign-ups, the newest first. */
+  rows: CohortRow[];
+  total: Activation & {
+    medianHoursToFirstScan: number | null;
+    origins: Record<Origin, Activation>;
+    /** Index 0 is week 1. `accounts` are those for which this week is complete. */
+    active: { accounts: number; active: number }[];
+    /** The accounts that came back, by where they work. */
+    channels: Record<Channel, number>;
+  };
 }
 
 export interface FeatureRow {
   id: string;
   label: string;
-  accounts7: number;
-  accounts30: number;
+  accounts: number;
 }
 
 export interface PlansView {
   now: { customers: number; trials: number; cancelScheduled: number };
-  last90: { started: number; trialsEndedUnpaid: number; customersEnded: number; deleted: number };
+  /** What happened in the period. So do `reasons` and `rows`. */
+  period: { started: number; trialsEndedUnpaid: number; customersEnded: number; deleted: number };
   customersAtMonthStart: number;
   customersEndedThisMonth: number;
   reasons: { reason: string; count: number }[];
@@ -65,6 +76,7 @@ export interface AccountRow {
   plan: string;
   createdAt: string;
   activated: boolean;
+  origin: Origin;
   lastActiveAt: string | null;
   channels: Channel[];
 }
@@ -113,9 +125,12 @@ const PAGE_SCANS = sql`
 const SITE_SCANS = sql`
   select user_id, created_at as at from site_analyses where status = 'complete'`;
 
+const IS_WORDPRESS_CALL = sql`user_agent like 'GenReady-WordPress/%'`;
+
 /** The MCP server names itself since 2026-12-30. Before, it sent the name of Node. */
 const IS_AGENT_CALL = sql`(user_agent like 'genready-mcp/%'
   or (user_agent = 'node' and created_at < '2026-12-30'::timestamptz))`;
+const IS_OTHER_CALL = sql`(${IS_AGENT_CALL} or ${IS_WORDPRESS_CALL}) is not true`;
 
 const events = (since: Date, ...types: string[]) => sql`
   select user_id, created_at as at from app_events
@@ -127,24 +142,32 @@ const events = (since: Date, ...types: string[]) => sql`
 
 /** The first agent of each account. A WordPress site is no agent: its grant names the site. */
 const firstAgents = () => sql`
-  select user_id, min(at) as at from (
-    ${events(daysAgo(ALL_EVENTS_DAYS), 'agent_connected')}
+  select distinct on (user_id) user_id, at, client from (
+    select user_id, created_at as at, event_data->>'client' as client from app_events
+    where event_type = 'agent_connected' and user_id is not null
+      and traffic is distinct from 'internal'
     union all
-    select user_id, created_at from oauth_tokens where domain_id is null
-  ) connections group by user_id`;
+    select user_id, created_at, client_name from oauth_tokens where domain_id is null
+  ) connections order by user_id, at`;
 
 /** What an account does by itself. Never `api_request` and never a scheduled scan. */
-export const activity = (since: Date) => sql`
+export const activity = (since: Date, who: Who = 'people') => {
+  const isShown = (people: SQL) => (who === 'all' ? sql`true` : people);
+  return sql`
   select user_id, created_at as at, 'web' as channel from app_events
-  where event_type = 'page_view' and (traffic = 'person' or traffic is null)
+  where event_type = 'page_view' and ${isShown(sql`(traffic = 'person' or traffic is null)`)}
     and user_id is not null and created_at >= ${at(since)}
   union all
-  select user_id, at, 'agent' from (${events(since, 'mcp_tool_call')}) calls
+  select user_id, created_at, 'agent' from app_events
+  where event_type = 'mcp_tool_call' and ${isShown(sql`traffic is distinct from 'internal'`)}
+    and user_id is not null and created_at >= ${at(since)}
   union all
-  select user_id, created_at, case when ${IS_AGENT_CALL} then 'agent' else 'api' end
+  select user_id, created_at, case
+    when ${IS_AGENT_CALL} then 'agent' when ${IS_WORDPRESS_CALL} then 'wordpress' else 'api' end
   from api_usage_log where created_at >= ${at(since)}`;
+};
 
-interface Account {
+export interface Account {
   id: string | null;
   email: string | null;
   plan: string | null;
@@ -152,23 +175,25 @@ interface Account {
   signedUp: number;
   firstScan: number | null;
   firstAgent: number | null;
+  /** The name that the first agent gives itself. */
+  agent: string | null;
 }
 
-/** The sign-ups from `since` on. The row of a deleted account has no user. */
-export const signups = (since: Date) => sql`
+/** The sign-ups of a period. The row of a deleted account has no user. */
+export const signups = (period: Pick<Period, 'since' | 'until'>) => sql`
   select id, user_id, created_at from account_history
-  where kind = 'signup' and not internal and created_at >= ${at(since)}`;
+  where kind = 'signup' and not internal and ${inPeriod(sql`created_at`, period)}`;
 
 /** `starts` has id, user_id and created_at. The newest first. A deleted account has no ID. */
-export async function readAccounts(starts: SQL): Promise<Account[]> {
-  const isCustomer = await notOurs();
+export async function readAccounts(starts: SQL, who: Who = 'people'): Promise<Account[]> {
+  const isShown = who === 'all' ? () => sql`true` : await notOurs();
   return rowsOf<Account>(sql`
     with starts as (${starts}),
     own as (select user_id from starts)
     select h.user_id as id, u.email, u.plan, u.created_via as "createdVia",
       ${ms(sql`h.created_at`)} as "signedUp",
       ${ms(sql`s.at`)} as "firstScan",
-      ${ms(sql`a.at`)} as "firstAgent"
+      ${ms(sql`a.at`)} as "firstAgent", a.client as agent
     from starts h
     left join users u on u.id = h.user_id
     left join (
@@ -176,17 +201,30 @@ export async function readAccounts(starts: SQL): Promise<Account[]> {
       where user_id in (select user_id from own) group by user_id
     ) s on s.user_id = h.user_id
     left join (${firstAgents()}) a on a.user_id = h.user_id
-    where h.user_id is null or ${isCustomer(sql`h.user_id`)}
+    where h.user_id is null or ${isShown(sql`h.user_id`)}
     order by h.created_at desc, h.id desc`);
 }
 
 const isActivated = ({ firstScan, signedUp }: Account): boolean =>
   firstScan !== null && firstScan <= signedUp + ACTIVATION_DAYS * DAY_MS;
 
-function originOf({ createdVia, firstAgent, signedUp }: Account): Origin {
-  if (createdVia === 'wordpress') return 'wordpress';
-  return firstAgent !== null && firstAgent <= signedUp + 10 * 60 * 1000 ? 'agent' : 'web';
+/** Cursor and the agents that we do not know are "other". */
+const AGENT_ORIGINS: Record<string, Origin> = {
+  claude: 'claude',
+  claude_code: 'claude_code',
+  chatgpt: 'chatgpt',
+};
+
+/** An account that connects an agent directly after the sign-up came because of the agent. */
+export function originOf({ createdVia, firstAgent, agent, signedUp }: Account): Origin {
+  if (createdVia === 'wordpress' || createdVia === 'invite') return createdVia;
+  if (firstAgent === null || firstAgent > signedUp + 10 * 60 * 1000) return 'web';
+  return AGENT_ORIGINS[knownClient(agent)] ?? 'other_agent';
 }
+
+/** One value for each origin or channel. */
+export const each = <Id extends string, T>(list: readonly { id: Id }[], value: (id: Id) => T) =>
+  Object.fromEntries(list.map(({ id }) => [id, value(id)])) as Record<Id, T>;
 
 function median(values: number[]): number | null {
   if (values.length === 0) return null;
@@ -208,48 +246,65 @@ interface ActiveWeek {
   channel: Channel;
 }
 
-function cohort(start: number, thisWeek: number, all: Account[], seen: ActiveWeek[]): CohortRow {
-  const accounts = all.filter((account) => weekStart(account.signedUp) === start);
-  const ids = new Set(accounts.map((account) => account.id));
-  const complete = Math.min(COHORT_WEEKS, Math.max(0, (thisWeek - start) / WEEK_MS - 1));
-  const own = seen
-    .filter((row) => ids.has(row.userId))
-    .map((row) => ({ ...row, after: (row.week - start) / WEEK_MS }))
-    .filter((row) => row.after >= 1 && row.after <= complete);
-  const distinct = (rows: typeof own) => new Set(rows.map((row) => row.userId)).size;
-  const ofOrigin = (origin: Origin) =>
-    countActivation(accounts.filter((account) => originOf(account) === origin));
-  const inChannel = (channel: Channel) => distinct(own.filter((row) => row.channel === channel));
-  return {
-    week: isoDay(start),
-    ...countActivation(accounts),
-    origins: { web: ofOrigin('web'), agent: ofOrigin('agent'), wordpress: ofOrigin('wordpress') },
-    medianHoursToFirstScan: median(
-      accounts
-        .filter(isActivated)
-        .map(({ firstScan, signedUp }) => Math.max(0, (firstScan as number) - signedUp) / HOUR_MS),
-    ),
-    active: Array.from({ length: complete }, (_, i) =>
-      distinct(own.filter((row) => row.after === i + 1)),
-    ),
-    channels: { web: inChannel('web'), agent: inChannel('agent'), api: inChannel('api') },
-  };
-}
+const weeksAfter = (week: number, signedUp: number) => (week - weekStart(signedUp)) / WEEK_MS;
+/** How many weeks after the sign-up are complete, 8 at most. */
+const completeWeeks = (start: number) =>
+  Math.min(RETURN_WEEKS, Math.max(0, weeksAfter(weekStart(Date.now()), start) - 1));
 
-/** The last weeks of sign-ups, this week first. */
-export async function getCohorts(weeks: number): Promise<CohortRow[]> {
-  const thisWeek = weekStart(Date.now());
-  const since = new Date(thisWeek - (weeks - 1) * WEEK_MS);
-  const [accounts, seen] = await Promise.all([
-    readAccounts(signups(since)),
-    rowsOf<ActiveWeek>(sql`
-      select distinct user_id as "userId", channel,
-        ${ms(sql`date_trunc('week', at at time zone 'utc') at time zone 'utc'`)} as week
-      from (${activity(since)}) activity`),
-  ]);
-  return Array.from({ length: weeks }, (_, i) =>
-    cohort(thisWeek - i * WEEK_MS, thisWeek, accounts, seen),
-  );
+/** The accounts that signed up in a period: how many got a result, and how many came back. */
+export async function getCohorts(period: Period): Promise<Cohorts> {
+  const accounts = await readAccounts(signups(period));
+  const last = weekStart(period.until.getTime() - 1);
+  // All time starts with the first account.
+  const oldest = accounts.at(-1)?.signedUp ?? last;
+  const first = weekStart(period.from === null ? oldest : period.since.getTime());
+  const activeWeeks = await rowsOf<ActiveWeek>(sql`
+    select distinct user_id as "userId", channel,
+      ${ms(sql`date_trunc('week', at at time zone 'utc') at time zone 'utc'`)} as week
+    from (${activity(new Date(first))}) activity`);
+
+  const signedUp = new Map(accounts.map((account) => [account.id, account.signedUp]));
+  const returns = activeWeeks.flatMap(({ userId, channel, week }) => {
+    const start = signedUp.get(userId);
+    if (start === undefined) return [];
+    const after = weeksAfter(week, start);
+    const isCounted = after >= 1 && after <= completeWeeks(start);
+    return isCounted ? [{ userId, channel, after, cohort: weekStart(start) }] : [];
+  });
+  const distinct = (rows: typeof returns) => new Set(rows.map(({ userId }) => userId)).size;
+
+  const rows = Array.from({ length: (last - first) / WEEK_MS + 1 }, (_, i) => {
+    const start = last - i * WEEK_MS;
+    return {
+      week: isoDay(start),
+      ...countActivation(accounts.filter((account) => weekStart(account.signedUp) === start)),
+      active: Array.from({ length: completeWeeks(start) }, (_, n) =>
+        distinct(returns.filter((row) => row.cohort === start && row.after === n + 1)),
+      ),
+    };
+  });
+  const active = Array.from({ length: completeWeeks(first) }, (_, n) => ({
+    accounts: accounts.filter((account) => completeWeeks(account.signedUp) > n).length,
+    active: distinct(returns.filter((row) => row.after === n + 1)),
+  }));
+  return {
+    rows,
+    total: {
+      ...countActivation(accounts),
+      medianHoursToFirstScan: median(
+        accounts
+          .filter(isActivated)
+          .map(
+            (account) => Math.max(0, (account.firstScan as number) - account.signedUp) / HOUR_MS,
+          ),
+      ),
+      origins: each(ORIGINS, (id) =>
+        countActivation(accounts.filter((account) => originOf(account) === id)),
+      ),
+      active,
+      channels: each(CHANNELS, (id) => distinct(returns.filter((row) => row.channel === id))),
+    },
+  };
 }
 
 interface Feature {
@@ -294,10 +349,11 @@ const FEATURES: Record<string, Feature> = {
     used: (since) =>
       sql`${events(since, 'mcp_tool_call')} union all ${apiCalls(since, IS_AGENT_CALL)}`,
   },
-  api: {
-    label: 'Used the API',
-    used: (since) => apiCalls(since, sql`${IS_AGENT_CALL} is not true`),
+  wordpress: {
+    label: 'Used the WordPress plugin',
+    used: (since) => apiCalls(since, IS_WORDPRESS_CALL),
   },
+  api: { label: 'Used the API', used: (since) => apiCalls(since, IS_OTHER_CALL) },
   scheduled: {
     label: 'Set up a scheduled scan',
     used: () => sql`select user_id, created_at as at from scheduled_scans`,
@@ -331,25 +387,25 @@ const FEATURES: Record<string, Feature> = {
 
 export const isFeature = (id: string): boolean => Object.hasOwn(FEATURES, id);
 
-/** How many accounts used each feature in 7 and in 30 days. */
-export async function getFeatureUse(): Promise<FeatureRow[]> {
+/** How many accounts used each feature in a period. */
+export async function getFeatureUse(period: Period): Promise<FeatureRow[]> {
   const isCustomer = await notOurs();
-  const since = daysAgo(30);
   const counts = await rowsOf<Omit<FeatureRow, 'label'>>(sql`
-    select id, count(distinct user_id)::int as "accounts30",
-      count(distinct user_id) filter (where at >= ${at(daysAgo(7))})::int as "accounts7"
+    select id, count(distinct user_id)::int as accounts
     from (${sql.join(
       Object.entries(FEATURES).map(
-        ([id, { used }]) => sql`select ${id}::text as id, user_id, at from (${used(since)}) used`,
+        ([id, { used }]) =>
+          sql`select ${id}::text as id, user_id, at from (${used(period.since)}) used`,
       ),
       sql` union all `,
     )}) features
-    where at >= ${at(since)} and ${isCustomer(sql`user_id`)}
+    where ${inPeriod(sql`at`, period)} and ${isCustomer(sql`user_id`)}
     group by id`);
-  return Object.entries(FEATURES).map(([id, { label }]) => {
-    const row = counts.find((count) => count.id === id);
-    return { id, label, accounts7: row?.accounts7 ?? 0, accounts30: row?.accounts30 ?? 0 };
-  });
+  return Object.entries(FEATURES).map(([id, { label }]) => ({
+    id,
+    label,
+    accounts: counts.find((count) => count.id === id)?.accounts ?? 0,
+  }));
 }
 
 interface PlanCounts {
@@ -365,11 +421,11 @@ interface PlanCounts {
 }
 
 /** The customers, the trials and who left. A deleted account counts too: its rows stay. */
-export async function getPlansView(): Promise<PlansView> {
+export async function getPlansView(period: Period): Promise<PlansView> {
   const isCustomer = await notOurs();
   const now = new Date();
   const month = at(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
-  const recent = at(daysAgo(PLAN_DAYS));
+  const recent = inPeriod(sql`created_at`, period);
   const known = sql`not internal and (user_id is null or ${isCustomer(sql`user_id`)})`;
   // The plan of a deleted account is in its last row.
   const [[counts], reasons, rows] = await Promise.all([
@@ -395,31 +451,31 @@ export async function getPlansView(): Promise<PlansView> {
         (select count(*) from accounts where has_paid)::int as customers,
         (select count(*) from accounts where not has_paid and trial_ends_at > now())::int as trials,
         (select count(*) from accounts where is_cancelled)::int as "cancelScheduled",
-        count(*) filter (where created_at >= ${recent} and kind = 'plan_changed' and from_plan = 'free')::int
+        count(*) filter (where ${recent} and kind = 'plan_changed' and from_plan = 'free')::int
           as started,
-        count(*) filter (where created_at >= ${recent} and ${PLAN_ENDED} and paid is not true)::int
+        count(*) filter (where ${recent} and ${PLAN_ENDED} and paid is not true)::int
           as "trialsEndedUnpaid",
-        count(*) filter (where created_at >= ${recent} and ${PLAN_ENDED} and paid)::int as "customersEnded",
-        count(*) filter (where created_at >= ${recent} and kind = 'deleted')::int as deleted,
+        count(*) filter (where ${recent} and ${PLAN_ENDED} and paid)::int as "customersEnded",
+        count(*) filter (where ${recent} and kind = 'deleted')::int as deleted,
         (count(*) filter (where created_at >= ${month} and kind = 'first_payment')
           + (select count(*) from returned))::int as "becameThisMonth",
         count(*) filter (where created_at >= ${month} and ${PLAN_ENDED} and paid)::int as "endedThisMonth"
       from history`),
     rowsOf<PlansView['reasons'][number]>(sql`
       select detail as reason, count(*)::int as count from account_history
-      where kind = 'cancel_scheduled' and detail is not null and created_at >= ${recent} and ${known}
+      where kind = 'cancel_scheduled' and detail is not null and ${recent} and ${known}
       group by detail order by count desc, detail`),
     rowsOf<Omit<PlansView['rows'][number], 'at'> & { at: number }>(sql`
       select ${ms(sql`created_at`)} as at, kind, from_plan as "fromPlan", to_plan as "toPlan",
         detail, user_id as "userId"
-      from account_history where kind <> 'signup' and ${known}
+      from account_history where kind <> 'signup' and ${recent} and ${known}
       order by created_at desc, id desc limit ${PLAN_ROWS}`),
   ]);
   const { customers, trials, cancelScheduled, becameThisMonth, endedThisMonth } = counts;
   const { started, trialsEndedUnpaid, customersEnded, deleted } = counts;
   return {
     now: { customers, trials, cancelScheduled },
-    last90: { started, trialsEndedUnpaid, customersEnded, deleted },
+    period: { started, trialsEndedUnpaid, customersEnded, deleted },
     customersAtMonthStart: Math.max(0, customers - becameThisMonth + endedThisMonth),
     customersEndedThisMonth: endedThisMonth,
     reasons,
@@ -427,18 +483,19 @@ export async function getPlansView(): Promise<PlansView> {
   };
 }
 
-/** The accounts that used a feature in 30 days, as getFeatureUse counts them: also without a sign-up row. */
-function featureUsers(id: string): SQL {
-  const since = daysAgo(30);
+/** The accounts that used a feature, as getFeatureUse counts them: also without a sign-up row. */
+function featureUsers(id: string, period: Period): SQL {
   return sql`
     select id, id as user_id, created_at from users
-    where id in (select user_id from (${FEATURES[id].used(since)}) used where at >= ${at(since)})`;
+    where id in (
+      select user_id from (${FEATURES[id].used(period.since)}) used where ${inPeriod(sql`at`, period)}
+    )`;
 }
 
 /** The accounts behind a number, the newest first. A deleted account has no row. */
-export async function getAccounts(filter: AccountFilter): Promise<AccountRow[]> {
+export async function getAccounts(filter: AccountFilter, period: Period): Promise<AccountRow[]> {
   const start = filter.week ? Date.parse(`${filter.week}T00:00:00Z`) : 0;
-  const starts = filter.feature ? featureUsers(filter.feature) : signups(new Date(start));
+  const starts = filter.feature ? featureUsers(filter.feature, period) : signups(period);
   const accounts = (await readAccounts(starts))
     .filter(
       (account) =>
@@ -462,6 +519,7 @@ export async function getAccounts(filter: AccountFilter): Promise<AccountRow[]> 
       plan: account.plan as string,
       createdAt: new Date(account.signedUp).toISOString(),
       activated: isActivated(account),
+      origin: originOf(account),
       lastActiveAt: own.length
         ? new Date(Math.max(...own.map((row) => row.at))).toISOString()
         : null,

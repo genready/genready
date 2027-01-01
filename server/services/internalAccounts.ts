@@ -3,6 +3,7 @@ import { users } from '@shared/schemas/auth';
 import { db } from '../db';
 import { isSelfHosted } from '../selfHost/mode';
 import { errorKind } from '../utils/logSafeError';
+import { ownAddress } from '../utils/ownAddress';
 
 const KEEP_MS = 5 * 60_000;
 
@@ -25,6 +26,15 @@ function readSetting(): { emails: string[]; domains: string[] } {
   };
 }
 
+/**
+ * The sites of the team: the `@domain` entries of INTERNAL_ACCOUNTS. The site
+ * of GenReady itself is none: a visitor tries the scan with it.
+ */
+export function internalSites(): string[] {
+  const product = new URL(ownAddress()).hostname.replace(/^www\./, '');
+  return readSetting().domains.filter((domain) => domain !== product);
+}
+
 async function load(): Promise<string[]> {
   const { emails, domains } = readSetting();
   const email = sql`lower(${users.email})`;
@@ -37,6 +47,10 @@ async function load(): Promise<string[]> {
         isSelfHosted() ? undefined : eq(users.role, 'admin'),
         eq(users.plan, 'internal'),
         emails.length ? inArray(email, emails) : undefined,
+        // `name+test@` is the mailbox of `name@`.
+        emails.length
+          ? inArray(sql`regexp_replace(${email}, '[+][^@]*@', '@')`, emails)
+          : undefined,
         domains.length ? inArray(sql`split_part(${email}, '@', 2)`, domains) : undefined,
       ),
     );

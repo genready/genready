@@ -1,8 +1,9 @@
 import { Fragment, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CloudOnly } from '@/components/cloud-only';
+import { withPeriod, type Period } from '@/lib/analytics-period';
 import { NUMBER_CELL } from './count-cell';
+import { useNumbers } from './use-numbers';
 
 type Step = 'visitors' | 'scans' | 'reports' | 'gate' | 'signups' | 'paid';
 type Counts = Record<Step, number>;
@@ -99,17 +100,17 @@ function Days({ days, visitorsSince }: Pick<Funnel, 'days' | 'visitorsSince'>) {
 }
 
 /** Where the people come from. `utm:` is the source of a campaign. */
-function Sources() {
-  const { data, isError } = useQuery<SourceRow[]>({
-    queryKey: ['/api/admin/analytics/sources'],
-  });
+function Sources({ period }: { period: Period }) {
+  const { data, isError } = useNumbers<SourceRow[]>(
+    withPeriod('/api/admin/analytics/sources', period),
+  );
   return (
     <div className="text-sm">
       <h3 className="mb-1 font-semibold">Sources</h3>
       <p className="mb-2 text-slate-500">A visitor who came directly is in no row.</p>
       {isError && <p className="text-red-600">Could not load the sources.</p>}
       {data?.length === 0 && (
-        <p className="text-slate-500">No visitor came from another site yet.</p>
+        <p className="text-slate-500">No visitor came from another site in this period.</p>
       )}
       {data && data.length > 0 && (
         <table className="w-full">
@@ -137,16 +138,16 @@ function Sources() {
   );
 }
 
-/** From the first page to a paid plan, over the last 30 days. */
-export function FunnelCard() {
-  const { data, isLoading, isError } = useQuery<Funnel>({
-    queryKey: ['/api/admin/analytics/funnel'],
-  });
+/** From the first page to a paid plan. */
+export function FunnelCard({ period }: { period: Period }) {
+  const { data, isLoading, isError } = useNumbers<Funnel>(
+    withPeriod('/api/admin/analytics/funnel', period),
+  );
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>People without an account (30 days)</CardTitle>
+        <CardTitle>People without an account</CardTitle>
         <CardDescription>
           People only. A visitor scrolled, clicked or typed, and counts once a day. A visitor cannot
           be followed from one day to the next.{' '}
@@ -162,7 +163,7 @@ export function FunnelCard() {
         {data && (
           <>
             <Bars totals={data.totals} />
-            <Sources />
+            <Sources period={period} />
             <Days days={data.days} visitorsSince={data.visitorsSince} />
           </>
         )}
