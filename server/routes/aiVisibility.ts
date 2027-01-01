@@ -148,8 +148,10 @@ async function makeDraft(
     useSearchConsole,
     pages,
   });
-  if (inputs.pages.length === 0 && pages) {
-    const message = 'The site has a newer scan without these pages. Choose the pages again.';
+  // One missing page is enough: the user decides what to read, before the paid work starts.
+  if (pages?.some((url) => !inputs.pages.some((page) => page.url === url))) {
+    const message =
+      'The site has a newer scan without some of these pages. Choose the pages again.';
     return apiError(res, 409, API_ERROR_CODES.PAGES_CHANGED, message);
   }
   if (inputs.pages.length === 0) {

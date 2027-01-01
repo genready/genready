@@ -77,15 +77,17 @@ function SuggestStep(props: SuggestStepProps) {
   const { domainId, hostname, onGuard, searchConsoleAvailable, onDraft, onByHand } = props;
   const [useSearchConsole, setUseSearchConsole] = useState(false);
   const setup = useSetupDraft(domainId);
-  const { data: source, isPending: sourceLoading } = useSetupSource(domainId);
+  // Also true while the list loads again: the old list would fail a second time.
+  const { data: source, isFetching: sourceLoading } = useSetupSource(domainId);
   const qc = useQueryClient();
   // Null until the user changes the list: then the first pages of the scan are selected.
   const [chosen, setChosen] = useState<string[] | null>(null);
   const choice = source?.kind === 'site_analysis' ? source.pages : null;
   // A new scan can finish while the dialog is open, so a chosen page can be gone.
-  const selected = chosen
-    ? (choice ?? []).filter((url) => chosen.includes(url))
-    : (choice ?? []).slice(0, MAX_SETUP_PAGES);
+  const left = (choice ?? []).filter((url) => chosen?.includes(url));
+  const lost = choice && chosen ? chosen.length - left.length : 0;
+  const startAgain = !chosen || (lost > 0 && left.length === 0);
+  const selected = startAgain ? (choice ?? []).slice(0, MAX_SETUP_PAGES) : left;
   const { isPending, error } = setup;
   const noScan = source?.kind === 'none';
   const byHand = noScan || (error && !isPending);
@@ -104,7 +106,6 @@ function SuggestStep(props: SuggestStepProps) {
       onSuccess: (draft) => onDraft(formFromDraft(draft)),
       onError: (err) => {
         if (apiErrorCode(err) !== 'PAGES_CHANGED') return;
-        setChosen(null);
         void qc.invalidateQueries({ queryKey: aiVisibilityKeys.setupSource(domainId) });
       },
       onSettled: () => {
@@ -127,7 +128,8 @@ function SuggestStep(props: SuggestStepProps) {
           pages={choice}
           selected={selected}
           day={source?.day ?? null}
-          disabled={isPending}
+          notice={lost > 0 ? COPY.pagesLost(lost, left.length) : undefined}
+          disabled={isPending || sourceLoading}
           onChange={setChosen}
         />
       )}

@@ -105,6 +105,30 @@ describe('SetupPagePicker', () => {
     expect(pageText()).toContain('50 more pages are not shown. Search to find them.');
   });
 
+  it('a page past the first 100 keeps its row when its box is cleared', async () => {
+    await show(150, 9);
+    expect(box('/p140')).toBeUndefined();
+    await setValue(search(), 'p140');
+    await click(box('/p140'));
+    await setValue(search(), '');
+    expect(box('/p140').checked).toBe(true);
+    await click(box('/p140'));
+    expect(box('/p140')?.checked).toBe(false);
+    expect(pageText()).toContain('9 of 10 selected');
+    await click(box('/p140'));
+    expect(onChange.mock.lastCall![0]).toContain('https://example.com/p140');
+    expect(boxes()).toHaveLength(101);
+  });
+
+  it('two addresses of one page have different labels', async () => {
+    const pages = ['http://example.com/a', 'https://example.com/a', 'https://example.com/b'];
+    await render(<Harness pages={pages} start={[]} />);
+    await click(box('http://example.com/a'));
+    expect(onChange).toHaveBeenCalledWith(['http://example.com/a']);
+    expect(box('https://example.com/a').checked).toBe(false);
+    expect(box('/b')).toBeDefined();
+  });
+
   it('locks every box and the search', async () => {
     await show(12, 5, true);
     expect(boxes().every((b) => b.disabled)).toBe(true);

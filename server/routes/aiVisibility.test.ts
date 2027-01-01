@@ -451,6 +451,10 @@ describe('POST setup', () => {
 
   it('gives the chosen pages to the setup', async () => {
     const pages = ['https://example.com/a'];
+    h.collectSetupInputs.mockResolvedValue({
+      ...INPUTS,
+      pages: [{ url: pages[0], excerpt: 'Text' }],
+    });
     expect((await setup({ body: { useSearchConsole: false, pages } })).status).toBe(200);
     expect(h.collectSetupInputs).toHaveBeenCalledWith(user, domainId, {
       useSearchConsole: false,
@@ -477,6 +481,20 @@ describe('POST setup', () => {
     expect(res.body.error.code).toBe('PAGES_CHANGED');
     expect(h.draftSetup).not.toHaveBeenCalled();
     expect(h.trackEvent).not.toHaveBeenCalled();
+  });
+
+  it('is 409 PAGES_CHANGED when one of the chosen pages is not in the newest scan', async () => {
+    const left = 'https://example.com/left';
+    h.collectSetupInputs.mockResolvedValue({
+      ...INPUTS,
+      pages: [{ url: left, excerpt: 'Text' }],
+    });
+    const res = await setup({
+      body: { useSearchConsole: false, pages: [left, 'https://example.com/gone'] },
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('PAGES_CHANGED');
+    expect(h.draftSetup).not.toHaveBeenCalled();
   });
 
   it('is 503 LLM_UNAVAILABLE without an LLM, and stores no consent', async () => {

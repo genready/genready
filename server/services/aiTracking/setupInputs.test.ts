@@ -212,6 +212,19 @@ describe('collectSetupInputs', () => {
     expect(params).toContainEqual([PAGE.url]);
   });
 
+  it('a page that the scan has twice takes no place of another chosen page', async () => {
+    const other = { ...PAGE, url: 'https://example.com/other' };
+    database({ site: [PAGE, PAGE, other] });
+    const out = await collectSetupInputs('u1', 'd1', {
+      useSearchConsole: false,
+      pages: [PAGE.url, other.url],
+    });
+    expect(out.pages).toEqual([PAGE, other]);
+    const [, params] = h.query.mock.calls.find(([t]) => t.includes('FROM site_analysis_pages'))!;
+    // LIMIT NULL is no limit: the choice has at most 10 pages already.
+    expect(params[2]).toBeNull();
+  });
+
   it('gives no page when the chosen pages are gone, and never falls back to a report', async () => {
     database({ consent: true, site: [], report: [REPORT] });
     const out = await collectSetupInputs('u1', 'd1', {
