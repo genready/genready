@@ -52,6 +52,10 @@ export const COPY = {
   searchPages: 'Search pages',
   pagesFull: 'Remove a page to add another one.',
   pagesEmpty: 'Select at least 1 page.',
+  pagesLost: (lost: number, left: number) =>
+    left === 0
+      ? 'The pages you chose are not in your newest scan.'
+      : `${plural(lost, 'page', 'pages')} you chose ${lost === 1 ? 'is' : 'are'} not in your newest scan.`,
   noPageFound: 'No page matches your search.',
   pagesHidden: (n: number) =>
     `${plural(n, 'more page is', 'more pages are')} not shown. Search to find them.`,
@@ -354,7 +358,7 @@ export function setupErrorText(code: string | undefined, message: string): strin
     case 'SCAN_REQUIRED':
       return 'Scan this site first. GenReady writes the prompts from the text of its pages. Then come back and try again.';
     case 'PAGES_CHANGED':
-      return 'Your site has a newer scan without these pages. Choose the pages again.';
+      return 'Your site has a newer scan. Check the pages, then try again.';
     case 'DOMAIN_NOT_VERIFIED':
       return `${COPY.verifyFirst}.`;
     case 'LLM_UNAVAILABLE':

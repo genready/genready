@@ -280,9 +280,54 @@ describe('PromptReviewDialog, step 1: the pages', () => {
     );
     await click(buttonByName('Suggest prompts'));
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(
-      'Your site has a newer scan without these pages. Choose the pages again.',
+      'Your site has a newer scan. Check the pages, then try again.',
     );
+    expect(pageText()).toContain('The pages you chose are not in your newest scan.');
     expect(pageBoxes()).toHaveLength(12);
+    await click(buttonByName('Try again'));
+    expect(sentBodies(mock, SETUP)[1]).toEqual(tenOf(many('new'))[0]);
+  });
+
+  it('after a newer scan it keeps the chosen pages that are left, and names the number of the others', async () => {
+    const { mock } = await show({
+      [SETUP]: apiFailure(409, 'PAGES_CHANGED'),
+      [SOURCE]: siteScan(many('p')),
+    });
+    await click(pageBox('/p3'));
+    const before = mock.getMockImplementation()!;
+    mock.mockImplementation(async (input, init) =>
+      String(input).endsWith('/setup-source')
+        ? new Response(JSON.stringify(siteScan(many('p').slice(1)).body))
+        : before(input, init),
+    );
+    await click(buttonByName('Suggest prompts'));
+    const left = many('p').filter((_, i) => i > 0 && i < 10 && i !== 2);
+    expect(pageText()).toContain('8 of 10 selected');
+    expect(pageText()).toContain('1 page you chose is not in your newest scan.');
+    await click(buttonByName('Try again'));
+    expect(sentBodies(mock, SETUP)[1]).toEqual({ useSearchConsole: false, pages: left });
+    await click(pageBox('/p12'));
+    expect(pageText()).not.toContain('not in your newest scan');
+  });
+
+  it('takes no second try before the new list is there', async () => {
+    const { mock } = await show({
+      [SETUP]: apiFailure(409, 'PAGES_CHANGED'),
+      [SOURCE]: siteScan(many('old')),
+    });
+    const before = mock.getMockImplementation()!;
+    let answer: (r: Response) => void = () => undefined;
+    mock.mockImplementation(async (input, init) =>
+      String(input).endsWith('/setup-source')
+        ? new Promise<Response>((resolve) => (answer = resolve))
+        : before(input, init),
+    );
+    await click(buttonByName('Suggest prompts'));
+    expect(buttonByName('Try again')?.disabled).toBe(true);
+    expect(pageBoxes().every((box) => box.disabled)).toBe(true);
+    await act(async () => answer(new Response(JSON.stringify(siteScan(many('new')).body))));
+    await settle();
+    expect(buttonByName('Try again')?.disabled).toBe(false);
     await click(buttonByName('Try again'));
     expect(sentBodies(mock, SETUP)[1]).toEqual(tenOf(many('new'))[0]);
   });
@@ -299,6 +344,7 @@ describe('PromptReviewDialog, step 1: the pages', () => {
     });
     await settle();
     expect(pageText()).toContain('5 of 7 selected');
+    expect(pageText()).toContain('4 pages you chose are not in your newest scan.');
     await click(buttonByName('Suggest prompts'));
     expect(sentBodies(mock, SETUP)).toEqual([
       { useSearchConsole: false, pages: many('p').slice(5, 10) },

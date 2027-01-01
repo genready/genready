@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageLabel, rowsOf } from './setup-pages';
+import { pageLabel, pageLabels, rowsOf } from './setup-pages';
 
 const PRICES_BG = 'https://example.com/%D1%86%D0%B5%D0%BD%D0%B8';
 
@@ -17,6 +17,37 @@ describe('pageLabel', () => {
 
   it('a site with www in its name has no host in the label', () => {
     expect(pageLabel('https://example.com/a', 'www.example.com')).toBe('/a');
+  });
+});
+
+describe('pageLabels', () => {
+  const labelsOf = (pages: string[]) => [...pageLabels(pages, 'example.com').values()];
+
+  it('is the short label when no other page has it', () => {
+    expect(labelsOf(['https://example.com/', 'https://www.example.com/a'])).toEqual(['/', '/a']);
+  });
+
+  it('pages with the same short label show the part that is different', () => {
+    expect(
+      labelsOf([
+        'http://example.com/a',
+        'https://example.com/a',
+        'https://www.example.com/a',
+        'https://example.com/b',
+      ]),
+    ).toEqual(['http://example.com/a', 'https://example.com/a', 'https://www.example.com/a', '/b']);
+  });
+
+  it('keeps the real letters in a long label', () => {
+    expect(labelsOf([PRICES_BG, PRICES_BG.replace('https', 'http')])).toEqual([
+      'https://example.com/цени',
+      'http://example.com/цени',
+    ]);
+  });
+
+  it('shows the exact address when only the code of a letter is different', () => {
+    const lower = PRICES_BG.toLowerCase();
+    expect(labelsOf([PRICES_BG, lower])).toEqual([PRICES_BG, lower]);
   });
 });
 

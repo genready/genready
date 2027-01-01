@@ -2,7 +2,7 @@
 import { useId, useMemo, useState } from 'react';
 import { MAX_SETUP_PAGES } from '@shared/aiTracking';
 import { COPY } from '@/lib/ai-visibility';
-import { pageLabel, rowsOf } from '@/lib/setup-pages';
+import { pageLabels, rowsOf } from '@/lib/setup-pages';
 import { bodyText, quietText, strongText } from './styles';
 
 interface SetupPagePickerProps {
@@ -12,23 +12,33 @@ interface SetupPagePickerProps {
   selected: string[];
   /** The UTC day of the site scan. */
   day: string | null;
+  /** What happened to the choice after a newer scan. */
+  notice?: string;
   disabled: boolean;
   /** Gets the selection in the order of `pages`. */
   onChange: (next: string[]) => void;
 }
 
 export function SetupPagePicker(props: SetupPagePickerProps) {
-  const { hostname, pages, selected, day, disabled, onChange } = props;
+  const { hostname, pages, selected, day, notice, disabled, onChange } = props;
   const [query, setQuery] = useState('');
   const hintId = useId();
-  const { rows, hidden } = useMemo(() => rowsOf(pages, query, selected), [pages, query, selected]);
+  // A page whose box was used keeps its row, so a cleared box can be selected again.
+  const [used, setUsed] = useState<string[]>([]);
+  const { rows, hidden } = useMemo(
+    () => rowsOf(pages, query, [...selected, ...used]),
+    [pages, query, selected, used],
+  );
+  const labels = useMemo(() => pageLabels(pages, hostname), [pages, hostname]);
   const max = Math.min(MAX_SETUP_PAGES, pages.length);
   const full = selected.length >= max;
   const hint =
     selected.length === 0 ? COPY.pagesEmpty : full && pages.length > max ? COPY.pagesFull : '';
 
-  const toggle = (url: string) =>
+  const toggle = (url: string) => {
+    setUsed((prev) => (prev.includes(url) ? prev : [...prev, url]));
     onChange(pages.filter((page) => selected.includes(page) !== (page === url)));
+  };
 
   return (
     <fieldset aria-describedby={hintId} className="min-w-0 text-sm">
@@ -36,6 +46,11 @@ export function SetupPagePicker(props: SetupPagePickerProps) {
       <p aria-live="polite" className={`text-right tabular-nums ${quietText}`}>
         {COPY.pagesSelected(selected.length, max)}
       </p>
+      {notice && (
+        <p role="status" className={`clear-both pt-1 ${bodyText}`}>
+          {notice}
+        </p>
+      )}
       <div className="clear-both mt-2 overflow-hidden rounded-md border border-slate-200 focus-within:border-blue-500 dark:border-slate-700">
         {pages.length > MAX_SETUP_PAGES && (
           <input
@@ -70,7 +85,7 @@ export function SetupPagePicker(props: SetupPagePickerProps) {
                   onChange={() => toggle(url)}
                   className="h-4 w-4 shrink-0 accent-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 />
-                <span className="min-w-0 break-all">{pageLabel(url, hostname)}</span>
+                <span className="min-w-0 break-all">{labels.get(url)}</span>
               </label>
             );
           })}

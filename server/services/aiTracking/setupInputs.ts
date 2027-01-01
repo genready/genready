@@ -52,9 +52,10 @@ async function readSitePages(domainId: string, chosen?: readonly string[]): Prom
        AND ($4::text[] IS NULL OR p.url = ANY($4::text[]))
      ${SITE_PAGES_ORDER_SQL}
      LIMIT $3`,
-    [domainId, EXCERPT_CHARS, MAX_SETUP_PAGES, chosen ?? null],
+    // A scan can have an address twice. Without a limit, that takes no place of a chosen page.
+    [domainId, EXCERPT_CHARS, chosen ? null : MAX_SETUP_PAGES, chosen ?? null],
   );
-  return rows;
+  return rows.filter((row, i) => rows.findIndex(({ url }) => url === row.url) === i);
 }
 
 /** All site pages that the user can choose. Without their text: a site can have thousands. */
