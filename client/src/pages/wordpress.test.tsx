@@ -111,7 +111,10 @@ describe('WordPress page', () => {
 
   it('names the weekly download in the list of what the plugin sends', () => {
     const sent = part('What the plugin sends, and when', 'For agencies');
-    expect(sent).toContain('Nothing until an administrator clicks a button');
+    expect(sent).toContain(
+      'Nothing until an administrator clicks a button on the GenReady page or in the editor.',
+    );
+    expect(sent).toContain('"Scan this page" in the editor');
     expect(sent).toContain('once a week while the check is on');
     expect(sent).toContain(
       'GenReady receives the IP address of your server and the plugin version.',
@@ -168,8 +171,8 @@ describe('WordPress page', () => {
     }
   });
 
-  it('describes version 1.5.0 of the plugin', () => {
-    expect(text).toContain('Version 1.5.0');
+  it('describes version 1.6.0 of the plugin', () => {
+    expect(text).toContain('Version 1.6.0');
     expect(text).toContain('tested up to 7.2');
     expect(text).toContain('"Check AI readiness"');
     expect(text).not.toContain('Check this page');
