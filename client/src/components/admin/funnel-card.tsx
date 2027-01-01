@@ -2,7 +2,6 @@ import { Fragment, type ReactNode } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { CloudOnly } from '@/components/cloud-only';
 import { withPeriod, type Period } from '@/lib/analytics-period';
-import { NUMBER_CELL } from './count-cell';
 import { useNumbers } from './use-numbers';
 
 type Step = 'visitors' | 'scans' | 'reports' | 'gate' | 'signups' | 'paid';
@@ -14,14 +13,6 @@ export interface Funnel {
   totals: Counts;
   /** The first day with a visitor number, or null when each day has one. */
   visitorsSince: string | null;
-}
-
-/** One row of GET /api/admin/analytics/sources. */
-export interface SourceRow {
-  source: string;
-  visitors: number;
-  scans: number;
-  signups: number;
 }
 
 const STEPS: { id: Step; label: string }[] = [
@@ -99,45 +90,6 @@ function Days({ days, visitorsSince }: Pick<Funnel, 'days' | 'visitorsSince'>) {
   );
 }
 
-/** Where the people come from. `utm:` is the source of a campaign. */
-function Sources({ period }: { period: Period }) {
-  const { data, isError } = useNumbers<SourceRow[]>(
-    withPeriod('/api/admin/analytics/sources', period),
-  );
-  return (
-    <div className="text-sm">
-      <h3 className="mb-1 font-semibold">Sources</h3>
-      <p className="mb-2 text-slate-500">A visitor who came directly is in no row.</p>
-      {isError && <p className="text-red-600">Could not load the sources.</p>}
-      {data?.length === 0 && (
-        <p className="text-slate-500">No visitor came from another site in this period.</p>
-      )}
-      {data && data.length > 0 && (
-        <table className="w-full">
-          <thead>
-            <tr>
-              <th className="pr-4 text-left">Source</th>
-              <th className="pl-4 text-right">Visitors</th>
-              <th className="pl-4 text-right">Started a scan</th>
-              <th className="pl-4 text-right">Signed up</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.map(({ source, visitors, scans, signups }) => (
-              <tr key={source} className="border-t">
-                <td className="break-all py-1 pr-4">{source}</td>
-                <td className={NUMBER_CELL}>{visitors}</td>
-                <td className={NUMBER_CELL}>{scans}</td>
-                <td className={NUMBER_CELL}>{signups}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-}
-
 /** From the first page to a paid plan. */
 export function FunnelCard({ period }: { period: Period }) {
   const { data, isLoading, isError } = useNumbers<Funnel>(
@@ -163,7 +115,6 @@ export function FunnelCard({ period }: { period: Period }) {
         {data && (
           <>
             <Bars totals={data.totals} />
-            <Sources period={period} />
             <Days days={data.days} visitorsSince={data.visitorsSince} />
           </>
         )}

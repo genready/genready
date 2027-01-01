@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
 import request from 'supertest';
+import type { Sources } from '@shared/trafficSources';
 import type { Overview } from '../services/adminOverview';
 
 /**
@@ -137,12 +138,13 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
       session?: string;
       data?: object;
       user?: string;
+      ip?: string;
     }
     const insert = async (...rows: Row[]) => {
-      for (const { type, traffic, session = 'a', data = {}, user } of rows) {
+      for (const { type, traffic, session = 'a', data = {}, user, ip } of rows) {
         await m.db.execute(m.sql`
-          INSERT INTO app_events (event_type, traffic, session_id, event_data, user_id)
-          VALUES (${type}, ${traffic}, ${`${run}-${session}`}, ${JSON.stringify(data)}::jsonb, ${user ?? null})`);
+          INSERT INTO app_events (event_type, traffic, session_id, event_data, user_id, ip_address)
+          VALUES (${type}, ${traffic}, ${`${run}-${session}`}, ${JSON.stringify(data)}::jsonb, ${user ?? null}, ${ip ?? null})`);
       }
     };
     const funnel = async (range = '30d') => {
@@ -260,11 +262,20 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
         session,
         data: { path: '/', referrer },
       });
-      const sources = async () => {
+      const answer = async (): Promise<Sources> => {
         const res = await request(m.app).get('/api/admin/analytics/sources');
         expect(res.status).toBe(200);
         expect(JSON.stringify(res.body)).not.toMatch(/genready\.ai|accounts\.google/);
-        return res.body.filter(({ source }: { source: string }) => source.includes(run));
+        return res.body;
+      };
+      const sources = async () => (await answer()).sources.filter(({ name }) => name.includes(run));
+      /** The numbers of one row before and after the rows. */
+      const change = async (pick: (body: Sources) => object | undefined, ...rows: Row[]) => {
+        const none = { visitors: 0, scans: 0, signups: 0 };
+        const before = { ...none, ...pick(await answer()) };
+        await insert(...rows);
+        const after = { ...none, ...pick(await answer()) };
+        return (['visitors', 'scans', 'signups'] as const).map((key) => after[key] - before[key]);
       };
 
       const active = (session: string) => ({ type: 'visitor_active', traffic: 'person', session });
@@ -290,8 +301,8 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
           { type: 'signup', traffic: 'internal', data: { source: site } },
         );
         expect(await sources()).toEqual([
-          { source: site, visitors: 2, scans: 1, signups: 1 },
-          { source: `www2.${site}`, visitors: 1, scans: 0, signups: 0 },
+          { kind: 'site', name: site, visitors: 2, scans: 1, signups: 1 },
+          { kind: 'site', name: `www2.${site}`, visitors: 1, scans: 0, signups: 0 },
         ]);
       });
 
@@ -315,12 +326,51 @@ describe.skipIf(!RUN)('admin analytics on a real database', { timeout: TIMEOUT_M
           { type: 'signup', traffic: null, data: { utm: mail, source: `other-${run}.example` } },
         );
         expect(await sources()).toContainEqual({
-          source: `utm:mail-${run}`,
+          kind: 'campaign',
+          name: `mail-${run}`,
           visitors: 1,
           scans: 0,
           signups: 1,
         });
         expect(JSON.stringify(await sources())).not.toMatch(/spam|other/);
+      });
+
+      it('have one row for all addresses of Google, and one without a source', async () => {
+        const named = (name: string) => (body: Sources) =>
+          body.sources.find((row) => row.name === name);
+        expect(
+          await change(
+            named('Google search'),
+            ...['g1', 'g2', 'g3'].map(active),
+            from('https://www.google.com/', 'g1'),
+            from('https://google.de/', 'g2'),
+            { type: 'signup', traffic: 'person', data: { source: 'www.google.com' } },
+          ),
+        ).toEqual([2, 0, 1]);
+        expect(
+          await change(named('Direct or unknown'), active('d1'), active('d1'), {
+            type: 'scan_started',
+            traffic: 'person',
+            session: 'd1',
+          }),
+        ).toEqual([1, 1, 0]);
+      });
+
+      it('have the country of each visitor and sign-up', async () => {
+        const inCountry = (code: string | null) => (body: Sources) =>
+          body.countries.find(({ country }) => country === code);
+        const ip = '62.44.96.0';
+        expect(
+          await change(
+            inCountry('BG'),
+            { ...active('c1'), ip },
+            { ...active('c2'), ip, traffic: 'bot' },
+            { type: 'scan_started', traffic: 'person', session: 'c1' },
+            { type: 'signup', traffic: 'person', ip },
+            { type: 'signup', traffic: 'internal', ip },
+          ),
+        ).toEqual([1, 1, 1]);
+        expect(await change(inCountry(null), active('c3'))).toEqual([1, 0, 0]);
       });
     });
   });

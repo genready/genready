@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { FunnelCard, type Funnel, type SourceRow } from './funnel-card';
+import { FunnelCard, type Funnel } from './funnel-card';
 
 const FUNNEL: Funnel = {
   days: [
@@ -12,15 +12,9 @@ const FUNNEL: Funnel = {
   visitorsSince: null,
 };
 
-const SOURCES: SourceRow[] = [
-  { source: 'news.example', visitors: 12, scans: 5, signups: 1 },
-  { source: 'utm:mail', visitors: 3, scans: 0, signups: 0 },
-];
-
-function render(data?: Funnel, sources: SourceRow[] = SOURCES): string {
+function render(data?: Funnel): string {
   const client = new QueryClient();
   if (data) client.setQueryData(['/api/admin/analytics/funnel?range=7d'], data);
-  client.setQueryData(['/api/admin/analytics/sources?range=7d'], sources);
   return renderToString(
     <QueryClientProvider client={client}>
       <FunnelCard period="range=7d" />
@@ -74,22 +68,6 @@ describe('FunnelCard', () => {
     const row = (day: string) => html.slice(html.indexOf(`>${day}<`)).split('</tr>')[0];
     expect(row('2027-01-08')).toContain('>-<');
     expect(row('2027-01-09')).not.toContain('>-<');
-  });
-
-  it('shows where the people come from', () => {
-    const cells = (html: string) =>
-      [
-        ...html
-          .slice(html.indexOf('>Sources<'), html.indexOf('<details'))
-          .matchAll(/<t[dh](?: [^>]*)?>(.*?)<\/t[dh]>/g),
-      ].map(([, cell]) => cell);
-    expect(cells(render(FUNNEL))).toEqual([
-      ...['Source', 'Visitors', 'Started a scan', 'Signed up'],
-      ...['news.example', '12', '5', '1'],
-      ...['utm:mail', '3', '0', '0'],
-    ]);
-    expect(render(FUNNEL)).toContain('A visitor who came directly is in no row.');
-    expect(render(FUNNEL, [])).toContain('No visitor came from another site in this period.');
   });
 
   it('shows no zero while it loads', () => {
