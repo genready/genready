@@ -145,6 +145,20 @@ describe('thin content uses the page-type threshold everywhere', () => {
     expect(wins(600, 'Article')).not.toContain('This page has');
   });
 
+  it('uses the right article before the page type', () => {
+    const thin = (pageType: string) =>
+      buildContentSummary(
+        params({
+          extractedWordCount: 20,
+          rawStaticWordCount: 20,
+          pageType,
+          densitySignals: { fluffPercentage: 2, fluffScore: 9, entityScore: 9, claimDensity: null },
+        }),
+      ).topIssues.find((i) => i.type === 'Thin Content')?.description;
+    expect(thin('Article')).toContain('content for an Article page.');
+    expect(thin('ContactPage')).toContain('content for a ContactPage page.');
+  });
+
   it('says that a short page can be right', () => {
     const summary = buildContentSummary(
       params({ extractedWordCount: 28, rawStaticWordCount: 28, pageType: 'ContactPage' }),
