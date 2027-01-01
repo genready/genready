@@ -447,6 +447,33 @@ describe('WordPress clients', () => {
     expect(res.text).not.toContain('name="clientName"');
   });
 
+  // "Allow" goes straight back to the agent, so this page is the only one that can say it.
+  it('says what to ask after "Allow", before the buttons', async () => {
+    signedIn();
+    const { text } = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery());
+    const examples = text.indexOf('start a new chat and ask');
+    expect(examples).toBeGreaterThan(-1);
+    expect(examples).toBeLessThan(text.indexOf('<form'));
+    expect(text).toContain('with GenReady and tell me what to fix first.');
+  });
+
+  it('shows no example to an agent that may not scan, and none to a WordPress site', async () => {
+    signedIn();
+    const open = (query: Record<string, string>) =>
+      request(app())
+        .get('/oauth/authorize')
+        .set('Cookie', AUTH_COOKIE)
+        .query(authorizeQuery(query));
+    expect((await open({ scope: 'report:read' })).text).not.toContain('start a new chat');
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    const wordpress = await open({ client_id: WP_CID, redirect_uri: WP_REDIRECT });
+    expect(wordpress.status).toBe(200);
+    expect(wordpress.text).not.toContain('start a new chat');
+  });
+
   it('describes the WordPress grant in two plain lines, with no scope names', async () => {
     signedIn();
     mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });

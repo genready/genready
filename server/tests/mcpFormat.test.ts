@@ -280,6 +280,10 @@ describe('formatDomains', () => {
   it('explains how to add a domain when there are none', () => {
     expect(formatDomains({ data: { domains: [] } })).toMatch(/dashboard/i);
   });
+
+  it('names the scan that needs no site when there are none', () => {
+    expect(formatDomains({ data: { domains: [] } })).toContain('analyze_website');
+  });
 });
 
 describe('formatReportList', () => {
@@ -311,6 +315,28 @@ describe('formatReportList', () => {
     expect(text).toContain('✅ https://a.b/1');
     expect(text).toContain('❌ https://a.b/2');
     expect(text).toContain('⏳ https://a.b/3');
+  });
+
+  // Claude asks for the reports first. A new account got three words and no way on.
+  it('names the first scan when the account has no reports', () => {
+    const text = formatReportList(list([]), 1);
+    expect(text).toMatch(/^No reports found\./);
+    expect(text).toContain('Next: call analyze_website');
+  });
+
+  it('does not call an account empty when only the filter finds nothing', () => {
+    const text = formatReportList(list([]), 1, true);
+    expect(text).toMatch(/^No reports found for this filter\./);
+    expect(text).toContain('list_reports without a filter');
+    expect(text).toContain('analyze_website');
+  });
+
+  it('says how many reports there are on a page after the last one', () => {
+    const text = formatReportList(
+      { data: { reports: [], pagination: { page: 4, totalPages: 2, total: 30 } } },
+      4,
+    );
+    expect(text).toBe('No reports found on page 4. There are 30 reports on 2 pages.');
   });
 });
 

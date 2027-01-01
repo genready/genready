@@ -152,6 +152,15 @@ export function McpAgentSections() {
             title: 'Connect and sign in',
             text: 'Select Connect. Sign in to GenReady and approve the access. You do not need an API key.',
           },
+          {
+            title: 'Ask for a scan',
+            text: (
+              <>
+                Start a new chat and ask:{' '}
+                <em>"Check example.com with GenReady and tell me what to fix first."</em>
+              </>
+            ),
+          },
         ]}
       />
       <AgentSection

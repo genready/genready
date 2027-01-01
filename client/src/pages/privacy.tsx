@@ -153,8 +153,9 @@ export default function Privacy() {
                 address pattern
               </li>
               <li>
-                Calls from AI agents over MCP: the name of the tool, whether it worked and how long
-                it took. We do not record what the agent asked for or what it got back.
+                Calls from AI agents over MCP: the first time an agent loads our tools, and for each
+                call the name of the tool, whether it worked and how long it took. We do not record
+                what the agent asked for or what it got back.
               </li>
               <li>
                 Campaign tags in the link you followed to GenReady (the <code>utm_source</code>,{' '}

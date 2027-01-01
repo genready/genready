@@ -254,6 +254,15 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
       expect(used.agent_connected.accounts30 - use.agent_connected.accounts30).toBe(3);
       expect(used.agent_used).toEqual(use.agent_used);
     });
+
+    it('do not take a loaded tool list for the use of a tool', async () => {
+      const [before, use] = [await cohort(), await features()];
+      await event(await newUser(), 'mcp_tools_listed', signedUpAt + 7 * DAY_MS);
+      const used = await features();
+      expect(used.agent_loaded.accounts30 - use.agent_loaded.accounts30).toBe(1);
+      expect(used.agent_used).toEqual(use.agent_used);
+      expect((await cohort()).active).toEqual(before.active);
+    });
   });
 
   it('leave out our own accounts everywhere', async () => {
@@ -347,6 +356,7 @@ describe.skipIf(!RUN)('numbers of accounts on a real database', { timeout: TIMEO
         'share',
         'pdf',
         'agent_connected',
+        'agent_loaded',
         'agent_used',
         'api',
         'scheduled',

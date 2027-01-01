@@ -689,7 +689,7 @@ export function registerGenReadyTools(
         if (status) params.set('status', status);
         if (url) params.set('url', url);
         const data = await api('GET', `/reports?${params.toString()}`);
-        return { content: text(formatReportList(data, page)) };
+        return { content: text(formatReportList(data, page, Boolean(status || url))) };
       } catch (err) {
         return errorResult(toolErrorMessage(err));
       }

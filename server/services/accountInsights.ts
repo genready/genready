@@ -285,6 +285,10 @@ const FEATURES: Record<string, Feature> = {
   },
   pdf: { label: 'Downloaded a PDF', used: (since) => events(since, 'pdf_downloaded') },
   agent_connected: { label: 'Connected an agent', used: firstAgents },
+  agent_loaded: {
+    label: 'An agent loaded the tools (first time)',
+    used: (since) => events(since, 'mcp_tools_listed'),
+  },
   agent_used: {
     label: 'An agent called a tool',
     used: (since) =>

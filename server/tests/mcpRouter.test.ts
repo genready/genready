@@ -2,12 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 
-const { mockValidateApiKey, mockValidateAccessToken, mockTrackEvent, stubApi } = vi.hoisted(() => ({
-  mockValidateApiKey: vi.fn(),
-  mockValidateAccessToken: vi.fn(),
-  mockTrackEvent: vi.fn(),
-  stubApi: vi.fn(),
-}));
+const { mockValidateApiKey, mockValidateAccessToken, mockTrackEvent, mockTrackEventOnce, stubApi } =
+  vi.hoisted(() => ({
+    mockValidateApiKey: vi.fn(),
+    mockValidateAccessToken: vi.fn(),
+    mockTrackEvent: vi.fn(),
+    mockTrackEventOnce: vi.fn(async () => {}),
+    stubApi: vi.fn(),
+  }));
 
 vi.mock('../services/apiKeyService', () => ({ validateApiKey: mockValidateApiKey }));
 // The router now also accepts OAuth tokens, and that path opens a database
@@ -17,7 +19,10 @@ vi.mock('../services/oauth/tokens', () => ({
   validateAccessToken: mockValidateAccessToken,
   touchToken: vi.fn(),
 }));
-vi.mock('../services/analyticsService', () => ({ trackEvent: mockTrackEvent }));
+vi.mock('../services/analyticsService', () => ({
+  trackEvent: mockTrackEvent,
+  trackEventOnce: mockTrackEventOnce,
+}));
 vi.mock('../middleware/securityMiddleware', () => ({ getClientIp: () => '203.0.113.7' }));
 // Production listens on localhost:5000 on the same host: tool calls must never reach it.
 vi.mock('../mcp/apiClient', async (importOriginal) => ({
@@ -423,5 +428,55 @@ describe('the tool calls that are recorded', () => {
     mockTrackEvent.mockReturnValueOnce(new Promise(() => {}));
     expect((await callOver(streamable(KEY))).isError).toBeFalsy();
     expect(mockTrackEvent).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('what a new agent gets', () => {
+  const connect = async (run: (client: Client) => Promise<unknown>) => {
+    const server = await listen();
+    const { client, transport } = httpClient(server.url, KEY);
+    try {
+      await client.connect(transport);
+      return await run(client);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  };
+
+  beforeEach(() => {
+    mockValidateApiKey.mockReset().mockResolvedValue({ id: 'k1', userId: 'user-1' });
+    mockTrackEvent.mockReset().mockResolvedValue(undefined);
+    mockTrackEventOnce.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('a text that names the tool for a new account, and only tools that exist', async () => {
+    await connect(async (client) => {
+      const text = client.getInstructions() ?? '';
+      expect(text).toMatch(/analyze_website/);
+      const tools = (await client.listTools()).tools.map(({ name }) => name);
+      const named = text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
+      expect(named.filter((name) => !tools.includes(name))).toEqual([]);
+    });
+  });
+
+  it('one record per account that the tools were loaded, and none for the connection', async () => {
+    await connect(async () => {
+      expect(mockTrackEventOnce).not.toHaveBeenCalled();
+    });
+    await connect((client) => client.listTools());
+    expect(mockTrackEventOnce.mock.calls).toEqual([
+      [expect.objectContaining({ userId: 'user-1', eventType: 'mcp_tools_listed' })],
+    ]);
+    expect(mockTrackEvent).not.toHaveBeenCalled();
+  });
+
+  it('the tools also when the record fails or hangs', async () => {
+    const count = (client: Client) => client.listTools().then(({ tools }) => tools.length);
+    mockTrackEventOnce.mockRejectedValueOnce(new Error('no table'));
+    expect(await connect(count)).toBeGreaterThan(0);
+    mockTrackEventOnce.mockReturnValueOnce(new Promise(() => {}));
+    expect(await connect(count)).toBeGreaterThan(0);
+    expect(mockTrackEventOnce).toHaveBeenCalledTimes(2);
   });
 });
