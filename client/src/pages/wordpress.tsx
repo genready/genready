@@ -31,7 +31,7 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.6.0). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.7.0). */
 
 const STEPS = [
   {
@@ -59,7 +59,7 @@ const FREE_FEATURES = [
   },
   {
     title: 'Findings',
-    body: 'A list of findings that tells you what to fix, and why. You see it in the WordPress editor too.',
+    body: 'A list of findings that tells you what to fix, and why. You see it in the WordPress editor too. Scan again after a fix to see which problems are solved.',
   },
   {
     title: '3 scans a day for each site',
@@ -155,7 +155,7 @@ const REQUIREMENTS = [
   { label: 'WordPress', value: '6.5 or newer, tested up to 7.2' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.6.0' },
+  { label: 'Version', value: '1.7.0' },
 ] as const;
 
 const FAQS = [

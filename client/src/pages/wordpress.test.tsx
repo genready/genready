@@ -171,8 +171,8 @@ describe('WordPress page', () => {
     }
   });
 
-  it('describes version 1.6.0 of the plugin', () => {
-    expect(text).toContain('Version 1.6.0');
+  it('describes version 1.7.0 of the plugin', () => {
+    expect(text).toContain('Version 1.7.0');
     expect(text).toContain('tested up to 7.2');
     expect(text).toContain('"Check AI readiness"');
     expect(text).not.toContain('Check this page');
