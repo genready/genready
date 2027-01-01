@@ -47,6 +47,7 @@ describe('Privacy policy', () => {
     expect(text).toContain('upgrade prompts you see');
     expect(text).toContain('the first page of that visit and the name of the site you came from');
     expect(text).toContain('We sometimes look at the events of one account');
+    expect(text).toContain('From this shortened address we find the country on our own server');
   });
 
   it('says that a short history stays without the account ID', () => {
@@ -175,7 +176,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 31, 2026');
+    expect(html).toContain('Last updated: January 1, 2027');
   });
 });
 

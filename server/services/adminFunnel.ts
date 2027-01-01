@@ -1,7 +1,10 @@
 import { sql } from 'drizzle-orm';
+import type { SourceRow, Sources } from '@shared/trafficSources';
 import { db } from '../db';
 import { inPeriod, type Period } from '../utils/analyticsPeriod';
+import { countryOf } from '../utils/ipCountry';
 import { ownAddress } from '../utils/ownAddress';
+import { sourceOf } from '../utils/trafficSource';
 
 /** The steps of one day. A visitor counts once a day: the visitor code changes at midnight UTC. */
 export interface FunnelDay {
@@ -20,13 +23,6 @@ export interface Funnel {
   totals: Omit<FunnelDay, 'date'>;
   /** The first day with a visitor number (UTC), or null when the whole window has one. */
   visitorsSince: string | null;
-}
-
-export interface SourceRow {
-  source: string;
-  visitors: number;
-  scans: number;
-  signups: number;
 }
 
 /**
@@ -99,30 +95,60 @@ export async function getFunnel(period: Period): Promise<Funnel> {
   };
 }
 
+type Counts = Pick<SourceRow, 'visitors' | 'scans' | 'signups'>;
+
+/** One row for each `key`, the biggest first. */
+function addUp<T extends object>(
+  rows: (T & Counts)[],
+  key: (row: T & Counts) => string,
+): (T & Counts)[] {
+  const sums = new Map<string, T & Counts>();
+  for (const row of rows) {
+    const sum = sums.get(key(row));
+    sums.set(
+      key(row),
+      sum
+        ? {
+            ...sum,
+            visitors: sum.visitors + row.visitors,
+            scans: sum.scans + row.scans,
+            signups: sum.signups + row.signups,
+          }
+        : row,
+    );
+  }
+  return [...sums.values()].sort(
+    (a, b) => b.visitors - a.visitors || b.signups - a.signups || key(a).localeCompare(key(b)),
+  );
+}
+
 /**
- * Where people come from: `utm:` and the source of the campaign, or else the
- * site of the page before, without `www.`. A visitor has the first source of
- * the day. A sign-up has its own source, also when it is not from a browser.
+ * Where people come from: the source of the campaign, or else the site of the
+ * page before, and the country of the shortened address. A visitor has the
+ * first source of the day. A sign-up has its own source, also when it is not
+ * from a browser.
  */
-export async function getSources(period: Period): Promise<SourceRow[]> {
-  const host = new URL(ownAddress()).hostname.replace(/^www\./, '');
+export async function getSources(period: Period): Promise<Sources> {
+  const product = new URL(ownAddress()).hostname.replace(/^www\./, '');
   // A sign-in with Google comes back from accounts.google.com.
-  const own = [host, 'localhost', '127.0.0.1', 'accounts.google.com'];
+  const own = sql`${sql.param([product, 'localhost', '127.0.0.1', 'accounts.google.com'])}::text[]`;
   const isIn = inPeriod(sql`created_at`, period);
-  const campaign = sql`'utm:' || nullif(trim(event_data->'utm'->>'utm_source'), '')`;
+  const campaign = sql`nullif(trim(event_data->'utm'->>'utm_source'), '')`;
   const { rows } = await db.execute(sql`
-    with views as (
-      select session_id, created_at, coalesce(${campaign},
-        substring(event_data->>'referrer' from '^https?://(?:www\\.)?([^/:?#]+)')) as source
+    with visitors as (
+      select session_id, min(ip_address) as ip from app_events
+      where ${IS_VISITOR} and session_id is not null and ${isIn}
+      group by session_id
+    ),
+    views as (
+      select session_id, created_at, ${campaign} as campaign,
+        substring(event_data->>'referrer' from '^https?://(?:www\\.)?([^/:?#]+)') as host
       from app_events
       where event_type = 'page_view' and traffic = 'person' and ${isIn}
     ),
-    visitors as (
-      select distinct on (session_id) session_id, source from views
-      where source <> all(${sql.param(own)}::text[])
-        and session_id in (
-          select session_id from app_events where ${IS_VISITOR} and ${isIn}
-        )
+    sources as (
+      select distinct on (session_id) session_id, campaign, host from views
+      where campaign is not null or host <> all(${own})
       order by session_id, created_at
     ),
     scans as (
@@ -130,19 +156,35 @@ export async function getSources(period: Period): Promise<SourceRow[]> {
       where event_type = 'scan_started' and traffic = 'person' and ${isIn}
     ),
     counts as (
-      select source, 1 as visitor, (scans.session_id is not null)::int as scan, 0 as signup
-      from visitors left join scans on scans.session_id = visitors.session_id
+      select campaign, host, ip, 1 as visitor, (scans.session_id is not null)::int as scan, 0 as signup
+      from visitors left join sources using (session_id) left join scans using (session_id)
       union all
-      select coalesce(${campaign}, event_data->>'source'), 0, 0, 1
+      select ${campaign}, regexp_replace(event_data->>'source', '^www\\.', ''), ip_address, 0, 0, 1
       from app_events
       where event_type = 'signup' and traffic is distinct from 'internal' and ${isIn}
     )
-    select source, sum(visitor)::int as visitors, sum(scan)::int as scans, sum(signup)::int as signups
+    select grouping(ip) = 1 as "isSource", campaign, host, ip,
+      sum(visitor)::int as visitors, sum(scan)::int as scans, sum(signup)::int as signups
     from counts
-    where source is not null
-    group by source
-    order by visitors desc, signups desc, source
-    limit 20
+    group by grouping sets ((campaign, host), (ip))
   `);
-  return rows as unknown as SourceRow[];
+  const all = rows as unknown as (Counts & {
+    isSource: boolean;
+    campaign: string | null;
+    host: string | null;
+    ip: string | null;
+  })[];
+  const numbers = ({ visitors, scans, signups }: Counts) => ({ visitors, scans, signups });
+  return {
+    sources: addUp(
+      all.filter((row) => row.isSource).map((row) => ({ ...sourceOf(row), ...numbers(row) })),
+      ({ kind, name }) => `${kind} ${name}`,
+    ),
+    countries: addUp(
+      all
+        .filter((row) => !row.isSource)
+        .map((row) => ({ country: countryOf(row.ip), ...numbers(row) })),
+      ({ country }) => country ?? '',
+    ),
+  };
 }

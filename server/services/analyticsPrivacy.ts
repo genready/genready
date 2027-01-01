@@ -13,7 +13,8 @@ import { isIP } from 'net';
  *     that rotates every UTC day and lives only in this process's memory, so
  *     the same visitor cannot be linked across days (the Plausible/Umami
  *     approach);
- *   - IP addresses are stored truncated (IPv4 /24, IPv6 /48).
+ *   - IP addresses are stored truncated (IPv4 /24, IPv6 /48). The admin page
+ *     reads the country from that with a local list (server/utils/ipCountry.ts).
  *
  * Security logging keeps full IPs in its own table under its own 90-day
  * retention; none of this applies there. The privacy policy (section 2.5)

@@ -14,6 +14,7 @@ import { PlanDistributionCard } from './plan-distribution-card';
 import { PlansCard } from './plans-card';
 import { PowerUsersCard } from './power-users-card';
 import { ReturnCard } from './return-card';
+import { SourcesCards } from './sources-cards';
 import type { Who } from './traffic-switch';
 
 const tabClass =
@@ -54,7 +55,12 @@ export function Analytics({ tab }: { tab: AnalyticsTabId }): JSX.Element {
   const choice = { who, onWhoChange: setWho, period };
   const contents: Record<AnalyticsTabId, ReactNode> = {
     accounts: <AccountsAndScans {...choice} />,
-    visitors: <FunnelCard period={period} />,
+    visitors: (
+      <>
+        <FunnelCard period={period} />
+        <SourcesCards period={period} />
+      </>
+    ),
     activation: (
       <>
         <ActivationCard period={period} />

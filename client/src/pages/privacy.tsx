@@ -7,7 +7,7 @@ export default function Privacy() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
 
-      <TextPageMain title="Privacy Policy" updated="December 31, 2026">
+      <TextPageMain title="Privacy Policy" updated="January 1, 2027">
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 sm:p-10">
           <div className="prose prose-slate max-w-none prose-headings:font-semibold prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-3 prose-h3:text-base prose-h3:mt-6 prose-p:leading-relaxed prose-li:leading-relaxed prose-a:text-blue-700 prose-a:no-underline hover:prose-a:underline">
             <p>
@@ -174,7 +174,8 @@ export default function Privacy() {
               <li>The time, and the user agent string of your browser or AI agent</li>
               <li>
                 Your IP address with the last part removed (for example <code>203.0.113.0</code>),
-                so it no longer points to a single connection
+                so it no longer points to a single connection. From this shortened address we find
+                the country on our own server, to see which countries our visitors come from.
               </li>
               <li>
                 Your account ID, if you are signed in or use an API key or a connected AI agent
