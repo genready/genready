@@ -31,13 +31,24 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.4.1). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.4.2). */
+
+const STEPS = [
+  {
+    title: 'Scan',
+    body: 'Pick any public page on your site. GenReady loads it from the internet, as an AI crawler does, and gives it an AI readiness score.',
+  },
+  {
+    title: 'See what is wrong',
+    body: 'Each check says pass, warning or fail, and why. The checks cover your content, if AI crawlers can reach and load the page, and the standards that AI agents use.',
+  },
+  {
+    title: 'Fix it',
+    body: 'Change the content yourself, or let GenReady write the robots.txt, llms.txt and structured data (paid plan). You see each change before you apply it.',
+  },
+] as const;
 
 const FREE_FEATURES = [
-  {
-    title: 'Which AI bots visit your site, and which ones does it refuse?',
-    body: 'The "AI bots" tab shows which AI bots came to your site in the last 30 days, how often, and when each one came last. Open a bot to see its pages. The tab also finds bots that a security plugin or a rule on your server refuses without telling you, and says what you can change.',
-  },
   {
     title: 'A score for any public page',
     body: 'Pick a page on your site and get its AI readiness score, with the Content, Crawlability and Agents scores.',
@@ -48,7 +59,7 @@ const FREE_FEATURES = [
   },
   {
     title: 'Findings',
-    body: 'A list of findings that tells you what to fix.',
+    body: 'A list of findings that tells you what to fix, and why.',
   },
   {
     title: '3 scans a day for each site',
@@ -83,11 +94,15 @@ const FIXES = [
 const DATA_SENT = [
   {
     when: '"Check AI readiness" and "Scan again", without an account',
-    what: 'Your site address, the page address, the plugin version and the WordPress version. GenReady then loads that public page from the internet, like a crawler.',
+    what: 'Your site address, the page address, the plugin version and the WordPress version. GenReady then loads that public page from the internet, like a crawler, and keeps the result. The plugin keeps a random key for each result, so it can show the result to you.',
+  },
+  {
+    when: '"How AI sees this page"',
+    what: 'Your browser loads the screenshot of the page from GenReady, so GenReady receives your IP address.',
   },
   {
     when: '"Create my free account"',
-    what: 'The email address you enter, your site address, the keys of your earlier results, a random one-time code, the plugin version and the WordPress version.',
+    what: 'The email address you enter, your site address, the keys of your earlier results, a random one-time code, the plugin version and the WordPress version. GenReady then asks your site for that code at /wp-json/genready/v1/proof/. The plugin answers each code once, within 2 minutes.',
   },
   {
     when: '"Connect to GenReady", and every request after you connect',
@@ -119,11 +134,20 @@ const DATA_SENT = [
   },
 ] as const;
 
+/** The details of the "AI bots" check that the readme gives in short form. */
+const BOT_CHECK = [
+  'It counts the visits of known AI and search bots. It compares the IP address with public lists, in memory, and does not store it.',
+  'For each day it stores the bot, if it was confirmed, the answer it got, the plugin that refused it, the number of visits and the time of the last one. For a confirmed AI bot it also stores the page, without the text after the "?". For Google and Bing it stores no page.',
+  'The counts are in one table in your WordPress database. The plugin deletes counts that are older than 30 days. "Turn off" deletes all counts.',
+  'It adds the file 0-genready-bots.php to wp-content/mu-plugins, so the check starts before your other plugins. The file goes away when you turn off the check, deactivate the plugin or delete it. If WordPress cannot delete the file, it stays and does nothing.',
+  'When an administrator opens the tab, the plugin can read the logs of Wordfence and All-In-One Security (AIOS) in your database, also while the check is off. It stores nothing from these logs.',
+] as const;
+
 const REQUIREMENTS = [
   { label: 'WordPress', value: '6.5 or newer, tested up to 7.2' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.4.1' },
+  { label: 'Version', value: '1.4.2' },
 ] as const;
 
 const FAQS = [
@@ -217,9 +241,9 @@ export default function WordPressPlugin() {
 
   useEffect(() => {
     setPageSEO({
-      title: 'AI Bot Tracker for WordPress | Free Plugin by GenReady',
+      title: 'Get Your WordPress Site Cited by ChatGPT | GenReady Plugin',
       description:
-        'See which AI bots visit your WordPress site, which pages they open, and which ones your security plugin blocks. Free, and you need no account.',
+        'Scan your WordPress pages for AI search, see what keeps ChatGPT, Claude and Perplexity from citing them, and fix it. Free scan, no account needed.',
       path: '/wordpress',
     });
   }, []);
@@ -247,12 +271,12 @@ export default function WordPressPlugin() {
                 WordPress plugin
               </span>
               <h1 className="text-4xl md:text-5xl lg:text-[3.4rem] font-bold text-slate-900 mb-5 tracking-tight leading-[1.08]">
-                See which AI bots visit your WordPress site, and which ones get blocked
+                Get your WordPress site cited by ChatGPT, Claude and Perplexity
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
-                GenReady counts the visits of 17 AI and search bots, including ChatGPT, Claude,
-                Perplexity and Googlebot. It finds the ones your security plugin refuses, and shows
-                what AI crawlers can read on your pages. Free, no account needed.
+                GenReady scans your pages as an AI crawler does, shows what to fix, and adds
+                robots.txt, llms.txt and structured data for you. The scan is free and needs no
+                account. The fixes need a paid plan.
               </p>
             </m.div>
 
@@ -274,8 +298,8 @@ export default function WordPressPlugin() {
               transition={{ duration: 0.6, delay: 0.3 }}
             >
               {[
-                { v: '17', l: 'AI and search bots' },
                 { v: '3', l: 'free scans a day for each site' },
+                { v: '3', l: 'fixes: robots.txt, llms.txt and JSON-LD' },
                 { v: '0', l: 'scripts or cookies added to your public pages' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-blue-300 pl-4">
@@ -289,86 +313,65 @@ export default function WordPressPlugin() {
           </div>
         </section>
 
-        {/* 2. Free, no account */}
+        {/* 2. Scan, results, fixes */}
         <section
-          aria-labelledby="free"
+          aria-labelledby="how"
           className="py-16 md:py-24 bg-white border-y border-slate-200"
         >
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
+            <SectionHeading id="how">Scan, see what is wrong, fix it</SectionHeading>
+            <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
+              People ask ChatGPT, Claude and Perplexity, and the answers cite web pages. No tool can
+              promise a citation. GenReady shows the problems that make one less likely, and helps
+              you fix them.
+            </p>
+            <ol className="grid gap-x-8 gap-y-8 md:grid-cols-3">
+              {STEPS.map((s, i) => (
+                <li key={s.title} className="border-t-2 border-blue-300 pt-4">
+                  <span aria-hidden="true" className="font-mono text-sm font-bold text-blue-700">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <h3 className="mt-1 text-lg font-bold text-slate-900 mb-2">{s.title}</h3>
+                  <p className="text-[15px] text-slate-600 leading-relaxed">{s.body}</p>
+                </li>
+              ))}
+            </ol>
+            <figure className="mt-12">
+              <img
+                src="/images/wordpress-score.webp"
+                alt="The result of a scan in WordPress: an AI readiness score of 88, a Content score of 87, a Crawlability score of 89, and a screenshot of the page"
+                width="1098"
+                height="420"
+                loading="lazy"
+                decoding="async"
+                className="h-auto w-full rounded-lg border border-slate-200"
+              />
+              <figcaption className="mt-2 text-sm text-slate-600">
+                The result of a scan in WordPress.
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+
+        {/* 3. Free, no account */}
+        <section aria-labelledby="free" className="py-16 md:py-24 bg-slate-50">
           <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeading id="free">What you get without an account</SectionHeading>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
               Install the plugin, open Settings → GenReady and click &quot;Check AI readiness&quot;.
-              You see the score inside WordPress. To count the bots, open the &quot;AI bots&quot;
-              tab and click &quot;Turn on&quot;.
+              You see the score inside WordPress.
             </p>
             <div className="grid gap-4 md:grid-cols-2">
-              {FREE_FEATURES.map((f, i) => (
+              {FREE_FEATURES.map((f) => (
                 <div
                   key={f.title}
-                  className={`rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md ${
-                    i === 0 ? 'md:col-span-2 md:bg-slate-50/80' : ''
-                  }`}
+                  className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
                 >
                   <h3 className="text-lg font-bold text-slate-900 mb-2">{f.title}</h3>
                   <p className="text-[15px] text-slate-600 leading-relaxed">{f.body}</p>
-                  {i === 0 && (
-                    <figure className="mt-6">
-                      <img
-                        src="/images/wordpress-ai-bots.webp"
-                        alt="The AI bots tab in WordPress: ChatGPT, Claude, Apple, OpenAI, Perplexity, GPTBot, Googlebot and Bingbot, each with its last visit, its number of visits and a bar for each day"
-                        width="1098"
-                        height="650"
-                        loading="lazy"
-                        decoding="async"
-                        className="h-auto w-full rounded-lg border border-slate-200"
-                      />
-                      <figcaption className="mt-2 text-sm text-slate-600">
-                        The &quot;AI bots&quot; tab on a test site with example numbers.
-                      </figcaption>
-                    </figure>
-                  )}
                 </div>
               ))}
             </div>
-            <p className="mt-6 text-sm text-slate-600 leading-relaxed max-w-2xl">
-              The &quot;AI bots&quot; check is off until an administrator turns it on. It then
-              counts the visits of 17 known AI and search bots, and the counts stay in your
-              WordPress database. The check has limits. It does not work on a multisite network. It
-              does not see a visit that a page cache answers before WordPress starts, so the numbers
-              can be too low on a site with a page cache. It cannot see a refusal by your host or by
-              Cloudflare, because that visit never reaches WordPress.
-            </p>
-          </div>
-        </section>
-
-        {/* 3. Free account */}
-        <section aria-labelledby="account" className="py-16 md:py-24 bg-slate-50">
-          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
-            <SectionHeading id="account">A free account in one click</SectionHeading>
-            <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
-              A free account saves your site and your results. The plugin makes it for you.
-            </p>
-            <ol className="space-y-4">
-              {ACCOUNT_STEPS.map((step, i) => (
-                <li
-                  key={step}
-                  className="flex gap-5 rounded-xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="pt-0.5 font-mono text-sm font-bold text-blue-700"
-                  >
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
-                  <p className="max-w-2xl text-[15px] text-slate-700 leading-relaxed">{step}</p>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-6 text-sm text-slate-600 leading-relaxed max-w-2xl">
-              If nobody sets the password within 30 days, GenReady deletes the account. Already have
-              an account? Click &quot;Already have a GenReady account? Connect&quot; in the plugin
-              and sign in.
-            </p>
           </div>
         </section>
 
@@ -424,7 +427,81 @@ export default function WordPressPlugin() {
           </div>
         </section>
 
-        {/* 5. Works with */}
+        {/* 5. AI bots */}
+        <section
+          aria-labelledby="ai-bots"
+          className="py-16 md:py-24 bg-slate-50 border-y border-slate-200"
+        >
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
+            <SectionHeading id="ai-bots">
+              Also included: see which AI bots visit your site
+            </SectionHeading>
+            <p className="text-slate-600 max-w-2xl leading-relaxed">
+              The &quot;AI bots&quot; tab shows which AI bots came to your site in the last 30 days,
+              how often, and which pages they opened. It also finds bots that a security plugin or a
+              rule on your server refuses, and says what you can change. It is free and needs no
+              account. To count the bots, open the &quot;AI bots&quot; tab and click &quot;Turn
+              on&quot;.
+            </p>
+            <figure className="mt-8">
+              <img
+                src="/images/wordpress-ai-bots.webp"
+                alt="The AI bots tab in WordPress: ChatGPT, Claude, Apple, OpenAI, Perplexity, GPTBot, Googlebot and Bingbot, each with its last visit, its number of visits and a bar for each day"
+                width="1098"
+                height="650"
+                loading="lazy"
+                decoding="async"
+                className="h-auto w-full rounded-lg border border-slate-200"
+              />
+              <figcaption className="mt-2 text-sm text-slate-600">
+                The &quot;AI bots&quot; tab on a test site with example numbers.
+              </figcaption>
+            </figure>
+            <p className="mt-6 text-sm text-slate-600 leading-relaxed max-w-2xl">
+              The &quot;AI bots&quot; check is off until an administrator turns it on. It then
+              counts the visits of 17 known AI and search bots, and the counts stay in your
+              WordPress database. The check has limits. It does not work on a multisite network. It
+              does not see a visit that a page cache answers before WordPress starts, so the numbers
+              can be too low on a site with a page cache. It cannot see a refusal by your host or by
+              Cloudflare, because that visit never reaches WordPress. Google and Bing have no list
+              of pages. Meta and ByteDance do not publish the addresses of their bots, so the tab
+              shows their visits as &quot;Not confirmed&quot;.
+            </p>
+          </div>
+        </section>
+
+        {/* 6. Free account */}
+        <section aria-labelledby="account" className="py-16 md:py-24 bg-white">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
+            <SectionHeading id="account">A free account in one click</SectionHeading>
+            <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
+              A free account saves your site and your results. The plugin makes it for you.
+            </p>
+            <ol className="space-y-4">
+              {ACCOUNT_STEPS.map((step, i) => (
+                <li
+                  key={step}
+                  className="flex gap-5 rounded-xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pt-0.5 font-mono text-sm font-bold text-blue-700"
+                  >
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <p className="max-w-2xl text-[15px] text-slate-700 leading-relaxed">{step}</p>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-6 text-sm text-slate-600 leading-relaxed max-w-2xl">
+              If nobody sets the password within 30 days, GenReady deletes the account. Already have
+              an account? Click &quot;Already have a GenReady account? Connect&quot; in the plugin
+              and sign in.
+            </p>
+          </div>
+        </section>
+
+        {/* 7. Works with */}
         <section
           aria-labelledby="works-with"
           className="py-16 md:py-20 bg-slate-50 border-y border-slate-200"
@@ -450,7 +527,7 @@ export default function WordPressPlugin() {
           </div>
         </section>
 
-        {/* 6. Privacy */}
+        {/* 8. Privacy */}
         <section aria-labelledby="privacy" className="py-16 md:py-24 bg-white">
           <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeading id="privacy">What the plugin sends, and when</SectionHeading>
@@ -482,6 +559,25 @@ export default function WordPressPlugin() {
               ))}
             </dl>
 
+            <h3 className="mt-10 text-lg font-bold text-slate-900 mb-4">
+              What the &quot;AI bots&quot; check does on your site
+            </h3>
+            <ul className="max-w-2xl list-disc space-y-2 pl-5 text-[15px] text-slate-600 leading-relaxed">
+              {BOT_CHECK.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+
+            <h3 className="mt-10 text-lg font-bold text-slate-900 mb-4">The verification tag</h3>
+            <p className="max-w-2xl text-[15px] text-slate-600 leading-relaxed">
+              The plugin adds a verification meta tag to your home page when you create an account,
+              connect, or click &quot;Verify now&quot; or &quot;Add the verification tag&quot;.
+              Visitors do not see it. GenReady loads your home page about once every 7 days to check
+              the tag. While connected, the Account tab can remove the tag and add it back. Without
+              the tag, the site loses its verified status at the next check. After you disconnect,
+              the tag stays until you deactivate or delete the plugin.
+            </p>
+
             <p className="mt-6 max-w-2xl text-[15px] text-slate-600 leading-relaxed">
               When you verify the site or start a scan, GenReady fetches your public pages and
               robots.txt from the internet, like a crawler. The plugin stores your keys and tokens
@@ -498,7 +594,7 @@ export default function WordPressPlugin() {
           </div>
         </section>
 
-        {/* 7. Agencies */}
+        {/* 9. Agencies */}
         <section aria-labelledby="agencies" className="py-16 md:py-20 bg-slate-50">
           <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <div className="relative rounded-xl border-2 border-blue-300 bg-gradient-to-br from-blue-50/60 to-white p-7 md:p-10 shadow-md">
@@ -516,7 +612,7 @@ export default function WordPressPlugin() {
           </div>
         </section>
 
-        {/* 8. Install and requirements */}
+        {/* 10. Install and requirements */}
         <section
           aria-labelledby="install"
           className="py-16 md:py-24 bg-white border-y border-slate-200"
@@ -556,7 +652,7 @@ export default function WordPressPlugin() {
           </div>
         </section>
 
-        {/* 9. FAQ */}
+        {/* 11. FAQ */}
         <section aria-labelledby="faq" className="py-16 md:py-24 bg-slate-50">
           <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8">
             <h2 id="faq" className="text-2xl md:text-3xl font-bold text-slate-900 mb-10">
