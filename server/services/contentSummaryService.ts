@@ -184,7 +184,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'Thin Content',
       count: extractedWordCount,
-      description: `Only ${extractedWordCount} words of extractable content for a ${pageType || 'general'} page. That can be right. Check if the page answers the question of the reader. We show this reminder below ${thinThreshold} words, and it does not change the score.`,
+      description: `Only ${extractedWordCount} words of extractable content for ${withArticle(pageType || 'general')} page. That can be right. Check if the page answers the question of the reader. We show this reminder below ${thinThreshold} words, and it does not change the score.`,
       impact: thinImpact,
     });
   }
@@ -293,6 +293,11 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
   const impactOrder = { high: 0, medium: 1, low: 2 };
   issues.sort((a, b) => impactOrder[a.impact] - impactOrder[b.impact]);
   return issues.slice(0, 4);
+}
+
+/** "an Article", "a ContactPage". */
+function withArticle(name: string): string {
+  return `${/^[aeio]/i.test(name) ? 'an' : 'a'} ${name}`;
 }
 
 /** Generate specific, actionable quick wins based on weak signals */

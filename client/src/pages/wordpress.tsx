@@ -31,7 +31,7 @@ const INSTALL = wordpressInstallState({
 });
 
 /* ─── Data ─── */
-/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.4.2). */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.5.0). */
 
 const STEPS = [
   {
@@ -40,7 +40,7 @@ const STEPS = [
   },
   {
     title: 'See what is wrong',
-    body: 'Each check says pass, warning or fail, and why. The checks cover your content, if AI crawlers can reach and load the page, and the standards that AI agents use.',
+    body: 'Each check says pass, warning or fail, and why. Most content and crawlability problems also say how to fix them. The checks cover your content, if AI crawlers can reach and load the page, and the standards that AI agents use.',
   },
   {
     title: 'Fix it',
@@ -117,6 +117,10 @@ const DATA_SENT = [
     what: 'For robots.txt, your current robots.txt. For llms.txt, your current llms.txt, your site title and tagline, and the titles, addresses and types of your public pages and posts. If you change the site summary in the plugin, it sends your text in place of the tagline. For JSON-LD, the ID of your GenReady report, and the title, author display name and dates of that one post or page. If your home page shows your latest posts, it sends your site title and no post details.',
   },
   {
+    when: 'The "Site issues" tab, when you open it or click "Refresh"',
+    what: 'A request for the last site scan, with the key of your site. It has no page content. The plugin keeps the answer for 5 minutes.',
+  },
+  {
     when: '"Check the live file"',
     what: 'The path and a hash of a file you applied. GenReady then fetches that public file from your site.',
   },
@@ -147,7 +151,7 @@ const REQUIREMENTS = [
   { label: 'WordPress', value: '6.5 or newer, tested up to 7.2' },
   { label: 'PHP', value: '7.4 or newer' },
   { label: 'License', value: 'GPLv2 or later' },
-  { label: 'Version', value: '1.4.2' },
+  { label: 'Version', value: '1.5.0' },
 ] as const;
 
 const FAQS = [
@@ -418,8 +422,17 @@ export default function WordPressPlugin() {
               ))}
             </div>
 
+            <h3 className="mt-12 text-lg font-bold text-slate-900 mb-2">
+              The problems of your whole site
+            </h3>
+            <p className="max-w-2xl text-[15px] text-slate-600 leading-relaxed">
+              With a paid plan you can scan the whole site once a week, on genready.ai. The
+              &quot;Site issues&quot; tab then shows what the scan found, the worst problem first,
+              with the fix and links to edit your pages.
+            </p>
+
             <p className="mt-8 text-[15px] text-slate-600">
-              The fixes need a paid GenReady plan.{' '}
+              The fixes and the site scan need a paid GenReady plan.{' '}
               <Link href="/pricing" className={TEXT_LINK}>
                 See the plans
               </Link>

@@ -154,6 +154,17 @@ const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 // ── Content checklist generation ──────────────────────────────────────────
 
+/**
+ * How to fix the insights that have no metric of their own. Both are our own
+ * measures and do not count in the score (see client/src/lib/metric-help.ts).
+ */
+const INSIGHT_FIXES: Readonly<Record<string, string>> = {
+  'Claim Strength':
+    'Put something specific in the sentences that matter: a name, a number, a date or a result, with its source. Delete sentences that say nothing specific.',
+  'Thin Content':
+    'If the page does not answer the question of the reader, add what is missing: numbers, dates, named examples and real cases. Do not add text only for the word count.',
+};
+
 export function generateContentItems(
   report: any,
   contentScoreData: ContentScoreResult,
@@ -244,8 +255,8 @@ export function generateContentItems(
     const wordCount = det?.helpful_content_signals?.word_count;
     const words = wordCount ? wordCount.toLocaleString() : null;
     const problem = inContent
-      ? `Only ${links} source link${plural} in the content${words ? ` (${words} words)` : ''}.`
-      : `Only ${links} outbound link${plural}${words ? ` in ${words} words` : ''}.`;
+      ? `${links === 0 ? 'No' : `Only ${links}`} source link${plural} in the content${words ? ` (${words} words)` : ''}.`
+      : `${links === 0 ? 'No' : `Only ${links}`} outbound link${plural}${words ? ` in ${words} words` : ''}.`;
     items.push({
       severity: sev,
       category: 'content',
@@ -575,7 +586,7 @@ export function generateContentItems(
           category: 'content',
           metric: issue.type,
           problem: issue.description,
-          fix: '',
+          fix: INSIGHT_FIXES[issue.type] ?? '',
         });
       }
     }

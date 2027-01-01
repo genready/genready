@@ -51,6 +51,14 @@ describe('content insight issues next to a Tables and Lists item', () => {
     expect(metrics).toContain('Claim Strength');
   });
 
+  it('says how to fix Thin Content and Claim Strength', () => {
+    const fix = (metric: string) => items.find((i) => i.metric === metric)?.fix ?? '';
+    expect(fix('Thin Content')).toContain(
+      'add what is missing: numbers, dates, named examples and real cases',
+    );
+    expect(fix('Claim Strength')).toContain('a name, a number, a date or a result');
+  });
+
   it('still drops the insight that repeats the Tables and Lists item', () => {
     expect(metrics.filter((m) => m === 'Tables and Lists')).toHaveLength(1);
   });
