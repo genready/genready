@@ -192,7 +192,7 @@ function formatResults(data: VisibilityResults, domainId: string): string {
     ),
     [
       `Page of the site: ${visibilityPage(domainId)}`,
-      'Next: call get_content_ideas for the places where the site is missing.',
+      'Next: call get_findings with this domain_id, for the problems on the pages of the site.',
     ],
   ];
   return parts
@@ -207,7 +207,7 @@ export function registerVisibilityResultsTool(server: McpServer, api: ApiRequest
     {
       title: 'Read how often AI answers name a site',
       description:
-        'Read how often AI answers name and cite a site: the latest week, the change, each engine, the most cited hosts, and the prompts where the site is missing. The answers come from ChatGPT, Google AI Overview, Google AI Mode and Gemini. Use get_content_ideas next, for places to work on. Free: does not use a credit. Needs a paid plan and the domain:read scope.',
+        'Read how often AI answers name and cite a site: the latest week, the change, each engine, the most cited hosts, and the prompts where the site is missing. The answers come from ChatGPT, Google AI Overview, Google AI Mode and Gemini. Free: does not use a credit. Needs a paid plan and the domain:read scope.',
       inputSchema: { domain_id: z.string().uuid().describe('Domain ID from list_domains') },
       annotations: READ_ONLY,
     },

@@ -442,8 +442,8 @@ export const usingGenreadyArticles: SeedArticle[] = [
 </ul>
 <p>The second signal is the same as for other plans. It also shows how many AI answers now cite the thread and name you.</p>
 
-<h3>Use the list with an AI agent</h3>
-<p>An AI agent that you connect can read the list. If you allow <strong>Make content plans</strong> on the connection, the agent can also make and update plans. Its plans count in the same ${BRIEFS_PER_MONTH} plans a month, and the reply rules stay the same.</p>
+<h3>Use the list with your own software</h3>
+<p>Software that uses the <a href="/docs/api">REST API</a> can read the list. If the API key has the permission <strong>Make content plans</strong>, it can also make and update plans. These plans count in the same ${BRIEFS_PER_MONTH} plans a month, and the reply rules stay the same.</p>
 
 <h2>The free snapshot</h2>
 <p>A Free account gets 1 snapshot. GenReady asks ${SNAPSHOT_PROMPTS} prompts one time in the 4 engines and shows how many answers name your brand. The prompts do not contain your brand name, and they never use Search Console data. The engines answer as if the person is in the United States.</p>

@@ -1,5 +1,5 @@
 ---
-description: Check how often AI answers name your site and choose what to do next
+description: Check how often AI answers name your site and choose what to fix first
 argument-hint: [domain]
 ---
 

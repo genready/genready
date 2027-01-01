@@ -1,6 +1,6 @@
 # @genready/mcp-server
 
-Connect [GenReady](https://genready.ai) to your AI assistant or coding agent. Scan any page for readiness to be cited by AI search engines and used by AI agents, then hand the fix checklist straight to your agent.
+Connect [GenReady](https://genready.ai) to your AI assistant or coding agent. Check whether AI search engines can read a page and AI agents can use it, then hand the fix checklist straight to your agent.
 
 ## 1. Get an API key
 
@@ -74,10 +74,6 @@ This package forwards to the hosted endpoint, so both options expose the same to
 | `list_domains`        | Your monitored domains (needs `domain:read`).                                                 | Free       |
 | `get_fix_plan`        | Ranked site-wide fixes from a domain's latest site analysis (needs `domain:read`).            | Free       |
 | `get_ai_visibility`   | How often AI answers name and cite a site. Pro and Agency (needs `domain:read`).              | Free       |
-| `get_content_ideas`   | Places where a site is missing from AI answers. Pro and Agency (needs `domain:read`).         | Free       |
-| `get_content_plan`    | Read one content plan of a site. Pro and Agency (needs `domain:read`).                        | Free       |
-| `create_content_plan` | Make a plan for one place, 4 a month for each site. Pro and Agency (needs `content:write`).   | Free       |
-| `update_content_plan` | Mark a plan done or dismiss it. Pro and Agency (needs `content:write`).                       | Free       |
 | `get_ai_bot_visits`   | AI bots that visited a site or were refused. Pro and Agency (needs `domain:read`).            | Free       |
 
 The fix list of a page is included on every plan. The table says which tools need a paid plan.

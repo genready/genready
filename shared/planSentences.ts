@@ -12,7 +12,6 @@ export const PLAN_PHRASES: readonly (readonly [cloud: string, copy: string])[] =
   ['no analysis and no credit,', 'no analysis,'],
   ['before spending a credit on analyze_website', 'before you call analyze_website'],
   // A copy has no monthly limit for content plans: its owner pays for the model.
-  ['Each plan uses 1 of 4 monthly plans for the site. ', ''],
   ['Each plan uses 1 of the 4 plans of the site this month (a failed write does not count). ', ''],
   [' A dismissed plan still counts for the month.', ''],
   [", with a note on any parts locked on the account's plan", ''],

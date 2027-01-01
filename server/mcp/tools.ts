@@ -34,7 +34,6 @@ import {
   registerVisibilityResultsTool,
   VISIBILITY_RESULTS_TOOL_NAMES,
 } from './visibilityResultsTool';
-import { registerVisibilityTools, VISIBILITY_TOOL_NAMES } from './visibilityTools';
 
 export const GENREADY_TOOL_NAMES = [
   'analyze_website',
@@ -50,7 +49,6 @@ export const GENREADY_TOOL_NAMES = [
   'list_domains',
   'get_fix_plan',
   ...VISIBILITY_RESULTS_TOOL_NAMES,
-  ...VISIBILITY_TOOL_NAMES,
   ...AI_BOT_TOOL_NAMES,
 ] as const;
 
@@ -281,7 +279,7 @@ export function registerGenReadyTools(
     {
       title: 'Scan a page for AI readiness',
       description:
-        "Scan one URL for readiness to be cited by AI search engines (ChatGPT, Perplexity, Google AI Overviews) and used by AI agents. Returns scores and the fix checklist: prioritized problems with concrete fixes. Uses one API credit per call, so re-scan only after deploying a change. scope='content' or 'crawlability' runs a narrower, faster scan.",
+        "Audit one page: can AI search engines (ChatGPT, Perplexity, Google AI Overviews) find, read and quote it, and can AI agents use it. Returns scores and the fix checklist: prioritized problems with concrete fixes. Uses one API credit per call, so re-scan only after deploying a change. scope='content' or 'crawlability' runs a narrower, faster scan.",
       inputSchema: {
         url: z.string().url().describe('Full http(s) URL of the page to scan'),
         scope: z
@@ -777,6 +775,5 @@ export function registerGenReadyTools(
   );
 
   registerVisibilityResultsTool(server, api);
-  registerVisibilityTools(server, api);
   registerAiBotTools(server, api);
 }

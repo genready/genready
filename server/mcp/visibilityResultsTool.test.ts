@@ -250,7 +250,7 @@ describe('get_ai_visibility', () => {
         results({ state: 'not_set_up', latestWeek: null, nextCheck: null }),
       );
       expect(text).toContain(PAGE);
-      expect(text).not.toContain('get_content_ideas');
+      expect(text).not.toContain('get_findings');
     });
   });
 
@@ -326,7 +326,7 @@ describe('get_ai_visibility', () => {
 
   it('ends with the next step', async () => {
     const last = (await textFor(results())).split('\n').at(-1);
-    expect(last).toMatch(/^Next: call get_content_ideas/);
+    expect(last).toMatch(/^Next: call get_findings/);
   });
 
   it('says that the plan is missing', async () => {
