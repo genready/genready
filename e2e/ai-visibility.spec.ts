@@ -450,6 +450,14 @@ test.describe('AI visibility section', () => {
     await expect(dialog.getByRole('heading', { name: 'Pitch email' })).toBeVisible();
     await expect(dialog).toContainText(PITCH_SUBJECT);
     await expect(dialog).toContainText(PITCH_BODY);
+    // The hand-off to the person's own AI, and the pitch in the mail program.
+    await expect(dialog.getByRole('heading', { name: 'Give this plan to your AI' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Copy as prompt' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Download .md' })).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Send email' })).toHaveAttribute(
+      'href',
+      /^mailto:\?subject=/,
+    );
     await expect(dialog.getByRole('button', { name: 'Copy the email' })).toBeVisible();
 
     await dialog.getByRole('button', { name: 'I did it' }).click();
