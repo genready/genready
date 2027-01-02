@@ -359,3 +359,34 @@ describe('a plan text is data', () => {
     expect(md).not.toContain('\\');
   });
 });
+
+describe('a post on Reddit', () => {
+  it('has the strict rules of a reply: no link, no brand from an account without history', () => {
+    const text = planPrompt(view('platform', { placeKey: 'host:reddit.com' }), SITE);
+    expect(text).toContain('an outline for it that fits reddit.com.');
+    expect(text).toContain('- No link, in the post or in a comment.');
+    expect(text).toContain('- Ask me how old my account is and how much history it has.');
+    expect(text).toContain(
+      '- If my account is new or has little history, do not name my brand or my product. The post only helps.',
+    );
+    expect(text).toContain(
+      '- If my account has history, name my brand only if it fits the subject, and say that I work for it.',
+    );
+    expect(text).toContain('- Do not sell.');
+    expect(text).toContain('- Follow the rules of the community.');
+    expect(text).not.toContain('No link to my site in the first line.');
+  });
+
+  it('counts for a host below reddit.com too', () => {
+    const text = planPrompt(view('platform', { placeKey: 'host:old.reddit.com' }), SITE);
+    expect(text).toContain('- No link, in the post or in a comment.');
+  });
+
+  it('a post on another platform keeps the rules of a platform', () => {
+    for (const host of ['youtube.com', 'notreddit.com']) {
+      const text = planPrompt(view('platform', { placeKey: `host:${host}` }), SITE);
+      expect(text).toContain('- No link to my site in the first line.');
+      expect(text).not.toContain('how old my account is');
+    }
+  });
+});
