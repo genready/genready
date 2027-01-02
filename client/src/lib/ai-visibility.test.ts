@@ -30,6 +30,17 @@ const week = (over: Partial<WeekView> = {}): WeekView => ({
 });
 const NOW = new Date('2026-12-20T23:00:00Z'); // the Sunday of that week
 
+describe('the headings of a plan', () => {
+  it('are the ones of the shared plan text, also on the cards', async () => {
+    const { PLAN_HEADINGS } = await import('@shared/planText');
+    const { COPY: copy, CARD_COPY: card } = await import('./ai-visibility');
+    for (const [key, value] of Object.entries(PLAN_HEADINGS)) {
+      expect(copy[key as keyof typeof copy]).toEqual(value);
+    }
+    expect(card.kindLabel).toEqual(PLAN_HEADINGS.kindLabel);
+  });
+});
+
 describe('the numbers', () => {
   it('rounds a percentage and shows "-" for null', () => {
     expect([formatPct(34.5), formatPct(0), formatPct(null)]).toEqual(['35%', '0%', '-']);

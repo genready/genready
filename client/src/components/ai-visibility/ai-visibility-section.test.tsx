@@ -28,6 +28,9 @@ import {
   week,
   briefSummary,
   gapList,
+  BRIEF_ID,
+  briefView,
+  gapPlace,
 } from './test-fixtures';
 
 vi.mock('recharts', async (importOriginal) => ({
@@ -391,5 +394,33 @@ describe('AiVisibilitySection: where to add your site', () => {
     await show(paid());
     expect(pageText()).not.toContain('Where to add your site');
     expect(pageText()).toContain('Week by week');
+  });
+});
+
+describe('AiVisibilitySection: the hand-off of a plan', () => {
+  afterEach(() => Reflect.deleteProperty(navigator, 'clipboard'));
+
+  it('gives the host of the site and the brand names of the profile to the prompt', async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const place = gapPlace({ brief: { id: BRIEF_ID, status: 'open' } });
+    await show({
+      ...paid(),
+      [`${BASE}/gaps`]: ok(gapList({ places: [place] })),
+      [`${BASE}/briefs/${BRIEF_ID}`]: ok(briefView()),
+    });
+
+    await click(buttonByName('Open the pitch email'));
+    await click(buttonByName('Copy as prompt'));
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0][0].split('\n')[0]).toBe(
+      'I need your help with one task for my site example.com (brand: Example).',
+    );
+    expect(trackEvent).toHaveBeenCalledWith('plan_handoff', {
+      domainId: DOMAIN,
+      kind: 'article',
+      action: 'copy_prompt',
+    });
   });
 });

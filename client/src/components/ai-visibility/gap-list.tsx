@@ -10,6 +10,7 @@ import type { GapPlace } from '@shared/aiGapTypes';
 import { apiMessage, useCreateBrief, useGapList } from '@/hooks/use-ai-gaps';
 import { isUnavailable } from '@/hooks/use-ai-visibility';
 import { COPY } from '@/lib/ai-visibility';
+import type { PlanSite } from '@shared/planText';
 import { BriefDialog, type BriefPlace } from './brief-dialog';
 import { GapCard, KIND_COLOR } from './gap-card';
 import { YourBriefs } from './your-briefs';
@@ -101,7 +102,13 @@ interface OpenBrief {
   briefId: string;
 }
 
-export function GapList({ domainId }: { domainId: string }) {
+export interface GapListProps {
+  domainId: string;
+  /** The facts of the customer's site, for the hand-off of a plan to their AI. */
+  site?: PlanSite;
+}
+
+export function GapList({ domainId, site }: GapListProps) {
   const { data, error, refetch } = useGapList(domainId);
   const create = useCreateBrief(domainId);
   const [open, setOpen] = useState<OpenBrief | null>(null);
@@ -218,6 +225,7 @@ export function GapList({ domainId }: { domainId: string }) {
           domainId={domainId}
           place={open.place}
           briefId={open.briefId}
+          site={site}
           onClose={() => setOpen(null)}
         />
       )}

@@ -3,8 +3,9 @@
  * cited page, so it is always a React text node: no HTML, no links made from text.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Mail } from 'lucide-react';
 import type { BriefContent, BriefView } from '@shared/aiGapTypes';
+import { pitchMailto } from '@shared/planText';
 import { COPY } from '@/lib/ai-visibility';
 import { shortUrl } from '@/lib/gap-places';
 import { bodyText, errorText, quietText, SafeLink, secondaryButton, strongText } from './ui';
@@ -38,7 +39,14 @@ type Copy = 'idle' | 'copied' | 'failed';
 const COPIED_MS = 2000;
 
 /** The pitch in a read-only block. A failed copy keeps the text selectable. */
-function Pitch({ subject, body }: { subject: string; body: string }) {
+interface PitchProps {
+  subject: string;
+  body: string;
+  /** Set when the plan can go to the mail program. It counts the click. */
+  onEmail?: () => void;
+}
+
+function Pitch({ subject, body, onEmail }: PitchProps) {
   const [state, setState] = useState<Copy>('idle');
   const timer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -66,6 +74,13 @@ function Pitch({ subject, body }: { subject: string; body: string }) {
         <p className="mt-3 whitespace-pre-wrap break-words leading-relaxed">{body}</p>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-3">
+        {/* A link, not a request: the mail program of the person opens with the pitch. */}
+        {onEmail && (
+          <a href={pitchMailto({ subject, body })} onClick={onEmail} className={secondaryButton}>
+            <Mail className="h-4 w-4" aria-hidden />
+            {COPY.sendEmail}
+          </a>
+        )}
         <button type="button" onClick={() => void copy()} className={secondaryButton}>
           {state === 'copied' ? (
             <Check className="h-4 w-4" aria-hidden />
@@ -92,7 +107,7 @@ function communityOf(rulesUrl: string): string | null {
   return /\/r\/([^/?#]+)/i.exec(rulesUrl)?.[1] ?? null;
 }
 
-function ByKind({ content }: { content: BriefContent }) {
+function ByKind({ content, onEmail }: { content: BriefContent; onEmail?: () => void }) {
   switch (content.kind) {
     case 'article':
       return (
@@ -106,7 +121,7 @@ function ByKind({ content }: { content: BriefContent }) {
           <Block title={COPY.offer}>
             <Items items={content.offer} />
           </Block>
-          <Pitch subject={content.pitch.subject} body={content.pitch.body} />
+          <Pitch subject={content.pitch.subject} body={content.pitch.body} onEmail={onEmail} />
         </>
       );
     case 'platform':
@@ -189,14 +204,20 @@ function ByKind({ content }: { content: BriefContent }) {
   }
 }
 
-export function BriefContentView({ view }: { view: BriefView }) {
+export interface BriefContentViewProps {
+  view: BriefView;
+  /** Set by a caller that knows the customer's site: the pitch then has "Send email". */
+  onEmail?: () => void;
+}
+
+export function BriefContentView({ view, onEmail }: BriefContentViewProps) {
   const reply = view.content.kind === 'listen_thread';
   const listen = reply || view.content.kind === 'listen_topic';
   return (
     <div className="space-y-5">
       {/* A reply plan shows its summary under its own heading. */}
       {!reply && <Paragraph>{view.content.summary}</Paragraph>}
-      <ByKind content={view.content} />
+      <ByKind content={view.content} onEmail={onEmail} />
       {/* The thread of a reply is the link in the header of the dialog. */}
       {!reply && view.exampleUrls.length > 0 && (
         <Block title={listen ? COPY.topicPostsHeading : COPY.examplesHeading}>

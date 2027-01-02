@@ -402,8 +402,11 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>You can get ${BRIEFS_PER_MONTH} plans for each site in a calendar month (UTC). A plan that you dismiss counts. A plan that GenReady fails to write does not count, so you can try again. The count starts again on the first day of the next month.</p>
 <p>Your plans stay in <strong>Your plans</strong> under the list, also when the place leaves the list.</p>
 
+<h3>Give a plan to your AI</h3>
+<p>Each plan has two buttons: <strong>Copy as prompt</strong> and <strong>Download .md</strong>. The text holds the plan, the pages that AI cites and the rules for a good reply, pitch or page. Paste it into Claude, ChatGPT or your own AI, or give the file to your coding agent. You post, send and publish the result yourself.</p>
+
 <h3>Send the pitch email yourself</h3>
-<p>The pitch email has a subject and a short text. Click <strong>Copy the email</strong>, then send it from your own mail. GenReady sends nothing for you. Read the email first and change it if you want.</p>
+<p>The pitch email has a subject and a short text. Click <strong>Send email</strong>: your mail program opens with the subject and the text, and you add the address. Or click <strong>Copy the email</strong> and send it from your own mail. GenReady sends nothing for you. Read the email first and change it if you want.</p>
 
 <h3>Mark the work as done</h3>
 <p>When you did the work, click <strong>I did it</strong>.</p>
