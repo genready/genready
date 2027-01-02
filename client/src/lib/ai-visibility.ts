@@ -21,12 +21,15 @@ import type {
   WeekView,
 } from '@shared/aiVisibilityTypes';
 import { formatCount, plural } from '@shared/numberText';
+import { PLAN_HEADINGS } from '@shared/planText';
 import { CARD_COPY } from './ai-visibility-basics';
 import { formatDay } from './day-text';
 
 export * from './ai-visibility-basics';
 
 export const COPY = {
+  // The headings of a plan: the same text goes to the customer's AI (shared/planText.ts).
+  ...PLAN_HEADINGS,
   ...CARD_COPY,
   loading: 'Loading AI visibility...',
   loadError: 'Could not load AI visibility.',
@@ -159,28 +162,10 @@ export const COPY = {
   },
   actionFailed: 'Could not save. Try again.',
   briefLoadError: 'Could not load the plan.',
-  promptsHeading: 'Prompts that cite it',
-  promptsHeadingListen: 'Your prompts for this',
-  topicPostsHeading: 'Posts behind this idea',
-  threadAsks: 'What the thread asks',
-  repliesMiss: 'What the replies miss',
-  replyPoints: 'Points you can make (pick 1 or 2)',
-  beforeYouPost: 'Before you post',
   rulesOf: (community: string | null) =>
     community ? `Read the rules of r/${community}` : 'Read the rules of the community',
   replyLinkHint:
     'Paste the link of your reply. On Reddit, open your reply in a browser and copy the address. A share link with /s/ does not work.',
-  notTracked: 'No longer tracked',
-  examplesHeading: 'Cited examples',
-  whyItMatters: 'Why it matters',
-  listsNow: 'What the page lists now',
-  offer: 'What to offer the author',
-  ideasHeading: 'Three ideas',
-  questionsHeading: 'Questions the page must answer',
-  coveredByOthers: 'What other pages cover that yours does not',
-  outlineHeading: 'Heading outline',
-  pitchHeading: 'Pitch email',
-  pitchSubject: 'Subject',
   copyPitch: 'Copy the email',
   copied: 'Copied',
   copyFailed: 'Could not copy. Select the text and copy it by hand.',
