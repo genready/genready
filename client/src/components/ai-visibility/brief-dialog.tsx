@@ -18,7 +18,7 @@ import { COPY } from '@/lib/ai-visibility';
 import { placeName, shortUrl } from '@/lib/gap-places';
 import type { PlanSite } from '@shared/planText';
 import { BriefContentView } from './brief-content';
-import { PlanHandoff } from './plan-handoff';
+import { PlanHandoff, trackHandoff } from './plan-handoff';
 import { BriefProve } from './brief-prove';
 import { useReturnFocus } from './use-return-focus';
 import {
@@ -212,7 +212,10 @@ export function BriefDialog({ domainId, place, briefId, site, onClose }: BriefDi
           {view ? (
             <>
               {site && <PlanHandoff view={view} site={site} domainId={domainId} />}
-              <BriefContentView view={view} />
+              <BriefContentView
+                view={view}
+                onEmail={site ? () => trackHandoff(domainId, view.kind, 'email') : undefined}
+              />
               {view.prove && (
                 <BriefProve
                   ref={prove}

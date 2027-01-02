@@ -32,6 +32,8 @@ import {
   setValue,
 } from './test-fixtures';
 import type { BriefView } from '@shared/aiGapTypes';
+import { pitchMailto } from '@shared/planText';
+import { COPY } from '@/lib/ai-visibility';
 
 const { BriefDialog } = await import('./brief-dialog');
 
@@ -488,5 +490,62 @@ describe('BriefDialog: Listen plans', () => {
       expect(row()).toContain('Live');
       expect(row()).not.toContain('Your reply');
     });
+  });
+});
+
+describe('BriefDialog: send the pitch by email', () => {
+  const SITE = { hostname: 'hdrobots.com', brandNames: ['HD Robots'] };
+  const EVENTS = '/api/events';
+  const PITCH = 'pitch' in articleContent ? articleContent.pitch : { subject: '', body: '' };
+
+  async function showWith(view: BriefView, site?: typeof SITE) {
+    const mock = stubFetch({ ...csrf, [BRIEF]: ok(view), [EVENTS]: ok({}) });
+    await render(
+      <BriefDialog
+        domainId={DOMAIN}
+        briefId={BRIEF_ID}
+        place={gapPlace()}
+        site={site}
+        onClose={onClose}
+      />,
+    );
+    return mock;
+  }
+
+  const emailLink = () =>
+    [...document.querySelectorAll('a')].find((a) => a.textContent?.trim() === COPY.sendEmail);
+
+  it('an article plan has "Send email" before "Copy the email", with the pitch in the link', async () => {
+    await showWith(briefView(), SITE);
+    const link = emailLink();
+    expect(link?.getAttribute('href')).toBe(pitchMailto(PITCH));
+    expect(link?.hasAttribute('target')).toBe(false);
+    const copy = buttonByName(COPY.copyPitch);
+    expect(copy).toBeTruthy();
+    expect(link!.compareDocumentPosition(copy!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a click on "Send email" counts the hand-off', async () => {
+    const mock = await showWith(briefView(), SITE);
+    // jsdom cannot open a mail program.
+    emailLink()?.addEventListener('click', (event) => event.preventDefault());
+    await click(emailLink());
+    const sent = (sentBodies(mock, EVENTS) as { event: string; data: unknown }[]).filter(
+      (body) => body.event === 'plan_handoff',
+    );
+    expect(sent.map((body) => body.data)).toEqual([
+      { domainId: DOMAIN, kind: 'article', action: 'email' },
+    ]);
+  });
+
+  it('has no "Send email" without the facts of the site', async () => {
+    await showWith(briefView());
+    expect(buttonByName(COPY.copyPitch)).toBeTruthy();
+    expect(emailLink()).toBeUndefined();
+  });
+
+  it('has no "Send email" for a plan without a pitch', async () => {
+    await showWith(briefView({ kind: 'own_site', content: ownSiteContent }), SITE);
+    expect(emailLink()).toBeUndefined();
   });
 });
