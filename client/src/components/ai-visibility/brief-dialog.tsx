@@ -16,7 +16,9 @@ import {
 import { apiMessage, useBrief, useUpdateBrief } from '@/hooks/use-ai-gaps';
 import { COPY } from '@/lib/ai-visibility';
 import { placeName, shortUrl } from '@/lib/gap-places';
+import type { PlanSite } from '@shared/planText';
 import { BriefContentView } from './brief-content';
+import { PlanHandoff } from './plan-handoff';
 import { BriefProve } from './brief-prove';
 import { useReturnFocus } from './use-return-focus';
 import {
@@ -38,6 +40,8 @@ interface BriefDialogProps {
   domainId: string;
   place: BriefPlace;
   briefId: string;
+  /** The facts of the customer's site for the hand-off. Without them the dialog only shows the plan. */
+  site?: PlanSite;
   onClose: () => void;
 }
 
@@ -167,7 +171,7 @@ function Actions({ view, domainId, onChanged }: ActionsProps) {
   );
 }
 
-export function BriefDialog({ domainId, place, briefId, onClose }: BriefDialogProps) {
+export function BriefDialog({ domainId, place, briefId, site, onClose }: BriefDialogProps) {
   const returnFocus = useReturnFocus();
   const { data: view, error, refetch } = useBrief(domainId, briefId);
   const title = useRef<HTMLHeadingElement>(null);
@@ -207,6 +211,7 @@ export function BriefDialog({ domainId, place, briefId, onClose }: BriefDialogPr
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5 sm:p-6">
           {view ? (
             <>
+              {site && <PlanHandoff view={view} site={site} domainId={domainId} />}
               <BriefContentView view={view} />
               {view.prove && (
                 <BriefProve

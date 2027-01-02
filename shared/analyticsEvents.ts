@@ -11,6 +11,8 @@
 export type FieldKind = 'uuid' | 'bool' | 'path' | 'address' | 'name' | 'list' | readonly string[];
 
 /** What an upgrade prompt offers. */
+import { GAP_KINDS } from './aiGaps';
+
 export const UPGRADE_FEATURES = [
   'ai_visibility',
   'search_console',
@@ -38,6 +40,12 @@ export const BROWSER_EVENTS = {
   ai_snapshot_offer_shown: { reportId: 'uuid', state: 'name' },
   ai_bots_refused_shown: { domainId: 'uuid', bot: 'name' },
   ai_bots_block_marked_intentional: { domainId: 'uuid', bot: 'name' },
+  // Which hand-off of a plan do people use, and for which kind of plan?
+  plan_handoff: {
+    domainId: 'uuid',
+    kind: GAP_KINDS,
+    action: ['copy_prompt', 'download', 'email'],
+  },
   // These three have their own check, checkHelpEventData in shared/helpEvents.ts.
   help_search: null,
   help_search_click: null,

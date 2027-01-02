@@ -96,6 +96,10 @@ function Tracking({ domainId, hostname, verified, overview, onEdit }: TrackingPr
   const { latestWeek, state, progress } = overview;
   const status = statusLine(overview, verified);
   const firstDay = verified && state === 'active' && overview.capacity === 'ok';
+  const hasList = state === 'active' || state === 'paused';
+  // The brand names go into the prompt of a plan. The list is empty until the profile is there.
+  const { data: profile } = useAiProfile(domainId, hasList);
+  const site = { hostname, brandNames: profile?.brandNames ?? [] };
   return (
     <>
       <Part>
@@ -133,7 +137,7 @@ function Tracking({ domainId, hostname, verified, overview, onEdit }: TrackingPr
           <TopSourcesList sources={overview.topSources} hostname={hostname} />
         </Part>
       )}
-      {(state === 'active' || state === 'paused') && <GapList domainId={domainId} />}
+      {(state === 'active' || state === 'paused') && <GapList domainId={domainId} site={site} />}
     </>
   );
 }

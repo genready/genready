@@ -167,6 +167,11 @@ export const COPY = {
   replyLinkHint:
     'Paste the link of your reply. On Reddit, open your reply in a browser and copy the address. A share link with /s/ does not work.',
   copyPitch: 'Copy the email',
+  sendEmail: 'Send email',
+  handoffHeading: 'Give this plan to your AI',
+  copyPrompt: 'Copy as prompt',
+  downloadPlan: 'Download .md',
+  promptCopied: 'Copied. Paste it into Claude, ChatGPT or your own AI.',
   copied: 'Copied',
   copyFailed: 'Could not copy. Select the text and copy it by hand.',
 
