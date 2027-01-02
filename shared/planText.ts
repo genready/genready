@@ -60,12 +60,35 @@ export function planPlace(view: BriefView): { host: string | null; url: string |
   return { host: null, url: view.placeKey };
 }
 
-/** A plan text on one line: it cannot start a heading or a list of its own. */
+const MARKER = new RegExp(`${PLAN_START}|${PLAN_END}`, 'gi');
+const collapse = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * A plan text on one line, with no marker of the data block in it, in any case of letters.
+ * The spaces are made equal first, and the removal repeats: the rest of a removed marker
+ * can form a new one.
+ */
 function oneLine(text: string): string {
-  return text.split(PLAN_START).join(' ').split(PLAN_END).join(' ').replace(/\s+/g, ' ').trim();
+  let line = collapse(text);
+  for (;;) {
+    const next = collapse(line.replace(MARKER, ' '));
+    if (next === line) return line;
+    line = next;
+  }
 }
 
-const bullets = (list: readonly string[]): string[] => list.map((item) => `- ${oneLine(item)}`);
+/** A sign that starts a Markdown block at the start of a line: heading, quote, list, code, rule. */
+const BLOCK_SIGN = /^[#>\-*+`=~]/;
+const NUMBERED = /^(\d+)([.)])/;
+
+/** A plan text that starts a line: it cannot start a heading, a list, a quote or a code block. */
+function ownLine(text: string): string {
+  const line = oneLine(text);
+  if (NUMBERED.test(line)) return line.replace(NUMBERED, '$1\\$2');
+  return BLOCK_SIGN.test(line) ? `\\${line}` : line;
+}
+
+const bullets = (list: readonly string[]): string[] => list.map((item) => `- ${ownLine(item)}`);
 
 const block = (heading: string, lines: readonly string[]): string =>
   [`## ${heading}`, ...lines].join('\n');
@@ -75,7 +98,7 @@ function pitchLines(pitch: { subject: string; body: string }): string[] {
   return [
     `${PLAN_HEADINGS.pitchSubject}: ${oneLine(pitch.subject)}`,
     '',
-    ...pitch.body.split(/\r?\n/).map((line) => `> ${oneLine(line)}`),
+    ...pitch.body.split(/\r?\n/).map((line) => `> ${ownLine(line)}`),
   ];
 }
 
@@ -85,14 +108,14 @@ function blocksOf(content: BriefContent): string[] {
   switch (content.kind) {
     case 'article':
       return [
-        block(H.whyItMatters, [oneLine(content.whyItMatters)]),
+        block(H.whyItMatters, [ownLine(content.whyItMatters)]),
         block(H.listsNow, bullets(content.listsNow)),
         block(H.offer, bullets(content.offer)),
         block(H.pitchHeading, pitchLines(content.pitch)),
       ];
     case 'platform':
       return [
-        block(H.whyItMatters, [oneLine(content.whyItMatters)]),
+        block(H.whyItMatters, [ownLine(content.whyItMatters)]),
         `## ${H.ideasHeading}`,
         ...content.ideas.map((idea) =>
           [`### ${oneLine(idea.title)}`, ...bullets(idea.points)].join('\n'),
@@ -100,7 +123,7 @@ function blocksOf(content: BriefContent): string[] {
       ];
     case 'listen_thread':
       return [
-        block(H.threadAsks, [oneLine(content.summary)]),
+        block(H.threadAsks, [ownLine(content.summary)]),
         ...(content.missing.length > 0 ? [block(H.repliesMiss, bullets(content.missing))] : []),
         block(H.replyPoints, bullets(content.points)),
         block(H.beforeYouPost, [
@@ -110,13 +133,13 @@ function blocksOf(content: BriefContent): string[] {
       ];
     case 'listen_topic':
       return [
-        block(H.whyItMatters, [oneLine(content.whyItMatters)]),
+        block(H.whyItMatters, [ownLine(content.whyItMatters)]),
         block(H.questionsHeading, bullets(content.questions)),
         block(H.outlineHeading, bullets(content.outline)),
       ];
     case 'own_site':
       return [
-        block(H.whyItMatters, [oneLine(content.whyItMatters)]),
+        block(H.whyItMatters, [ownLine(content.whyItMatters)]),
         block(H.questionsHeading, bullets(content.questions)),
         block(H.coveredByOthers, bullets(content.coveredByOthers)),
         block(H.outlineHeading, bullets(content.outline)),
@@ -138,7 +161,7 @@ export function planMarkdown(view: BriefView): string {
     `# ${oneLine(title)}`,
     head.join('\n'),
     // A reply plan shows its summary under its own heading.
-    ...(reply ? [] : [oneLine(view.content.summary)]),
+    ...(reply ? [] : [ownLine(view.content.summary)]),
     ...blocksOf(view.content),
     ...(!reply && view.exampleUrls.length > 0
       ? [block(listen ? H.topicPostsHeading : H.examplesHeading, bullets(view.exampleUrls))]
@@ -148,7 +171,7 @@ export function planMarkdown(view: BriefView): string {
           block(
             listen ? H.promptsHeadingListen : H.promptsHeading,
             view.prompts.map(
-              (prompt) => `- ${oneLine(prompt.text)}${prompt.tracked ? '' : ` (${H.notTracked})`}`,
+              (prompt) => `- ${ownLine(prompt.text)}${prompt.tracked ? '' : ` (${H.notTracked})`}`,
             ),
           ),
         ]
